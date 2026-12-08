@@ -89,6 +89,9 @@ CascadeLab/
 
 - **Liens jamais faits à la main** : les dépendances sont estimées par les règles de
   [`config/dependency_rules.yaml`](config/dependency_rules.yaml).
+- **Vocabulaire de Rinaldi (2001)** : 4 types de dépendances, pannes en cascade, en
+  escalade et à cause commune (événement local), états de fonctionnement
+  ([ADR 0005](docs/adr/0005-typologie-rinaldi.md)).
 - **Aucune ville codée en dur** : tester Genève = ajouter `cities/geneve.yaml`,
   puis `cascadelab build --city geneve`. Les sources du plan sont nationales.
 - **Pilotable automatiquement** : une commande enchaîne tout, les scénarios sont

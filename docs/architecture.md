@@ -60,7 +60,8 @@ flowchart LR
 ## Principes
 
 1. **Un modèle de données commun** (`cascadelab/core/model.py`) partagé par tous les modules.
-2. **Liens jamais saisis à la main** : estimés par les règles de `config/dependency_rules.yaml`.
+2. **Liens jamais saisis à la main** : estimés par les règles de `config/dependency_rules.yaml`,
+   avec le vocabulaire de Rinaldi (2001) : cascade, escalade, cause commune ([ADR 0005](adr/0005-typologie-rinaldi.md)).
 3. **Aucune ville codée en dur** : une ville = `cities/<ville>.yaml`.
 4. **Sources en plugins**, activées par la config de la ville.
 5. **Moteur interchangeable** : Monte-Carlo et GNN ont la même interface (`engine/base.py`).
@@ -70,3 +71,20 @@ flowchart LR
 9. **Pilotable automatiquement** : commande `cascadelab`, scénarios YAML, puis API.
 
 Les décisions détaillées sont dans [`adr/`](adr/).
+
+## Limites du modèle
+
+À rappeler dans le rapport technique :
+
+- **Dépendances estimées.** Les vraies dépendances ne sont pas publiques ; les
+  règles (proximité, type de site) et leurs valeurs (probabilité, délai) sont
+  des hypothèses.
+- **États de fonctionnement.** Un site ne dépend pas des mêmes infrastructures
+  en temps normal, en crise et pendant la réparation (Rinaldi 2001). L'étape 1
+  ne simule que l'état normal.
+- **Escalade.** L'allongement des réparations (ex. routes coupées) n'est
+  simulé qu'à partir de l'étape 2.
+- **Environnement.** Les facteurs économiques, réglementaires et humains
+  (décisions des opérateurs, procédures d'urgence) sont hors du modèle.
+- **Moment de l'événement.** L'effet d'une panne dépend de l'heure (pointe ou
+  creux) ; le moteur ne le prend pas en compte au départ.

@@ -4,7 +4,16 @@
 # (zones de desserte par proximité, règles par type de site) et chaque arête
 # produite est marquée estimated: true. Aucun lien n'est saisi à la main.
 #
-# Types (Rinaldi et al. 2001) : physique, cyber, geographique, logique.
+# Vocabulaire de Rinaldi et al. (2001), voir docs/adr/0005 :
+#   type     physique | cyber | logique
+#            (pas de « geographique » ici : la proximité ne propage pas de panne,
+#             elle se modélise par un événement local dans un scénario)
+#   effect   panne    = cascade, la cible tombe après delay_min
+#            escalade = la cible ne tombe pas, sa réparation est allongée de delay_min
+#   states   états de fonctionnement où la règle s'applique : normal, crise, reparation
+#            (étape 1 : seul « normal » est simulé)
+#   couplage serré = probability haute et delay_min court ; lâche = l'inverse
+#
 # Les valeurs numériques sont des hypothèses de départ, à calibrer.
 
 rules:
@@ -14,8 +23,10 @@ rules:
     method: nearest            # le poste le plus proche
     max_distance_m: 3000
     type: physique
+    effect: panne
     probability: 0.9
-    delay_min: 30              # autonomie supposée des groupes électrogènes
+    delay_min: 30              # couplage lâche : groupes électrogènes
+    states: [normal]
 
   - id: pompage-depend-poste-proche
     target: {layer: eau, kind: [water_pumping, water_treatment]}
@@ -23,8 +34,10 @@ rules:
     method: nearest
     max_distance_m: 5000
     type: physique
+    effect: panne
     probability: 0.95
-    delay_min: 5
+    delay_min: 5               # couplage serré : pas de réserve d'énergie
+    states: [normal]
 
   - id: antenne-depend-poste-proche
     target: {layer: telecoms, kind: [antenna]}
@@ -32,8 +45,10 @@ rules:
     method: nearest
     max_distance_m: 2000
     type: physique
+    effect: panne
     probability: 0.8
     delay_min: 60              # batteries de secours
+    states: [normal]
 
   - id: secours-depend-antennes
     target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
@@ -41,14 +56,21 @@ rules:
     method: within_radius
     max_distance_m: 1500
     type: cyber
+    effect: panne
     probability: 0.5
     delay_min: 0
+    states: [normal, crise]
 
-  - id: sites-proches-meme-evenement
-    target: {layer: any}
-    source: {layer: any}
+  # Escalade (étape 2) : une route coupée ne fait pas tomber un poste électrique,
+  # mais retarde l'arrivée des équipes et donc sa réparation.
+  - id: reparation-poste-depend-routes
+    enabled: false             # activée à l'étape 2, avec la couche transports
+    target: {layer: energie, kind: [substation]}
+    source: {layer: transports, kind: [road_segment]}
     method: within_radius
-    max_distance_m: 50
-    type: geographique
-    probability: 0.2
-    delay_min: 0
+    max_distance_m: 500
+    type: logique
+    effect: escalade
+    probability: 0.7
+    delay_min: 120             # réparation allongée de 2 h
+    states: [reparation]

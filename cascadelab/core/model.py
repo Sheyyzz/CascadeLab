@@ -1,4 +1,7 @@
-"""Types de base du graphe de la ville et des simulations."""
+"""Types de base du graphe de la ville et des simulations.
+
+Vocabulaire repris de Rinaldi, Peerenboom et Kelly (2001), voir `docs/adr/0005`.
+"""
 
 from __future__ import annotations
 
@@ -21,10 +24,38 @@ class Layer(StrEnum):
 class DependencyType(StrEnum):
     """Les 4 types de dépendances de Rinaldi et al. (2001)."""
 
-    PHYSIQUE = "physique"  # un flux matériel : électricité, eau
-    CYBER = "cyber"  # un flux d'information : télécoms, SCADA, IT
-    GEOGRAPHIQUE = "geographique"  # même emplacement, même événement local
-    LOGIQUE = "logique"  # tout le reste : procédures, organisation, marché
+    PHYSIQUE = "physique"  # la cible a besoin d'un flux matériel de la source (électricité, eau)
+    CYBER = "cyber"  # la cible a besoin d'informations de la source (télécoms, SCADA, IT)
+    GEOGRAPHIQUE = "geographique"  # simple proximité : l'état de l'une n'agit PAS sur l'autre
+    LOGIQUE = "logique"  # tout autre mécanisme : procédures, organisation, marché
+
+
+class DependencyEffect(StrEnum):
+    """Ce que la panne de la source fait à la cible."""
+
+    PANNE = "panne"  # cascade : la cible tombe à son tour
+    ESCALADE = "escalade"  # la cible ne tombe pas, mais sa réparation est retardée
+
+
+class FailureMode(StrEnum):
+    """Les 3 types de pannes de Rinaldi et al. (2001)."""
+
+    INITIALE = "initiale"  # la panne de départ d'un scénario
+    CASCADE = "cascade"  # causée par la panne d'un site dont il dépend
+    CAUSE_COMMUNE = "cause_commune"  # plusieurs sites touchés en même temps par un événement local
+    # L'escalade n'est pas une panne : elle allonge la réparation d'une panne existante.
+
+
+class OperatingState(StrEnum):
+    """États de fonctionnement : un site ne dépend pas des mêmes choses selon l'état.
+
+    Étape 1 : seul NORMAL est simulé. CRISE et REPARATION servent aux étapes suivantes
+    (ex. besoin des routes pour amener les équipes de réparation).
+    """
+
+    NORMAL = "normal"
+    CRISE = "crise"
+    REPARATION = "reparation"
 
 
 @dataclass(frozen=True)
@@ -45,17 +76,33 @@ class Node:
 class Dependency:
     """Arête orientée : `target` dépend de `source`.
 
+    Une interdépendance (dans les deux sens) s'écrit avec deux arêtes.
+
     Les dépendances sont **estimées** par des règles (`config/dependency_rules.yaml`),
     jamais saisies à la main. `rule` garde la trace de la règle qui l'a créée.
+
+    Le couplage (serré ou lâche) se traduit par `probability` et `delay_min` :
+    serré = probabilité forte et délai court, lâche = l'inverse (réserves, secours).
     """
 
     source: str
     target: str
     type: DependencyType
-    probability: float = 1.0  # probabilité que la panne se propage
-    delay_min: float = 0.0  # délai avant propagation, en minutes (Stergiopoulos 2016)
+    effect: DependencyEffect = DependencyEffect.PANNE
+    probability: float = 1.0  # probabilité que l'effet se produise
+    delay_min: float = 0.0  # PANNE : délai avant la panne · ESCALADE : réparation allongée de…
+    states: tuple[OperatingState, ...] = (OperatingState.NORMAL,)
     rule: str | None = None
     estimated: bool = True
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.probability <= 1.0:
+            raise ValueError(f"probabilité hors de [0, 1] : {self.probability}")
+        if self.type is DependencyType.GEOGRAPHIQUE and self.effect is DependencyEffect.PANNE:
+            raise ValueError(
+                "Une dépendance géographique ne propage pas de panne (Rinaldi 2001) : "
+                "modéliser l'événement commun avec un `LocalEvent` dans le scénario."
+            )
 
 
 @dataclass(frozen=True)
@@ -68,15 +115,38 @@ class Failure:
 
 
 @dataclass(frozen=True)
+class LocalEvent:
+    """Événement local (incendie, inondation…) : panne à cause commune.
+
+    Tous les sites dans le rayon peuvent tomber **en même temps**, chacun avec la
+    probabilité donnée, sans qu'aucun ne fasse tomber l'autre.
+    """
+
+    kind: str  # ex. "incendie", "inondation", "glissement"
+    lon: float
+    lat: float
+    radius_m: float
+    at_min: float = 0.0
+    probability: float = 1.0
+    layers: tuple[Layer, ...] | None = None  # None = toutes les couches
+
+
+@dataclass(frozen=True)
 class Scenario:
     """Ce qu'on simule. Chargé depuis `scenarios/*.yaml` ou envoyé par le bridge."""
 
     name: str
     city: str
-    failures: tuple[Failure, ...]
+    failures: tuple[Failure, ...] = ()
+    events: tuple[LocalEvent, ...] = ()
     n_runs: int = 1000
     horizon_min: float = 24 * 60
     seed: int | None = None
+    state: OperatingState = OperatingState.NORMAL
+
+    def __post_init__(self) -> None:
+        if not self.failures and not self.events:
+            raise ValueError("Un scénario a besoin d'au moins une panne ou un événement local.")
 
 
 @dataclass
@@ -85,6 +155,7 @@ class Impact:
 
     scenario: str
     failure_probability: dict[str, float]  # nœud -> probabilité d'être en panne
+    failure_mode: dict[str, FailureMode] = field(default_factory=dict)  # mode le plus fréquent
     people_affected: float | None = None
     model: str = ""  # "monte_carlo" ou "gnn"
     runtime_ms: float | None = None

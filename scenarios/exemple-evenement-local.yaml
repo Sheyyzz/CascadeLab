@@ -1,0 +1,16 @@
+# Exemple de scénario : panne à cause commune (Rinaldi 2001).
+# Un incendie touche en même temps tous les sites dans un rayon donné.
+# Aucun site ne fait tomber l'autre : c'est l'événement qui les touche tous.
+# Les cascades partent ensuite de chaque site tombé, comme d'habitude.
+name: incendie-local
+city: lausanne
+state: normal
+events:
+  - kind: incendie
+    center: {select: {layer: energie, kind: substation, pick: most_connected}}
+    radius_m: 150
+    at_min: 0
+    probability: 0.8
+n_runs: 1000
+horizon_min: 1440
+seed: 42
