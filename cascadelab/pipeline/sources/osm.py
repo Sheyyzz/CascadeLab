@@ -11,6 +11,7 @@ Données brutes : `<raw_dir>/<couche>.json` (réponse Overpass telle quelle).
 from __future__ import annotations
 
 import json
+import logging
 import time
 import urllib.error
 import urllib.parse
@@ -26,11 +27,13 @@ from cascadelab.core.geo import Zone
 from cascadelab.core.model import Layer, Node
 from cascadelab.pipeline.sources.base import SourceRequest, register
 
+log = logging.getLogger(__name__)
+
 DEFAULTS = {
     "overpass_url": "https://overpass-api.de/api/interpreter",
     "user_agent": "CascadeLab/0.1",
-    "timeout_s": 180,
-    "retries": 3,
+    "timeout_s": 90,
+    "retries": 2,
 }
 
 
@@ -44,7 +47,7 @@ def _filter_ql(tag: str) -> str:
     return f'["{key}"="{value}"]' if value else f'["{key}"]'
 
 
-def build_query(kinds: dict[str, list[str]], zone: Zone, timeout_s: int = 180) -> str:
+def build_query(kinds: dict[str, list[str]], zone: Zone, timeout_s: int = 90) -> str:
     """Requête Overpass QL pour tous les types de sites d'une couche dans une zone."""
     if zone.is_circle:
         header = ""
@@ -114,16 +117,26 @@ def _post(url: str, query: str, user_agent: str, timeout_s: int, retries: int) -
     req = urllib.request.Request(url, data=body, headers={"User-Agent": user_agent})
     for attempt in range(retries + 1):
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s + 30) as resp:
+            with urllib.request.urlopen(req, timeout=timeout_s + 15) as resp:
                 return resp.read()
         except urllib.error.HTTPError as e:
-            # 429 : trop de requêtes, 504 : serveur surchargé -> on réessaie
+            # 429 : trop de requêtes, 5xx : serveur surchargé -> on réessaie
             if e.code not in (429, 502, 503, 504) or attempt == retries:
                 raise
-        except urllib.error.URLError:
+            reason = f"HTTP {e.code}"
+        except (urllib.error.URLError, TimeoutError) as e:
             if attempt == retries:
                 raise
-        time.sleep(10 * 2**attempt)
+            reason = str(getattr(e, "reason", e))
+        wait = 10 * 2**attempt
+        log.warning(
+            "Overpass indisponible (%s), nouvel essai dans %d s (%d/%d)",
+            reason,
+            wait,
+            attempt + 1,
+            retries,
+        )
+        time.sleep(wait)
     raise RuntimeError("inaccessible")  # pragma: no cover
 
 
@@ -146,8 +159,13 @@ class OsmSource:
         s = self.settings
         for layer in req.layers:
             query = build_query(self._kinds(layer), req.zone, s["timeout_s"])
+            log.info("OSM · %s : requête Overpass en cours (jusqu'à 1-2 min)…", layer.value)
+            start = time.monotonic()
             raw = _post(s["overpass_url"], query, s["user_agent"], s["timeout_s"], s["retries"])
-            json.loads(raw)  # vérifie que la réponse est bien du JSON avant d'écrire
+            n = len(json.loads(raw).get("elements", []))  # vérifie que c'est du JSON
+            log.info(
+                "OSM · %s : %d éléments reçus en %.0f s", layer.value, n, time.monotonic() - start
+            )
             (req.raw_dir / f"{layer.value}.json").write_bytes(raw)
             (req.raw_dir / f"{layer.value}.overpassql").write_text(query, encoding="utf-8")
 

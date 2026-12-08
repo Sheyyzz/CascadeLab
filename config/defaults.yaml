@@ -18,8 +18,8 @@ sources:
   osm:
     overpass_url: https://overpass-api.de/api/interpreter
     user_agent: CascadeLab/0.1
-    timeout_s: 180
-    retries: 3
+    timeout_s: 90
+    retries: 2
 
 # Nettoyage
 clean:

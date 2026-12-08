@@ -54,9 +54,12 @@ def fetch(
     ] = False,
 ) -> None:
     """Télécharge et nettoie les sites d'une ville (couches actives de sa config)."""
+    import logging
     import urllib.error
 
     from cascadelab.pipeline.run import fetch_city
+
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     try:
         report = fetch_city(load_city(city), zone, offline=offline)
