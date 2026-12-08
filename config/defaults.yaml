@@ -13,6 +13,19 @@ layers:
   transports: {enabled: false, sources: [gtfs]}   # étape 2
   population: {enabled: false, sources: [ofs]}    # étape 2
 
+# Réglages des sources (plugins de cascadelab/pipeline/sources)
+sources:
+  osm:
+    overpass_url: https://overpass-api.de/api/interpreter
+    user_agent: CascadeLab/0.1
+    timeout_s: 180
+    retries: 3
+
+# Nettoyage
+clean:
+  dedup_distance_m: 100          # même type + même nom à moins de 100 m = même site
+  required_kinds: [substation, hospital]   # avertit si la zone n'en contient aucun
+
 graph:
   store: file  # "file" (Parquet) ou "neo4j"
 

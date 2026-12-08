@@ -107,6 +107,7 @@ Prérequis : Python 3.11+, [uv](https://docs.astral.sh/uv/), Docker.
 uv sync                                  # installe le projet
 uv run cascadelab villes                 # villes configurées
 uv run cascadelab config --city lausanne # configuration complète d'une ville
+uv run cascadelab fetch --city lausanne  # sites OSM du quartier de démo (CHUV) → data/processed/
 uv run pytest                            # tests
 
 cp .env.example .env

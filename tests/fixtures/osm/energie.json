@@ -1,0 +1,11 @@
+{
+  "version": 0.6,
+  "elements": [
+    {"type": "node", "id": 1, "lat": 46.5260, "lon": 6.6430,
+     "tags": {"power": "substation", "name": "Poste fictif A", "voltage": "125000", "operator": "Opérateur fictif"}},
+    {"type": "way", "id": 2, "center": {"lat": 46.5200, "lon": 6.6350},
+     "tags": {"power": "substation", "substation": "distribution"}},
+    {"type": "node", "id": 3, "lat": 46.6500, "lon": 6.7500,
+     "tags": {"power": "substation", "name": "Poste fictif hors zone"}}
+  ]
+}

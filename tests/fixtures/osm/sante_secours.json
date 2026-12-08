@@ -1,0 +1,17 @@
+{
+  "version": 0.6,
+  "elements": [
+    {"type": "way", "id": 10, "center": {"lat": 46.5256, "lon": 6.6419},
+     "tags": {"amenity": "hospital", "name": "Hôpital fictif", "emergency": "yes", "building": "hospital"}},
+    {"type": "node", "id": 11, "lat": 46.5257, "lon": 6.6421,
+     "tags": {"amenity": "hospital", "name": "Hopital Fictif"}},
+    {"type": "node", "id": 12, "lat": 46.5300, "lon": 6.6500,
+     "tags": {"amenity": "clinic", "name": "Clinique fictive"}},
+    {"type": "node", "id": 13, "lat": 46.5150, "lon": 6.6300,
+     "tags": {"amenity": "fire_station", "name": "Caserne fictive"}},
+    {"type": "node", "id": 14, "lat": 46.5240, "lon": 6.6400,
+     "tags": {"amenity": "pharmacy", "name": "Pharmacie fictive"}},
+    {"type": "relation", "id": 15,
+     "tags": {"amenity": "police", "name": "Police sans coordonnées"}}
+  ]
+}

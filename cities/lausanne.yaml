@@ -5,8 +5,13 @@ name: Lausanne
 osm_area: {name: Lausanne, admin_level: 8}
 bbox: null  # calculée automatiquement depuis la zone OSM
 
-# Étape 1 : un seul quartier pour la première démo (à choisir)
-demo_area: null
+# Étape 1 : un seul quartier pour la première démo.
+# Cercle autour du CHUV (Rue du Bugnon 46). Agrandir radius_m si la zone
+# contient trop peu de postes électriques (`cascadelab fetch` avertit).
+demo_area:
+  name: Quartier CHUV (Bugnon)
+  center: {lat: 46.5256, lon: 6.6419}
+  radius_m: 1500
 
 layers:
   energie: {enabled: true}
