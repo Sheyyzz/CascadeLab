@@ -30,7 +30,13 @@ from cascadelab.pipeline.sources.base import SourceRequest, register
 log = logging.getLogger(__name__)
 
 DEFAULTS = {
-    "overpass_url": "https://overpass-api.de/api/interpreter",
+    # Essayés dans l'ordre : si un serveur reste indisponible, on passe au suivant.
+    # Liste des serveurs publics : https://wiki.openstreetmap.org/wiki/Overpass_API
+    "overpass_urls": [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+    ],
     "user_agent": "CascadeLab/0.1",
     "timeout_s": 90,
     "retries": 2,
@@ -140,6 +146,21 @@ def _post(url: str, query: str, user_agent: str, timeout_s: int, retries: int) -
     raise RuntimeError("inaccessible")  # pragma: no cover
 
 
+def _post_any(urls: list[str], query: str, user_agent: str, timeout_s: int, retries: int) -> bytes:
+    """Essaie chaque serveur Overpass dans l'ordre et renvoie la première réponse."""
+    last: Exception | None = None
+    for i, url in enumerate(urls):
+        try:
+            return _post(url, query, user_agent, timeout_s, retries)
+        except (urllib.error.URLError, TimeoutError) as e:
+            last = e
+            if i + 1 < len(urls):
+                host = urllib.parse.urlparse(urls[i + 1]).hostname
+                log.warning("Serveur indisponible, passage au serveur de secours %s", host)
+    assert last is not None
+    raise last
+
+
 @register("osm")
 class OsmSource:
     name = "osm"
@@ -161,7 +182,8 @@ class OsmSource:
             query = build_query(self._kinds(layer), req.zone, s["timeout_s"])
             log.info("OSM · %s : requête Overpass en cours (jusqu'à 1-2 min)…", layer.value)
             start = time.monotonic()
-            raw = _post(s["overpass_url"], query, s["user_agent"], s["timeout_s"], s["retries"])
+            urls = s["overpass_urls"]
+            raw = _post_any(urls, query, s["user_agent"], s["timeout_s"], s["retries"])
             n = len(json.loads(raw).get("elements", []))  # vérifie que c'est du JSON
             log.info(
                 "OSM · %s : %d éléments reçus en %.0f s", layer.value, n, time.monotonic() - start

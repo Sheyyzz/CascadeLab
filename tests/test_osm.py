@@ -157,3 +157,22 @@ def test_cli_fetch_hors_ligne(data_dir):
     result = CliRunner().invoke(app, ["fetch", "--city", "lausanne", "--offline"])
     assert result.exit_code == 0, result.output
     assert "substation" in result.stdout and "nodes.geojson" in result.stdout
+
+
+def test_passe_au_serveur_de_secours(monkeypatch):
+    import urllib.error
+
+    from cascadelab.pipeline.sources import osm
+
+    tried = []
+
+    def fake_post(url, query, user_agent, timeout_s, retries):
+        tried.append(url)
+        if "principal" in url:
+            raise urllib.error.HTTPError(url, 502, "Bad Gateway", {}, None)
+        return b'{"elements": []}'
+
+    monkeypatch.setattr(osm, "_post", fake_post)
+    out = osm._post_any(["https://principal/x", "https://secours/x"], "q", "ua", 1, 0)
+    assert out == b'{"elements": []}'
+    assert tried == ["https://principal/x", "https://secours/x"]
