@@ -1,0 +1,54 @@
+# Règles d'estimation des dépendances, communes à toutes les villes.
+#
+# Les vraies dépendances ne sont pas publiques : ces règles les ESTIMENT
+# (zones de desserte par proximité, règles par type de site) et chaque arête
+# produite est marquée estimated: true. Aucun lien n'est saisi à la main.
+#
+# Types (Rinaldi et al. 2001) : physique, cyber, geographique, logique.
+# Les valeurs numériques sont des hypothèses de départ, à calibrer.
+
+rules:
+  - id: sante-depend-poste-proche
+    target: {layer: sante_secours, kind: [hospital, clinic]}
+    source: {layer: energie, kind: [substation]}
+    method: nearest            # le poste le plus proche
+    max_distance_m: 3000
+    type: physique
+    probability: 0.9
+    delay_min: 30              # autonomie supposée des groupes électrogènes
+
+  - id: pompage-depend-poste-proche
+    target: {layer: eau, kind: [water_pumping, water_treatment]}
+    source: {layer: energie, kind: [substation]}
+    method: nearest
+    max_distance_m: 5000
+    type: physique
+    probability: 0.95
+    delay_min: 5
+
+  - id: antenne-depend-poste-proche
+    target: {layer: telecoms, kind: [antenna]}
+    source: {layer: energie, kind: [substation]}
+    method: nearest
+    max_distance_m: 2000
+    type: physique
+    probability: 0.8
+    delay_min: 60              # batteries de secours
+
+  - id: secours-depend-antennes
+    target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
+    source: {layer: telecoms, kind: [antenna]}
+    method: within_radius
+    max_distance_m: 1500
+    type: cyber
+    probability: 0.5
+    delay_min: 0
+
+  - id: sites-proches-meme-evenement
+    target: {layer: any}
+    source: {layer: any}
+    method: within_radius
+    max_distance_m: 50
+    type: geographique
+    probability: 0.2
+    delay_min: 0
