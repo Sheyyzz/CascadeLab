@@ -20,7 +20,8 @@ sources:
       - https://overpass-api.de/api/interpreter
       - https://overpass.private.coffee/api/interpreter
       - https://overpass.kumi.systems/api/interpreter
-    user_agent: CascadeLab/0.1
+    # Obligatoire pour Overpass : nom de l'application + moyen de la joindre
+    user_agent: CascadeLab/0.1 (+https://github.com/Sheyyzz/CascadeLab)
     timeout_s: 90
     retries: 2
 

@@ -37,7 +37,9 @@ DEFAULTS = {
         "https://overpass.private.coffee/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
     ],
-    "user_agent": "CascadeLab/0.1",
+    # Les serveurs Overpass filtrent les clients anonymes depuis 2026 : le User-Agent
+    # doit nommer l'application et un moyen de la joindre (règles des services OSM).
+    "user_agent": "CascadeLab/0.1 (+https://github.com/Sheyyzz/CascadeLab)",
     "timeout_s": 90,
     "retries": 2,
 }
@@ -120,7 +122,12 @@ def parse_elements(
 
 def _post(url: str, query: str, user_agent: str, timeout_s: int, retries: int) -> bytes:
     body = urllib.parse.urlencode({"data": query}).encode()
-    req = urllib.request.Request(url, data=body, headers={"User-Agent": user_agent})
+    headers = {
+        "User-Agent": user_agent,
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
+    }
+    req = urllib.request.Request(url, data=body, headers=headers)
     for attempt in range(retries + 1):
         try:
             with urllib.request.urlopen(req, timeout=timeout_s + 15) as resp:
