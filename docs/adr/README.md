@@ -9,4 +9,5 @@ Pour en ajouter une, copier le format d'une note existante avec le numéro suiva
 | [0002](0002-ville-en-configuration.md) | Aucune ville codée en dur, liens estimés par règles | acceptée |
 | [0003](0003-neo4j-optionnel.md) | Neo4j optionnel, export Parquet pour le calcul | acceptée |
 | [0004](0004-cyber-range-isole.md) | Cyber range isolé à plusieurs cibles | acceptée |
-| 0005 | deck.gl ou CesiumJS pour la carte | à décider (étape 1–2) |
+| [0005](0005-typologie-rinaldi.md) | Typologie de Rinaldi : cascade, escalade, cause commune, états | acceptée |
+| 0006 | deck.gl ou CesiumJS pour la carte | à décider (étape 1–2) |

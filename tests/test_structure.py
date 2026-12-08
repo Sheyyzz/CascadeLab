@@ -6,7 +6,7 @@ import yaml
 from typer.testing import CliRunner
 
 from cascadelab.cli import app
-from cascadelab.core import DependencyType
+from cascadelab.core import DependencyEffect, DependencyType, OperatingState
 from cascadelab.core.config import ROOT, available_cities, load_city, load_dependency_rules
 
 
@@ -23,11 +23,27 @@ def test_lausanne_configuree():
 
 def test_regles_de_dependances_valides():
     types = {t.value for t in DependencyType}
+    effects = {e.value for e in DependencyEffect}
+    states = {s.value for s in OperatingState}
     rules = load_dependency_rules()
     assert rules
     for rule in rules:
         assert rule["type"] in types, rule["id"]
+        assert rule["effect"] in effects, rule["id"]
+        assert set(rule["states"]) <= states, rule["id"]
         assert 0 <= rule["probability"] <= 1, rule["id"]
+
+
+def test_aucune_regle_ne_propage_par_proximite():
+    """Rinaldi (2001) : la proximité est une cause commune, pas une cascade."""
+    for rule in load_dependency_rules():
+        assert rule["type"] != DependencyType.GEOGRAPHIQUE, rule["id"]
+
+
+def test_scenarios_exemples_lisibles():
+    for path in (ROOT / "scenarios").glob("*.yaml"):
+        sc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert sc.get("failures") or sc.get("events"), path.name
 
 
 def test_chaque_cible_du_lab_a_un_target_yaml():

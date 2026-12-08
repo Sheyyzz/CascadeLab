@@ -1,7 +1,9 @@
-# Exemple de scénario (étape 1). Les nœuds sont choisis par sélecteur, pas par
-# identifiant écrit à la main, pour que le scénario marche dans toutes les villes.
+# Exemple de scénario (étape 1) : panne en cascade.
+# Les nœuds sont choisis par sélecteur, pas par identifiant écrit à la main,
+# pour que le scénario marche dans toutes les villes.
 name: panne-poste-electrique
 city: lausanne
+state: normal
 failures:
   - select: {layer: energie, kind: substation, pick: most_connected}
     at_min: 0

@@ -6,20 +6,28 @@ tous ces types. Aucun autre module ne redéfinit ce qu'est un nœud ou une dépe
 
 from cascadelab.core.model import (
     Dependency,
+    DependencyEffect,
     DependencyType,
     Failure,
+    FailureMode,
     Impact,
     Layer,
+    LocalEvent,
     Node,
+    OperatingState,
     Scenario,
 )
 
 __all__ = [
     "Dependency",
+    "DependencyEffect",
     "DependencyType",
     "Failure",
+    "FailureMode",
     "Impact",
     "Layer",
+    "LocalEvent",
     "Node",
+    "OperatingState",
     "Scenario",
 ]
