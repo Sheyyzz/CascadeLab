@@ -1,0 +1,13 @@
+id: it-communal
+description: Réseau informatique communal (annuaire, postes, serveurs de fichiers).
+protocol: it
+services: []  # étape 4
+
+graph_nodes:
+  - select: {layer: it, kind: municipal_it}
+    pick: all
+    effect: failure
+
+detection:
+  sources: [wazuh, suricata, zeek, ml]
+  min_severity: high

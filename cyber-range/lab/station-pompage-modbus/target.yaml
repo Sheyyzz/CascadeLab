@@ -1,0 +1,13 @@
+id: station-pompage-modbus
+description: Station de pompage pilotée en Modbus/TCP, émulée dans le lab.
+protocol: modbus
+services: []  # étape 4
+
+graph_nodes:
+  - select: {layer: eau, kind: water_pumping}
+    pick: most_connected
+    effect: failure
+
+detection:
+  sources: [suricata, zeek, ml]
+  min_severity: high

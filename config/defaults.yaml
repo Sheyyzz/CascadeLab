@@ -1,0 +1,26 @@
+# Valeurs par défaut, communes à toutes les villes.
+# Une ville peut surcharger n'importe quelle clé dans cities/<ville>.yaml.
+
+country: CH
+crs: EPSG:4326
+
+# Couches et sources utilisées (plugins de cascadelab/pipeline/sources)
+layers:
+  energie: {enabled: true, sources: [osm]}
+  sante_secours: {enabled: true, sources: [osm]}
+  eau: {enabled: false, sources: [osm]}          # étape 2
+  telecoms: {enabled: false, sources: [geoadmin]} # étape 2
+  transports: {enabled: false, sources: [gtfs]}   # étape 2
+  population: {enabled: false, sources: [ofs]}    # étape 2
+
+graph:
+  store: file  # "file" (Parquet) ou "neo4j"
+
+engine:
+  model: monte_carlo
+  n_runs: 1000
+  horizon_min: 1440
+
+# Règle du projet : la démo publique utilise des données floutées
+publication:
+  blur_m: 250

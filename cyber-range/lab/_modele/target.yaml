@@ -1,0 +1,16 @@
+# Modèle de cible. Copier ce dossier pour ajouter un point d'entrée au lab.
+id: nom-de-la-cible
+description: Ce que représente la cible dans la ville.
+protocol: ""          # ex. modbus, iec104, dnp3, bacnet, it
+services: []          # noms des services dans cyber-range/docker-compose.yml
+
+# Nœuds du graphe touchés quand la cible est compromise (sélecteurs, pas d'ID)
+graph_nodes:
+  - select: {layer: "", kind: ""}
+    pick: nearest_to_city_center   # ou most_connected, random, all
+    effect: failure                # panne du nœud
+
+# Signaux de détection qui confirment la compromission
+detection:
+  sources: []         # wazuh, suricata, zeek, ml
+  min_severity: high

@@ -1,0 +1,17 @@
+# Cyber range ISOLÉ. Ne jamais pointer vers un vrai système (voir SECURITY.md).
+#
+# - Fichier séparé du docker-compose principal : on ne le lance que volontairement.
+# - Réseau "lab" interne : pas de route vers internet ni vers ton réseau local.
+# - Seul le bridge (cascadelab/bridge) lit les alertes de détection, par un
+#   volume en lecture seule, pas par le réseau.
+#
+# Lancement (étape 4) : docker compose -f cyber-range/docker-compose.yml up -d
+# Chaque cible de lab/ ajoutera son service ici.
+
+name: cascadelab-cyber-range
+
+services: {}
+
+networks:
+  lab:
+    internal: true

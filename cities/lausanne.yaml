@@ -1,0 +1,13 @@
+# Lausanne. Seul ce fichier est propre à la ville : pour une autre ville,
+# copier-le en cities/<ville>.yaml et changer le nom et la zone OSM.
+
+name: Lausanne
+osm_area: {name: Lausanne, admin_level: 8}
+bbox: null  # calculée automatiquement depuis la zone OSM
+
+# Étape 1 : un seul quartier pour la première démo (à choisir)
+demo_area: null
+
+layers:
+  energie: {enabled: true}
+  sante_secours: {enabled: true}

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Données : jamais de données brutes ou traitées dans git (voir data/README.md)
+data/raw/
+data/processed/
+data/runs/
+!data/demo/
+
+# Secrets
+.env
+
+# Éditeurs / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Front
+node_modules/
