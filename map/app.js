@@ -1,0 +1,366 @@
+// CascadeLab · carte des sites d'une ville (étape 1 du plan).
+// Lit data/processed/<ville>/<zone>/nodes.geojson, produit par `cascadelab fetch`.
+// Ouvrir avec `cascadelab map --city <ville>` : la carte reste sur cette machine.
+
+import * as maplibregl from "https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.mjs";
+
+const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+const SLUG = /^[a-z0-9-]+$/;
+
+// Pictogrammes (constantes, jamais construits à partir des données)
+const ICONS = {
+  eclair: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7 .8 2 7h3.5l-.9 4.2L10 4.8H6.5Z" fill="currentColor"/></svg>',
+  croix: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5Z" fill="currentColor"/></svg>',
+  bouclier: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8l4.5 1.7v3.3c0 2.6-1.9 4.6-4.5 5.4-2.6-.8-4.5-2.8-4.5-5.4V2.5Z" fill="currentColor"/></svg>',
+  point: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="currentColor"/></svg>',
+};
+
+// Groupes de la liste « Couches ». Les types de sites sont ceux du modèle,
+// communs à toutes les villes (config/osm_tags.yaml).
+const GROUPS = [
+  { id: "energie", label: "Énergie", kinds: ["substation"], icon: ICONS.eclair },
+  { id: "sante", label: "Santé", kinds: ["hospital", "clinic"], icon: ICONS.croix },
+  {
+    id: "secours",
+    label: "Secours",
+    kinds: ["police", "fire_station", "ambulance_station"],
+    icon: ICONS.bouclier,
+  },
+];
+const OTHER = { id: "autres", label: "Autres", kinds: [], icon: ICONS.point };
+
+const KINDS = {
+  substation: ["poste électrique", "postes électriques"],
+  hospital: ["hôpital", "hôpitaux"],
+  clinic: ["clinique", "cliniques"],
+  police: ["poste de police", "postes de police"],
+  fire_station: ["caserne de pompiers", "casernes de pompiers"],
+  ambulance_station: ["base d'ambulances", "bases d'ambulances"],
+};
+
+// États de Rinaldi et al. (2001). Étape 1 : tout est « normal ».
+const STATES = [
+  { id: "normal", label: "Normal", color: "var(--normal)" },
+  { id: "crise", label: "En crise", color: "var(--crise)" },
+  { id: "reparation", label: "En réparation", color: "var(--reparation)" },
+];
+
+// Espace occupé par les panneaux, pour cadrer la carte à côté
+const PADDING = { top: 100, bottom: 70, left: 24 + 360 + 40, right: 24 + 44 + 40 };
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const fmt = (n) => Number(n).toLocaleString("fr-FR");
+const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const LABEL_ORDER = ["hospital", "substation", "clinic", "fire_station", "ambulance_station", "police"];
+const labelRank = (kind) => (LABEL_ORDER.includes(kind) ? LABEL_ORDER.indexOf(kind) : LABEL_ORDER.length);
+const overlaps = (a, b, gap = 0) =>
+  a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap;
+// OSM donne la tension en volts, parfois plusieurs valeurs : "220000;125000" → "220 / 125 kV"
+const formatVoltage = (v) => {
+  const kv = String(v).split(";").map((x) => Number(x) / 1000);
+  return kv.every(Number.isFinite) ? `${kv.join(" / ")} kV` : String(v);
+};
+const groupOf = (kind) => GROUPS.find((g) => g.kinds.includes(kind)) ?? OTHER;
+const kindLabel = (kind, n = 1) => (KINDS[kind] ?? [kind, kind])[n > 1 ? 1 : 0];
+const stateOf = (f) => (STATES.some((s) => s.id === f.properties.state) ? f.properties.state : "normal");
+
+function showError(...parts) {
+  const box = $("error");
+  box.replaceChildren(...parts.map((p) => (typeof p === "string" ? document.createTextNode(p) : p)));
+  box.hidden = false;
+}
+
+// MapLibre dessine la carte avec WebGL 2. Sans lui (accélération graphique coupée,
+// pilote bloqué), on explique quoi faire au lieu d'afficher une carte vide.
+function hasWebGL2() {
+  try {
+    return !!document.createElement("canvas").getContext("webgl2");
+  } catch {
+    return false;
+  }
+}
+
+function showWebGLHelp() {
+  showError(
+    "La carte a besoin de WebGL 2, qui est désactivé dans ce navigateur. ",
+    "Dans Chrome ou Edge : Paramètres › Système › activer « Utiliser l'accélération graphique si disponible », puis Relancer. ",
+    "Pour vérifier, ouvrir ",
+    el("code", null, "chrome://gpu"),
+    " (ligne WebGL2) ou ",
+    el("code", null, "edge://gpu"),
+    ".",
+  );
+}
+
+function circlePolygon([lon, lat], radiusM, steps = 96) {
+  const ring = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * 2 * Math.PI;
+    const dy = (radiusM * Math.sin(a)) / 111_320;
+    const dx = (radiusM * Math.cos(a)) / (111_320 * Math.cos((lat * Math.PI) / 180));
+    ring.push([lon + dx, lat + dy]);
+  }
+  return { type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: {} };
+}
+
+function boundsOf(coords) {
+  const b = new maplibregl.LngLatBounds(coords[0], coords[0]);
+  for (const c of coords) b.extend(c);
+  return b;
+}
+
+// Fond de carte discret, teinté aux couleurs de la charte
+function tintBasemap(map) {
+  for (const layer of map.getStyle().layers ?? []) {
+    try {
+      if (layer.type === "background") map.setPaintProperty(layer.id, "background-color", "#e6ebee");
+      else if (layer.type === "fill" && /water/.test(layer.id))
+        map.setPaintProperty(layer.id, "fill-color", "#bfd2dd");
+      else if (layer.type === "fill" && /park|wood|grass|landcover/.test(layer.id))
+        map.setPaintProperty(layer.id, "fill-color", "#dde6e3");
+    } catch {
+      /* couche sans cette propriété : on garde le style d'origine */
+    }
+  }
+}
+
+function buildFiche(f) {
+  const p = f.properties;
+  const group = groupOf(p.kind);
+  const state = STATES.find((s) => s.id === stateOf(f));
+  const root = el("div");
+
+  const head = el("div", "fiche-head");
+  const title = el("div");
+  title.append(el("h3", null, p.name || capitalize(kindLabel(p.kind))));
+  title.append(el("p", "micro muted", `${capitalize(kindLabel(p.kind))} · ${group.label.toLowerCase()}`));
+  title.lastChild.style.margin = "2px 0 0";
+  const etat = el("span", "etat", state.label);
+  etat.style.setProperty("--etat", state.color);
+  head.append(title, etat);
+  root.append(head, el("hr"));
+
+  const dl = el("dl");
+  const add = (term, value, muted = false) => {
+    const wrap = el("div");
+    wrap.append(el("dt", null, term), el("dd", muted ? "muted" : null, value));
+    dl.append(wrap);
+  };
+  add("Dépendances", "pas encore estimées (prochaine étape)", true);
+  if (p.operator) add("Exploitant", p.operator);
+  if (p.voltage) add("Tension", formatVoltage(p.voltage));
+  if (p.beds) add("Lits", String(p.beds));
+  if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
+  add("Source", `${p.source === "osm" ? "OpenStreetMap" : p.source ?? "?"} · ${p.id}`);
+  root.append(dl);
+  return root;
+}
+
+function renderLayers(features, onToggle) {
+  const list = $("layers");
+  for (const group of [...GROUPS, OTHER]) {
+    const items = features.filter((f) => groupOf(f.properties.kind) === group);
+    if (group === OTHER && items.length === 0) continue;
+    const counts = {};
+    for (const f of items) counts[f.properties.kind] = (counts[f.properties.kind] ?? 0) + 1;
+    const desc = Object.entries(counts)
+      .map(([k, n]) => `${n} ${kindLabel(k, n)}`)
+      .join(" · ");
+    list.append(layerRow(group.label, desc || "aucun site dans la zone", items.length > 0, (on) =>
+      onToggle(group.id, on),
+    ));
+  }
+  list.append(layerRow("Liens estimés", "déduits par règles, à l'étape suivante", false));
+}
+
+function layerRow(label, desc, enabled, onChange) {
+  const li = el("li", enabled ? null : "off");
+  const txt = el("div", "txt");
+  txt.append(el("span", "fort", label), el("span", "micro muted", desc));
+  const sw = el("label", "switch");
+  const input = el("input");
+  input.type = "checkbox";
+  input.checked = enabled;
+  input.disabled = !enabled;
+  input.setAttribute("aria-label", `Afficher : ${label}`);
+  if (onChange) input.addEventListener("change", () => onChange(input.checked));
+  sw.append(input, el("span"));
+  li.append(txt, sw);
+  return li;
+}
+
+function renderStates(features) {
+  const counts = Object.fromEntries(STATES.map((s) => [s.id, 0]));
+  for (const f of features) counts[stateOf(f)]++;
+  $("states-total").textContent = `${features.length} sites · état initial`;
+  const bar = $("states-bar");
+  bar.setAttribute(
+    "aria-label",
+    STATES.map((s) => `${s.label} : ${counts[s.id]}`).join(", "),
+  );
+  for (const s of STATES) {
+    if (counts[s.id] > 0) {
+      const seg = el("span");
+      seg.style.flex = String(counts[s.id]);
+      seg.style.background = s.color;
+      bar.append(seg);
+    }
+    const li = el("li");
+    const name = el("span", null, s.label);
+    const dot = el("span", "dot");
+    dot.style.background = s.color;
+    name.prepend(dot);
+    li.append(name, el("span", "muted", String(counts[s.id])));
+    $("states-legend").append(li);
+  }
+}
+
+async function main() {
+  const params = new URLSearchParams(location.search);
+  const city = params.get("city") ?? "lausanne";
+  const zone = params.get("zone") ?? "demo";
+  if (!SLUG.test(city) || !SLUG.test(zone)) {
+    showError("Paramètres de ville ou de zone invalides.");
+    return;
+  }
+
+  let data;
+  try {
+    const res = await fetch(`/data/processed/${city}/${zone}/nodes.geojson`);
+    if (!res.ok) throw new Error(String(res.status));
+    data = await res.json();
+  } catch {
+    const cmd = el("code", null, `cascadelab fetch --city ${city} --zone ${zone}`);
+    const cmd2 = el("code", null, `cascadelab map --city ${city}`);
+    showError("Pas encore de données pour cette zone. Lancer ", cmd, " puis ", cmd2, ".");
+    return;
+  }
+
+  const features = (data.features ?? []).filter((f) => f.geometry?.type === "Point");
+  const meta = data.metadata ?? {};
+  const z = meta.zone ?? {};
+  $("city").textContent = meta.city_name ?? capitalize(city);
+  if (z.name) {
+    $("zone").textContent = z.radius_m ? `${z.name} · ${fmt(z.radius_m)} m` : z.name;
+    $("zone").hidden = false;
+  }
+  $("totals").textContent = `${features.length} sites`;
+  renderStates(features);
+
+  // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
+  const markers = [];
+  let afterToggle = () => {};
+  renderLayers(features, (groupId, on) => {
+    for (const m of markers) if (m.group === groupId) m.root.classList.toggle("hidden", !on);
+    afterToggle(groupId, on);
+  });
+
+  if (!hasWebGL2()) {
+    showWebGLHelp();
+    return;
+  }
+  const circle = z.center && z.radius_m ? circlePolygon(z.center, z.radius_m) : null;
+  const coords = circle ? circle.geometry.coordinates[0] : features.map((f) => f.geometry.coordinates);
+  let map;
+  try {
+    map = new maplibregl.Map({
+      container: "map",
+      style: STYLE_URL,
+      attributionControl: false,
+      bounds: coords.length ? boundsOf(coords) : undefined,
+      fitBoundsOptions: { padding: PADDING },
+    });
+  } catch (err) {
+    if (/webgl/i.test(String(err?.message))) showWebGLHelp();
+    else showError(`La carte n'a pas pu démarrer : ${err?.message ?? err}`);
+    return;
+  }
+  map.on("style.load", () => tintBasemap(map));
+  map.on("load", () => {
+    if (!circle) return;
+    map.addSource("zone", { type: "geojson", data: circle });
+    map.addLayer({ id: "zone-fond", type: "fill", source: "zone", paint: { "fill-color": "#ffffff", "fill-opacity": 0.12 } });
+    map.addLayer({
+      id: "zone-contour",
+      type: "line",
+      source: "zone",
+      paint: { "line-color": "#424242", "line-opacity": 0.5, "line-width": 1.5, "line-dasharray": [3, 3] },
+    });
+  });
+  // Étiquettes visibles dès la vue d'ensemble du quartier, masquées quand on dézoome plus loin
+  const farZoom = () => map.getContainer().classList.toggle("map-far", map.getZoom() < 13.5);
+  map.on("zoom", farZoom);
+  map.once("idle", farZoom);
+  $("zoom-in").addEventListener("click", () => map.zoomIn());
+  $("zoom-out").addEventListener("click", () => map.zoomOut());
+
+  // Repères des sites
+  let selected = null;
+  const popup = new maplibregl.Popup({
+    className: "fiche",
+    anchor: "left",
+    offset: [36, 0],
+    maxWidth: "none",
+    closeButton: false, // on ferme en cliquant sur la carte ou avec Échap
+    closeOnClick: true,
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") popup.remove();
+  });
+  popup.on("close", () => {
+    selected?.classList.remove("selected");
+    selected = null;
+    placeLabels();
+  });
+  for (const f of features) {
+    const group = groupOf(f.properties.kind);
+    const state = stateOf(f);
+    const name = f.properties.name || capitalize(kindLabel(f.properties.kind));
+    const root = el("div", "site");
+    const pin = el("button", `pin ${state === "normal" ? "" : state}`.trim());
+    pin.setAttribute("aria-label", `${name}, ${kindLabel(f.properties.kind)}`);
+    pin.innerHTML = `<span class="halo"></span><span class="dot">${group.icon}</span>`;
+    const label = el("span", "pin-label", name);
+    label.title = name;
+    root.append(pin, label);
+    pin.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      selected?.classList.remove("selected");
+      selected = pin;
+      pin.classList.add("selected");
+      popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f)).addTo(map);
+      placeLabels();
+    });
+    markers.push({ group: group.id, rank: labelRank(f.properties.kind), root, pin, label });
+    new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(f.geometry.coordinates).addTo(map);
+  }
+
+  // Étiquettes sans chevauchement : on garde d'abord le site sélectionné, puis les plus
+  // importants (hôpitaux, postes électriques…) ; les autres réapparaissent au survol.
+  function placeLabels() {
+    const visible = markers.filter((m) => !m.root.classList.contains("hidden"));
+    const taken = visible.map((m) => m.pin.getBoundingClientRect());
+    const order = [...visible].sort((a, b) => (b.pin === selected) - (a.pin === selected) || a.rank - b.rank);
+    for (const m of order) {
+      const r = m.label.getBoundingClientRect();
+      const free = r.width > 0 && !taken.some((t) => overlaps(r, t, 2));
+      m.label.classList.toggle("off", !free && m.pin !== selected);
+      if (free || m.pin === selected) taken.push(r);
+    }
+  }
+  map.on("zoomend", placeLabels);
+  map.once("idle", placeLabels);
+
+  afterToggle = (groupId, on) => {
+    if (!on && markers.some((m) => m.pin === selected && m.group === groupId)) popup.remove();
+    placeLabels();
+  };
+}
+
+main().catch((err) => showError(`Erreur inattendue : ${err?.message ?? err}`));

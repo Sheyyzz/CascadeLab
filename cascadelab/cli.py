@@ -3,6 +3,7 @@
     cascadelab villes                        liste les villes configurées
     cascadelab config --city geneve          affiche la configuration d'une ville
     cascadelab fetch --city lausanne         sources → nettoyage → nodes.geojson
+    cascadelab map --city lausanne           ouvre la carte du quartier (serveur local)
     cascadelab build --city lausanne         sources → nettoyage → dépendances → graphe
     cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo ou GNN)
 
@@ -75,6 +76,58 @@ def fetch(
     for w in report.warnings:
         typer.echo(f"Attention : {w}", err=True)
     typer.echo(f"Écrit : {report.output}")
+
+
+@app.command("map")
+def carte(
+    city: CityOpt = None,
+    zone: ZoneOpt = "demo",
+    port: Annotated[int, typer.Option(help="Port local (127.0.0.1).")] = 8000,
+    ouvrir: Annotated[
+        bool, typer.Option("--ouvrir/--sans-ouvrir", help="Ouvrir le navigateur.")
+    ] = True,
+) -> None:
+    """Affiche la carte des sites d'une ville dans le navigateur (reste sur cette machine)."""
+    import json
+    import webbrowser
+
+    from cascadelab.api.local_server import default_routes, make_server
+    from cascadelab.core.geo import resolve_zone
+    from cascadelab.pipeline.run import city_slug, data_dir
+
+    conf = load_city(city)
+    slug, zone_slug = city_slug(conf), resolve_zone(conf, zone).slug
+    nodes = data_dir() / "processed" / slug / zone_slug / "nodes.geojson"
+    if not nodes.exists():
+        typer.echo(
+            f"Pas encore de données pour {slug} ({zone_slug}). "
+            f"Lancer d'abord : cascadelab fetch --city {slug} --zone {zone}",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    if "metadata" not in json.loads(nodes.read_text(encoding="utf-8")):
+        typer.echo(
+            f"Astuce : relancer « cascadelab fetch --city {slug} --zone {zone} --offline » "
+            "pour afficher le contour de la zone (sans réseau).",
+            err=True,
+        )
+
+    try:
+        server = make_server(default_routes(data_dir()), port)
+    except OSError as e:
+        typer.echo(f"Port {port} occupé. Essayer : cascadelab map --port {port + 1}", err=True)
+        raise typer.Exit(code=1) from e
+    url = f"http://127.0.0.1:{port}/map/?city={slug}&zone={zone_slug}"
+    typer.echo(f"Carte : {url}")
+    typer.echo("Ctrl+C pour arrêter.")
+    if ouvrir:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
 
 
 @app.command()
