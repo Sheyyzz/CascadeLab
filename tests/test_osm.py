@@ -187,6 +187,7 @@ def test_fetch_appelle_overpass(data_dir, monkeypatch):
     monkeypatch.setattr("cascadelab.pipeline.sources.ofs.OfsSource.fetch", lambda self, req: None)
     monkeypatch.setattr("cascadelab.pipeline.sources.routes.fetch_roads", lambda *a: None)
     monkeypatch.setattr("cascadelab.pipeline.sources.ofcom.OfcomSource.fetch", lambda s, r: None)
+    monkeypatch.setattr("cascadelab.pipeline.sources.gtfs.GtfsSource.fetch", lambda self, req: None)
     report = fetch_city(load_city("lausanne"), "demo")
     assert len(calls) == 3 and len(report.nodes) == 9
     assert "around:4500" in calls[0]  # postes : zone + 3 km
