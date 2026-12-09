@@ -240,10 +240,11 @@ Arrêts (`cascadelab/pipeline/sources/gtfs.py`) :
   position de la gare.
 - Type de site d'après le type de ligne (`route_type`) qui dessert l'arrêt, pas
   d'après le nom des lignes : `metro_station` (1, 400–404), `tram_stop` (0,
-  900–906), `bus_stop` (3, 700–716). Valeurs de base GTFS et « Extended GTFS Route
-  Types » (Google), que le jeu suisse utilise. Un arrêt desservi par plusieurs types
-  prend le premier de cette liste. Trains, bateaux et funiculaires ne sont pas
-  retenus. L'attribut `lignes` liste les lignes qui desservent l'arrêt.
+  900–906). Valeurs de base GTFS et « Extended GTFS Route Types » (Google), que le
+  jeu suisse utilise. Un arrêt desservi par plusieurs types prend le premier de
+  cette liste. Bus, trains, bateaux et funiculaires ne sont pas retenus (les bus
+  retirés le 9 déc. 2026 : aucune règle ne les utilise ; codes 3 et 700–716 pour
+  les remettre). L'attribut `lignes` liste les lignes qui desservent l'arrêt.
 - Lecture d'environ 1 min et demie (`stop_times.txt` fait 3,7 Go), à chaque
   `cascadelab fetch`.
 - Pas de tram à Lausanne dans l'horaire 2026 : il apparaîtra tout seul quand il
