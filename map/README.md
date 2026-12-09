@@ -12,6 +12,7 @@ La maquette de référence est sur Figma (fichier « CascadeLab · Interface »,
 
 ```bash
 uv run cascadelab fetch --city lausanne   # une fois : sites du quartier → data/processed/
+uv run cascadelab liens --city lausanne   # liens estimés entre les sites (facultatif)
 uv run cascadelab map --city lausanne     # ouvre http://127.0.0.1:8000/map/?city=lausanne&zone=demo
 ```
 
@@ -29,10 +30,14 @@ les informations de zone, sans retélécharger.
 - le quartier (cercle de 1,5 km autour du CHUV) sur un fond OpenFreeMap ;
 - les sites par type (énergie, santé, secours), avec une fiche au clic ;
 - le panneau Couches (un interrupteur par groupe) et l'état des sites
-  (tous « normal » tant que le moteur de propagation n'existe pas).
+  (tous « normal » tant que le moteur de propagation n'existe pas) ;
+- les liens de `cascadelab liens` (facultatifs) : tracés en pointillés s'ils sont
+  estimés, en trait plein s'ils viennent d'une donnée publiée. Dans la fiche d'un
+  site, « Dépend de » et « Alimente » listent ses liens avec une étiquette
+  « estimé » ou « donnée » ; le survol (ou le focus au clavier) donne la règle, la
+  distance et la source.
 
-Le scénario, les liens estimés, la frise et la chronologie arrivent avec les
-modules suivants (liens automatiques, graphe et moteur).
+Le scénario, la frise et la chronologie arrivent avec le moteur de propagation.
 
 ## Confidentialité
 

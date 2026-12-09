@@ -94,10 +94,23 @@ class Dependency:
     states: tuple[OperatingState, ...] = (OperatingState.NORMAL,)
     rule: str | None = None
     estimated: bool = True
+    # Confiance dans l'existence du lien, entre 0 et 1. None tant qu'aucune méthode
+    # publiée n'est retenue (voir docs/liens-automatiques.md).
+    confidence: float | None = None
+    # Redondance (Mühlhofer et al. 2023) : les arêtes vers une même cible qui partagent
+    # un `group` forment un seul besoin. La cible tombe quand moins de `min_sources`
+    # sources du groupe sont en marche : f_j = min(f_j, 1[Σ f_i ≥ θ_j]), θ_j = min_sources.
+    # Sans groupe, chaque arête agit seule.
+    group: str | None = None
+    min_sources: int = 1
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.probability <= 1.0:
             raise ValueError(f"probabilité hors de [0, 1] : {self.probability}")
+        if self.confidence is not None and not 0.0 <= self.confidence <= 1.0:
+            raise ValueError(f"confiance hors de [0, 1] : {self.confidence}")
+        if self.min_sources < 1:
+            raise ValueError(f"min_sources doit valoir au moins 1 : {self.min_sources}")
         if self.type is DependencyType.GEOGRAPHIQUE and self.effect is DependencyEffect.PANNE:
             raise ValueError(
                 "Une dépendance géographique ne propage pas de panne (Rinaldi 2001) : "

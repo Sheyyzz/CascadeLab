@@ -202,3 +202,26 @@ a { color: inherit; }
   .col-left { width: calc(100% - 2 * var(--marge)); max-height: 45%; top: auto; bottom: 60px; }
   .segmented.glass { display: none; }
 }
+
+/* Liens dans la fiche : étiquette « estimé » / « donnée », détail au survol */
+.fiche ul.liens { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.fiche li.lien {
+  position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 13px; padding: 3px 6px; margin: 0 -6px; border-radius: 8px; cursor: default; outline: none;
+}
+.fiche li.lien:hover, .fiche li.lien:focus-visible { background: rgba(147, 177, 194, 0.18); }
+.lien-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag {
+  flex: none; font-size: 11px; line-height: 16px; padding: 0 7px; border-radius: 999px;
+  border: 1px solid rgba(66, 66, 66, 0.25); color: var(--texte-2);
+}
+.lien-info {
+  display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 2;
+  padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.4;
+  /* opaque : un flou dans une fiche déjà floutée laisse voir le texte dessous */
+  background: #ffffff; border: 1px solid rgba(66, 66, 66, 0.08); box-shadow: var(--ombre);
+}
+.lien-info p { margin: 0 0 4px; }
+.lien-titre { font-weight: 500; }
+.lien-info p:last-child { margin: 0; }
+.fiche li.lien:hover .lien-info, .fiche li.lien:focus .lien-info { display: block; }

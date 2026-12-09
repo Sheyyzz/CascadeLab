@@ -1,10 +1,20 @@
 # Règles d'estimation des dépendances, communes à toutes les villes.
 #
-# Les vraies dépendances ne sont pas publiques : ces règles les ESTIMENT
-# (zones de desserte par proximité, règles par type de site) et chaque arête
-# produite est marquée estimated: true. Aucun lien n'est saisi à la main.
+# Les vraies dépendances ne sont pas publiques : ces règles les ESTIMENT et
+# chaque arête produite est marquée estimated: true. Aucun lien n'est saisi à la main.
+# Formules et source de chaque élément : docs/liens-automatiques.md. Code : cascadelab/pipeline/dependencies/.
 #
-# Vocabulaire de Rinaldi et al. (2001), voir docs/adr/0005 :
+# Création des liens, d'après Mühlhofer et al. (2023), RESS 234:109194
+# (paramètres de leur table de dépendances entre parenthèses) :
+#   link_condition  distance       = distance à vol d'oiseau (haversine)      ("distance")
+#                   distance_route = distance par la route (Dijkstra), étape 2 ("distance_via")
+#   max_distance_m  D_max : pas de lien au-delà                                ("link_thresh")
+#   n_links         k : la cible est reliée à ses k sources les plus proches   ("n_links")
+#                   1 = « la plus proche » (zone de Voronoï / Thiessen), all = « toutes les sources proches »
+#   min_sources     θ : la cible tombe quand moins de θ de ces sources marchent ("thresh_func")
+#                   f_j = min(f_j, 1[Σ_i f_i ≥ θ])
+#
+# Effet du lien, vocabulaire de Rinaldi et al. (2001), voir docs/adr/0005 :
 #   type     physique | cyber | logique
 #            (pas de « geographique » ici : la proximité ne propage pas de panne,
 #             elle se modélise par un événement local dans un scénario)
@@ -13,51 +23,79 @@
 #   states   états de fonctionnement où la règle s'applique : normal, crise, reparation
 #            (étape 1 : seul « normal » est simulé)
 #   couplage serré = probability haute et delay_min court ; lâche = l'inverse
+#   Aucune valeur publiée de probabilité ou de délai pour ces liens : on garde la
+#   cascade déterministe de Mühlhofer et al. 2023 (règle V : flux binaires),
+#   probability = 1 et delay_min = 0, jusqu'à ce qu'une source donne d'autres valeurs.
 #
-# Les valeurs numériques sont des hypothèses de départ, à calibrer.
+# Les valeurs numériques sont des hypothèses de départ, à calibrer. Mühlhofer et al.
+# (Table 1) : « Specific values for the variables may be filled in as adequate for
+# the case study at hand. » Leurs valeurs (Floride) sont dans leur Table C.3.
 
 rules:
   - id: sante-depend-poste-proche
     target: {layer: sante_secours, kind: [hospital, clinic]}
     source: {layer: energie, kind: [substation]}
-    method: nearest            # le poste le plus proche
+    link_condition: distance
     max_distance_m: 3000
+    n_links: 1
+    min_sources: 1
     type: physique
     effect: panne
-    probability: 0.9
-    delay_min: 30              # couplage lâche : groupes électrogènes
+    probability: 1.0
+    delay_min: 0
+    states: [normal]
+
+  - id: secours-depend-poste-proche
+    target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
+    source: {layer: energie, kind: [substation]}
+    link_condition: distance
+    max_distance_m: 3000
+    n_links: 1
+    min_sources: 1
+    type: physique
+    effect: panne
+    probability: 1.0
+    delay_min: 0
     states: [normal]
 
   - id: pompage-depend-poste-proche
     target: {layer: eau, kind: [water_pumping, water_treatment]}
     source: {layer: energie, kind: [substation]}
-    method: nearest
+    link_condition: distance
     max_distance_m: 5000
+    n_links: 1
+    min_sources: 1
     type: physique
     effect: panne
-    probability: 0.95
-    delay_min: 5               # couplage serré : pas de réserve d'énergie
+    probability: 1.0
+    delay_min: 0
     states: [normal]
 
   - id: antenne-depend-poste-proche
     target: {layer: telecoms, kind: [antenna]}
     source: {layer: energie, kind: [substation]}
-    method: nearest
+    link_condition: distance
     max_distance_m: 2000
+    n_links: 1
+    min_sources: 1
     type: physique
     effect: panne
-    probability: 0.8
-    delay_min: 60              # batteries de secours
+    probability: 1.0
+    delay_min: 0
     states: [normal]
 
+  # Redondance : un central d'appels joint plusieurs antennes ; il ne perd le
+  # réseau que si toutes les antennes proches tombent (θ = 1 sur k = all).
   - id: secours-depend-antennes
     target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
     source: {layer: telecoms, kind: [antenna]}
-    method: within_radius
+    link_condition: distance
     max_distance_m: 1500
+    n_links: all
+    min_sources: 1
     type: cyber
     effect: panne
-    probability: 0.5
+    probability: 1.0
     delay_min: 0
     states: [normal, crise]
 
@@ -67,10 +105,12 @@ rules:
     enabled: false             # activée à l'étape 2, avec la couche transports
     target: {layer: energie, kind: [substation]}
     source: {layer: transports, kind: [road_segment]}
-    method: within_radius
+    link_condition: distance_route
     max_distance_m: 500
+    n_links: all
+    min_sources: 1
     type: logique
     effect: escalade
-    probability: 0.7
-    delay_min: 120             # réparation allongée de 2 h
+    probability: 0.7           # hypothèse non sourcée : à remplacer avant d'activer la règle
+    delay_min: 120             # hypothèse non sourcée : à remplacer avant d'activer la règle
     states: [reparation]
