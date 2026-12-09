@@ -23,6 +23,9 @@
 #   states   états de fonctionnement où la règle s'applique : normal, crise, reparation
 #            (étape 1 : seul « normal » est simulé)
 #   couplage serré = probability haute et delay_min court ; lâche = l'inverse
+#   Aucune valeur publiée de probabilité ou de délai pour ces liens : on garde la
+#   cascade déterministe de Mühlhofer et al. 2023 (règle V : flux binaires),
+#   probability = 1 et delay_min = 0, jusqu'à ce qu'une source donne d'autres valeurs.
 #
 # Les valeurs numériques sont des hypothèses de départ, à calibrer. Mühlhofer et al.
 # (Table 1) : « Specific values for the variables may be filled in as adequate for
@@ -38,8 +41,8 @@ rules:
     min_sources: 1
     type: physique
     effect: panne
-    probability: 0.9
-    delay_min: 30              # couplage lâche : groupes électrogènes
+    probability: 1.0
+    delay_min: 0
     states: [normal]
 
   - id: secours-depend-poste-proche
@@ -51,8 +54,8 @@ rules:
     min_sources: 1
     type: physique
     effect: panne
-    probability: 0.7
-    delay_min: 60              # couplage lâche : groupes de secours plus rares
+    probability: 1.0
+    delay_min: 0
     states: [normal]
 
   - id: pompage-depend-poste-proche
@@ -64,8 +67,8 @@ rules:
     min_sources: 1
     type: physique
     effect: panne
-    probability: 0.95
-    delay_min: 5               # couplage serré : pas de réserve d'énergie
+    probability: 1.0
+    delay_min: 0
     states: [normal]
 
   - id: antenne-depend-poste-proche
@@ -77,8 +80,8 @@ rules:
     min_sources: 1
     type: physique
     effect: panne
-    probability: 0.8
-    delay_min: 60              # batteries de secours
+    probability: 1.0
+    delay_min: 0
     states: [normal]
 
   # Redondance : un central d'appels joint plusieurs antennes ; il ne perd le
@@ -92,7 +95,7 @@ rules:
     min_sources: 1
     type: cyber
     effect: panne
-    probability: 0.5
+    probability: 1.0
     delay_min: 0
     states: [normal, crise]
 
@@ -108,6 +111,6 @@ rules:
     min_sources: 1
     type: logique
     effect: escalade
-    probability: 0.7
-    delay_min: 120             # réparation allongée de 2 h
+    probability: 0.7           # hypothèse non sourcée : à remplacer avant d'activer la règle
+    delay_min: 120             # hypothèse non sourcée : à remplacer avant d'activer la règle
     states: [reparation]

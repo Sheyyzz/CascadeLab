@@ -10,6 +10,8 @@ toutes les villes ; le code dans
 **Règle du projet : seules des méthodes publiées sont utilisées.** Chaque élément
 ci-dessous indique sa source. Les valeurs numériques (rayons, probabilités, délais)
 sont des paramètres, pas des méthodes : ce sont des hypothèses de départ, à calibrer.
+Faute de valeurs publiées pour la probabilité et le délai d'un lien, la cascade reste
+déterministe comme dans [M23] : `probability = 1`, `delay_min = 0`.
 
 ## Sources
 
@@ -40,7 +42,7 @@ sont des paramètres, pas des méthodes : ce sont des hypothèses de départ, à
 | k plus proches (`n_links: k`) | généralisation des deux cas | [CLIMADA] `link_vertices_closest_k`, colonne `n_links` |
 | Seuil de fonctionnement θ (`min_sources`) | la cible tombe si la capacité reçue est < θ | [M23] §2.1.3 (T_jk), §2.1.4, annexe A étape 5 ; [CLIMADA] l. 1323–1358 |
 | Type et effet du lien | physique / cyber / logique ; panne / escalade | [R01] |
-| Probabilité et délai | couplage serré ou lâche | [R01], [S16] |
+| Probabilité et délai | champs du modèle (couplage serré ou lâche) ; valeurs : `probability = 1`, `delay_min = 0`, cascade déterministe faute de valeurs publiées | champs : [R01], [S16] ; valeurs : [M23] règle V (flux binaires) |
 
 ## Formules
 
