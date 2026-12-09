@@ -612,32 +612,42 @@ function renderScenario(features, city, zone) {
     .filter(([, s]) => s.p > 0)
     .sort(([a, x], [b, y]) => (x.t_min ?? 0) - (y.t_min ?? 0) || y.p - x.p || nameOf(a).localeCompare(nameOf(b)));
   panel.append(el("p", "micro muted titre-liste", `Chronologie · ${fallen.length} site${fallen.length > 1 ? "s" : ""} en panne`));
-  // antennes (groupes regroupés) tombées au même moment et de la même façon : une ligne
+  // sites du même type tombés au même moment et de la même façon : une seule ligne,
+  // qui se déplie au clic pour les nommer
   const rows = [];
   const merged = new Map();
   for (const [id, s] of fallen) {
-    const f = byId.get(id);
-    if (!f || !isGrouped(f)) {
-      rows.push({ name: nameOf(id), s });
-      continue;
-    }
-    const key = [f.properties.kind, s.t_min, s.mode, s.p, s.r_min].join("|");
+    const kind = byId.get(id)?.properties.kind ?? id;
+    const key = [kind, s.t_min, s.mode, s.p, s.r_min].join("|");
     const row = merged.get(key);
-    if (row) row.n += 1;
+    if (row) row.names.push(nameOf(id));
     else {
-      const r = { name: nameOf(id), s, n: 1, kind: f.properties.kind };
+      const r = { kind, s, names: [nameOf(id)] };
       merged.set(key, r);
       rows.push(r);
     }
   }
   const ul = el("ul", "chrono");
-  for (const { name, s, n = 1, kind } of rows) {
+  for (const { kind, s, names } of rows) {
+    const n = names.length;
     const li = el("li");
     li.append(el("span", "chrono-t micro muted", s.t_min != null ? duree(s.t_min) : "–"));
     const txt = el("span", "chrono-txt");
-    txt.append(el("span", null, n > 1 ? `${fmt(n)} ${kindLabel(kind, n)}` : name));
     const detail = `${MODES[s.mode] ?? s.mode}${s.p < 1 ? ` · ${pct(s.p)}` : ""}${s.r_min != null ? ` · retour à ${duree(s.r_min)}` : ""}`;
-    txt.append(el("span", "micro muted", detail));
+    if (n === 1) txt.append(el("span", null, names[0]), el("span", "micro muted", detail));
+    else {
+      const btn = el("button", "chrono-groupe");
+      btn.setAttribute("aria-expanded", "false");
+      btn.append(el("span", null, `${fmt(n)} ${kindLabel(kind, n)}`), el("span", "micro muted", detail));
+      const sub = el("ul", "chrono-noms micro");
+      sub.hidden = true;
+      for (const name of names.sort((x, y) => x.localeCompare(y, "fr", { numeric: true }))) sub.append(el("li", null, name));
+      btn.addEventListener("click", () => {
+        sub.hidden = !sub.hidden;
+        btn.setAttribute("aria-expanded", String(!sub.hidden));
+      });
+      txt.append(btn, sub);
+    }
     li.append(txt);
     ul.append(li);
   }

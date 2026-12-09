@@ -285,3 +285,13 @@ a { color: inherit; }
 .chrono::-webkit-scrollbar { display: none; }
 .chrono li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: baseline; font-size: 13px; }
 .chrono-txt { display: flex; flex-direction: column; gap: 1px; }
+/* plusieurs sites du même type tombés ensemble : une ligne qui se déplie */
+.chrono-groupe {
+  display: flex; flex-direction: column; gap: 1px; align-items: flex-start;
+  border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.chrono-groupe > span:first-child::after { content: " ›"; color: var(--graphite); opacity: 0.5; }
+.chrono-groupe[aria-expanded="true"] > span:first-child::after { content: " ⌄"; }
+.chrono .chrono-noms { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-left: 10px; border-left: 1px solid rgba(66, 66, 66, 0.15); }
+.chrono .chrono-noms[hidden] { display: none; }
+.chrono .chrono-noms li { display: block; font-size: 12px; }
