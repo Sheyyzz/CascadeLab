@@ -682,6 +682,153 @@ function renderFrise(onChange) {
   set(0);
 }
 
+// Une ligne de la colonne Cascade : instant, point, titre, détail et type en puce.
+// Plusieurs sites dans la ligne : elle se déplie au clic pour les nommer.
+function cascadeRow({ t, initiale, title, detail, puce, names = [] }) {
+  const li = el("li", initiale ? "initiale" : "");
+  li.append(el("span", "chrono-t micro muted", t), el("span", "chrono-point"));
+  const txt = el("div", "chrono-txt");
+  const sub = el("span", "chrono-detail micro muted", detail);
+  if (puce) sub.append(el("span", "chip micro", puce));
+  if (names.length > 1) {
+    const btn = el("button", "chrono-groupe");
+    btn.setAttribute("aria-expanded", "false");
+    btn.append(el("span", null, title));
+    const list = el("ul", "chrono-noms micro");
+    list.hidden = true;
+    for (const name of names.sort((x, y) => x.localeCompare(y, "fr", { numeric: true }))) list.append(el("li", null, name));
+    btn.addEventListener("click", () => {
+      list.hidden = !list.hidden;
+      btn.setAttribute("aria-expanded", String(!list.hidden));
+    });
+    txt.append(btn, sub, list);
+  } else txt.append(el("span", null, title), sub);
+  li.append(txt);
+  return li;
+}
+
+// Colonne droite « Cascade » (Figma) : chiffres, chronologie et liens activés de la
+// dernière simulation. `deps` : propriétés des liens par identifiant (ou vide).
+function renderCascade(features, inside, deps) {
+  const byId = new Map(features.map((f) => [f.properties.id, f]));
+  const nameOf = (id) => {
+    const f = byId.get(id);
+    return f ? f.properties.name || capitalize(kindLabel(f.properties.kind)) : id;
+  };
+  const kindOf = (id) => (hectareOf.has(id) ? HECTARE : (byId.get(id)?.properties.kind ?? id));
+  const linkParts = (lid) => {
+    const [rule, pair] = [lid.slice(0, lid.indexOf(":")), lid.slice(lid.indexOf(":") + 1)];
+    const [source, target] = pair.split("->");
+    return { rule, source, target, props: deps.get(lid) ?? {} };
+  };
+  const links = (SIM.links ?? []).map(linkParts);
+
+  const initial = SIM.initial ?? [];
+  $("cascade-origine").textContent = initial.length
+    ? `${initial.slice(0, 2).map(nameOf).join(", ")}${initial.length > 2 ? ` +${initial.length - 2}` : ""} · panne de départ`
+    : SIM.scenario;
+
+  // Chiffres sur toute la simulation
+  const fallen = Object.entries(SIM.sites).filter(([, s]) => s.p > 0);
+  const nSites = fallen.filter(([id]) => !hectareOf.has(id)).length;
+  const pa = SIM.people_affected;
+  const people = !pa ? "–" : pa.min === pa.max ? fmt(Math.round(pa.max)) : `${fmt(Math.round(pa.min))}–${fmt(Math.round(pa.max))}`;
+  const stats = $("cascade-stats");
+  for (const [value, label] of [
+    [`${fmt(nSites)} / ${fmt(inside.length)}`, "sites touchés"],
+    [people, "personnes touchées"],
+    [fmt(links.length), "liens activés"],
+  ]) {
+    const d = el("div");
+    d.append(el("span", "chiffre", value), el("span", "micro muted", label));
+    stats.append(d);
+  }
+
+  // Chronologie : sites du même type tombés au même moment et de la même façon = 1 ligne
+  fallen.sort(
+    ([a, x], [b, y]) =>
+      (x.t_min ?? 0) - (y.t_min ?? 0) ||
+      (y.mode === "initiale") - (x.mode === "initiale") || // la panne de départ d'abord
+      y.p - x.p ||
+      nameOf(a).localeCompare(nameOf(b)),
+  );
+  const rows = [];
+  const merged = new Map();
+  for (const [id, s] of fallen) {
+    const key = [kindOf(id), s.t_min, s.mode, s.p, s.r_min].join("|");
+    if (merged.has(key)) merged.get(key).ids.push(id);
+    else {
+      const r = { kind: kindOf(id), s, ids: [id] };
+      merged.set(key, r);
+      rows.push(r);
+    }
+  }
+  const chrono = $("cascade-chrono");
+  for (const { kind, s, ids } of rows) {
+    const n = ids.length;
+    const suite = s.p < 1 ? ` · ${pct(s.p)}` : ""; // le retour se lit sur la frise
+    const t = s.t_min != null ? instant(s.t_min) : "–";
+    if (kind === HECTARE) {
+      chrono.append(cascadeRow({ t, title: `Population · ${habitants(ids.map((i) => hectareOf.get(i)))}`, detail: `zones desservies (OFS)${suite}`, puce: "population" }));
+      continue;
+    }
+    // d'où vient la panne : sources des liens activés vers ces sites
+    const into = links.filter((l) => ids.includes(l.target));
+    const sources = [...new Set(into.map((l) => l.source))];
+    const types = [...new Set(into.map((l) => l.props.type).filter(Boolean))];
+    const what = n === 1 ? nameOf(ids[0]) : `${fmt(n)} ${kindLabel(kind, n)}`;
+    const from = sources.length === 1 ? nameOf(sources[0]) : `${fmt(sources.length)} sources`;
+    const initiale = s.mode === "initiale";
+    chrono.append(
+      cascadeRow({
+        t,
+        initiale,
+        title: `${what} · ${MODES[s.mode] ?? s.mode}`,
+        detail: (initiale || !sources.length ? `scénario ${SIM.scenario}` : `${from} → ${n === 1 ? nameOf(ids[0]) : kindLabel(kind, n)}`) + suite,
+        puce: initiale ? groupOf(byId.get(ids[0])?.properties ?? {}).label.toLowerCase() : types.join(", "),
+        names: ids.map(nameOf),
+      }),
+    );
+  }
+
+  // Liens activés : même source, même type de cible et même règle = 1 ligne
+  const groups = new Map();
+  for (const l of links) {
+    if (hectareOf.has(l.target)) continue; // hectares : comptés dans la chronologie
+    const key = [l.source, kindOf(l.target), l.rule].join("|");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(l);
+  }
+  const ul = $("cascade-liens");
+  for (const ls of groups.values()) {
+    const { source, target, props } = ls[0];
+    const n = ls.length;
+    ul.append(
+      cascadeRow({
+        t: SIM.sites[target]?.t_min != null ? instant(SIM.sites[target].t_min) : "–",
+        title: `${nameOf(source)} → ${n === 1 ? nameOf(target) : `${fmt(n)} ${kindLabel(kindOf(target), n)}`}`,
+        detail: `${props.origin === "donnee" ? "donnée" : "estimé"}${props.method ? ` · ${props.method}` : ""}`,
+        puce: props.type,
+        names: ls.map((l) => nameOf(l.target)),
+      }),
+    );
+  }
+  if (!groups.size) ul.append(el("li", "micro muted", "Aucun lien entre sites dans cette simulation."));
+
+  // Onglets Chronologie / Liens activés
+  const tabs = [[$("vue-chrono"), chrono], [$("vue-liens"), ul]];
+  for (const [tab] of tabs)
+    tab.addEventListener("click", () => {
+      for (const [t, panel] of tabs) {
+        t.classList.toggle("active", t === tab);
+        t.setAttribute("aria-selected", String(t === tab));
+        panel.hidden = t !== tab;
+      }
+    });
+  $("cascade").hidden = false;
+  document.body.classList.add("avec-cascade");
+}
+
 function renderScenario(features, city, zone) {
   const panel = $("panel-scenario");
   panel.replaceChildren();
@@ -704,73 +851,6 @@ function renderScenario(features, city, zone) {
     el("span", "micro muted", `${fmt(SIM.n_runs)} tirages · graine ${SIM.seed} · horizon ${duree(SIM.horizon_min)}`),
   );
   panel.append(head);
-  // personnes touchées (hectares en panne), en fourchette : voir habitants()
-  const pa = SIM.people_affected;
-  if (pa) {
-    const n = pa.min === pa.max ? fmt(Math.round(pa.max)) : `${fmt(Math.round(pa.min))} à ${fmt(Math.round(pa.max))}`;
-    panel.append(el("p", "micro muted", `Personnes touchées : ${n} (OFS STATPOP)`));
-  }
-
-  const fallen = Object.entries(SIM.sites)
-    .filter(([, s]) => s.p > 0)
-    .sort(
-      ([a, x], [b, y]) =>
-        (x.t_min ?? 0) - (y.t_min ?? 0) ||
-        (y.mode === "initiale") - (x.mode === "initiale") || // la panne de départ d'abord
-        y.p - x.p ||
-        nameOf(a).localeCompare(nameOf(b)),
-    );
-  const nSites = fallen.filter(([id]) => !hectareOf.has(id)).length; // hectares : en habitants
-  panel.append(el("p", "micro muted titre-liste", `Chronologie · ${nSites} site${nSites > 1 ? "s" : ""} en panne`));
-  // sites du même type tombés au même moment et de la même façon : une seule ligne,
-  // qui se déplie au clic pour les nommer
-  const rows = [];
-  const merged = new Map();
-  for (const [id, s] of fallen) {
-    const kind = hectareOf.has(id) ? HECTARE : (byId.get(id)?.properties.kind ?? id);
-    const key = [kind, s.t_min, s.mode, s.p, s.r_min].join("|");
-    const row = merged.get(key);
-    if (row) {
-      row.names.push(nameOf(id));
-      row.ids.push(id);
-    }
-    else {
-      const r = { kind, s, names: [nameOf(id)], ids: [id] };
-      merged.set(key, r);
-      rows.push(r);
-    }
-  }
-  const ul = el("ul", "chrono");
-  for (const { kind, s, names, ids } of rows) {
-    const n = names.length;
-    const li = el("li");
-    li.append(el("span", "chrono-t micro muted", s.t_min != null ? duree(s.t_min) : "–"));
-    const txt = el("span", "chrono-txt");
-    const detail = `${MODES[s.mode] ?? s.mode}${s.p < 1 ? ` · ${pct(s.p)}` : ""}${s.r_min != null ? ` · retour à ${duree(s.r_min)}` : ""}`;
-    if (kind === HECTARE) {
-      // hectares de population : pas de nom, on donne les habitants touchés
-      txt.append(
-        el("span", null, `Population · ${habitants(ids.map((i) => hectareOf.get(i)))}`),
-        el("span", "micro muted", detail),
-      );
-    } else if (n === 1) txt.append(el("span", null, names[0]), el("span", "micro muted", detail));
-    else {
-      const btn = el("button", "chrono-groupe");
-      btn.setAttribute("aria-expanded", "false");
-      btn.append(el("span", null, `${fmt(n)} ${kindLabel(kind, n)}`), el("span", "micro muted", detail));
-      const sub = el("ul", "chrono-noms micro");
-      sub.hidden = true;
-      for (const name of names.sort((x, y) => x.localeCompare(y, "fr", { numeric: true }))) sub.append(el("li", null, name));
-      btn.addEventListener("click", () => {
-        sub.hidden = !sub.hidden;
-        btn.setAttribute("aria-expanded", String(!sub.hidden));
-      });
-      txt.append(btn, sub);
-    }
-    li.append(txt);
-    ul.append(li);
-  }
-  panel.append(ul);
   if (SIM.out_of_service_at_start?.length)
     panel.append(
       el("p", "micro muted", `Hors service dès le départ (pas assez de sources) : ${SIM.out_of_service_at_start.map(nameOf).join(", ")}`),
@@ -861,7 +941,11 @@ async function main() {
   renderStates(inside);
   setupTabs();
   renderScenario(features, city, zone);
-  if (SIM) $("tab-scenario").click();
+  if (SIM) {
+    PADDING.right = 24 + 400 + 16 + 44 + 40; // colonne Cascade à droite
+    const deps = new Map([...(links?.list ?? []), ...(links?.served ?? [])].map((l) => [l.id, l.properties]));
+    renderCascade(features, inside, deps);
+  }
   // Frise : à chaque instant, l'état des sites (et la carte, branchée plus bas)
   let afterTime = () => {};
   if (SIM) {

@@ -67,6 +67,23 @@
     </section>
   </aside>
 
+  <!-- Colonne droite « Cascade » : dernière simulation (affichée s'il y en a une) -->
+  <aside id="cascade" class="col-right glass card" aria-labelledby="cascade-titre" hidden>
+    <div class="segmented track" role="tablist">
+      <button class="seg active" role="tab" id="vue-chrono" aria-selected="true"
+              aria-controls="cascade-chrono">Chronologie</button>
+      <button class="seg" role="tab" id="vue-liens" aria-selected="false"
+              aria-controls="cascade-liens">Liens activés</button>
+    </div>
+    <div class="row">
+      <h2 id="cascade-titre" class="section">Cascade</h2>
+      <span id="cascade-origine" class="petit muted"></span>
+    </div>
+    <div id="cascade-stats" class="stats"></div>
+    <ul id="cascade-chrono" class="chrono" role="tabpanel" aria-labelledby="vue-chrono"></ul>
+    <ul id="cascade-liens" class="chrono" role="tabpanel" aria-labelledby="vue-liens" hidden></ul>
+  </aside>
+
   <!-- Frise temporelle : déroule la dernière simulation (affichée s'il y en a une) -->
   <section id="frise" class="glass card frise" aria-labelledby="frise-titre" hidden>
     <div class="row">

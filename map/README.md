@@ -112,3 +112,18 @@ des sites tombent ou reviennent (détail au survol). L'échelle va jusqu'à deux
 le dernier événement, arrondie à l'heure (1 h au moins) : c'est un choix
 d'affichage, pas une donnée.
 
+## Colonne Cascade
+
+Avec une simulation, la colonne de droite (maquette Figma « Cascade ») donne les
+chiffres de toute la simulation (sites touchés sur les sites de la zone, personnes
+touchées OFS, liens activés) et deux vues :
+
+- « Chronologie » : la panne de départ, puis les sites tombés, avec d'où vient la
+  panne (source → cible) et le type de lien. Les sites du même type tombés ensemble
+  sont regroupés sur une ligne qui se déplie ;
+- « Liens activés » : les liens qui ont transmis la panne, regroupés par source et
+  type de cible, avec leur origine (estimé ou donnée) et leur règle.
+
+L'onglet Scénario à gauche garde le nom du scénario, les tirages et le run. Le
+briefing (sous la colonne dans Figma) viendra avec le LLM.
+
