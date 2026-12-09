@@ -16,7 +16,7 @@ la route des règles `distance_route`)                              → routes.p
 Listes de référence (pas des plugins : elles vérifient les sites, sans en créer) :
 - liste officielle des hôpitaux (OFSP)                            → ofsp.py
 - géocodage des adresses (swisstopo, geo.admin.ch)                → adresses.py
-- `gtfs`       métro m1/m2, bus (horaires GTFS suisses)
+- `gtfs`       arrêts de métro, tram et bus (horaire GTFS suisse) → gtfs.py
 - `ofs`        population par hectare (OFS)
 - `swisstopo`  bâtiments 3D (swissBUILDINGS3D)
 """
