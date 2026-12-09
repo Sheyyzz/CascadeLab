@@ -9,7 +9,7 @@ layers:
   energie: {enabled: true, sources: [ofen, osm]}  # OFEN : postes > 36 kV (donnée officielle)
   sante_secours: {enabled: true, sources: [osm]}
   eau: {enabled: true, sources: [osm]}           # pompage, traitement, réservoirs (OSM)
-  telecoms: {enabled: false, sources: [geoadmin]} # étape 2
+  telecoms: {enabled: true, sources: [ofcom]}    # OFCOM : stations de téléphonie mobile
   transports: {enabled: false, sources: [gtfs]}   # étape 2
   population: {enabled: true, sources: [ofs]}     # OFS STATPOP par hectare (étape 2)
 
@@ -27,6 +27,10 @@ sources:
   ofen:
     # Jeu national, téléchargé une fois dans data/raw/_commun/ofen/ (MAJ mensuelle :
     # refresh: true pour le reprendre). Réglages : cascadelab/pipeline/sources/ofen.py
+    refresh: false
+  ofcom:
+    # Jeu national, téléchargé une fois dans data/raw/_commun/ofcom/ (refresh: true pour
+    # le reprendre). Réglages : cascadelab/pipeline/sources/ofcom.py
     refresh: false
   ofsp:
     # Liste officielle des hôpitaux (Chiffres-clés des hôpitaux suisses, OFSP), jeu le

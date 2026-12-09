@@ -63,7 +63,7 @@ CascadeLab/
 ├── cascadelab/              paquet Python, un sous-module par bloc du schéma
 │   ├── core/                modèle commun : nœuds, 4 types de dépendances, scénario, impact
 │   ├── pipeline/
-│   │   ├── sources/         un plugin par source (osm, geoadmin, gtfs, ofs, swisstopo)
+│   │   ├── sources/         un plugin par source (osm, ofen, ofcom, gtfs, ofs, swisstopo)
 │   │   ├── clean/           nettoyage
 │   │   └── dependencies/    liens estimés automatiquement par règles
 │   ├── graph/               stockage : export Parquet ou Neo4j
