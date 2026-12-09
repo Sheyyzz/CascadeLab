@@ -107,11 +107,18 @@ rules:
     delay_min: 0
     states: [normal]
 
+  # Télécoms. Mühlhofer et al. 2023, Table C.3 (annexe C), dép. 1 « power line →
+  # celltower » : non redondant, sans seuil de distance (« - »). Leur texte : « For
+  # dependencies where no distance thresholds are set, target elements are linked to
+  # the closest element of the respective source type, irrespective of its distance. »
+  # Donc le poste le plus proche (zone de Voronoï), sans D_max. Seuil de
+  # fonctionnement 0,6 dans l'article (part de la demande couverte) : avec des
+  # sources comptées une à une, θ = 1, comme pour les cliniques.
   - id: antenne-depend-poste-proche
     target: {layer: telecoms, kind: [antenna]}
     source: {layer: energie, kind: [substation]}
     link_condition: distance
-    max_distance_m: 2000
+    max_distance_m: null       # Mühlhofer et al. 2023, Table C.3, dép. 1 : pas de seuil
     n_links: 1
     min_sources: 1
     type: physique
@@ -120,13 +127,17 @@ rules:
     delay_min: 0
     states: [normal]
 
-  # Redondance : un central d'appels joint plusieurs antennes ; il ne perd le
-  # réseau que si toutes les antennes proches tombent (θ = 1 sur k = all).
-  - id: secours-depend-antennes
-    target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
+  # Santé ← télécoms. Mühlhofer et al. 2023, Table C.3, dép. 5 « celltower →
+  # health » : redondant (toute antenne joignable), 40 000 m, seuil 1. Leur texte :
+  # « Mobile communication is modelled to be provided from any source within distance
+  # thresholds, as connectivity can be established through any reachable cell site »,
+  # et 40 km est « a generous diameter of a cell site », choisi par « sophisticated
+  # guess » et calage (Floride). Tests de sensibilité à prévoir.
+  - id: sante-depend-antennes
+    target: {layer: sante_secours, kind: [hospital, clinic]}
     source: {layer: telecoms, kind: [antenna]}
     link_condition: distance
-    max_distance_m: 1500
+    max_distance_m: 40000
     n_links: all
     min_sources: 1
     type: cyber

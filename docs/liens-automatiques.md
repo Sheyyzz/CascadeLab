@@ -18,6 +18,8 @@ déterministe comme dans [M23] : `probability = 1`, `delay_min = 0`.
 - **[M23]** Mühlhofer, Koks, Kropf, Sansavini, Bresch (2023). *A generalized natural
   hazard risk modelling framework for infrastructure failure cascades.* RESS
   234:109194. Libre accès (CC BY 4.0) : https://doi.org/10.1016/j.ress.2023.109194
+  Annexe (Tables C.3 à C.8) lue dans le préprint :
+  https://eartharxiv.org/repository/object/3346/download/6688/
 - **[CLIMADA]** Code des mêmes auteurs : module `networks` de CLIMADA Petals,
   [`graph_calcs.py`](https://github.com/CLIMADA-project/climada_petals/blob/f8c76fe1f359ec3545203b0c3099261fc7be9065/climada_petals/engine/networks/graph_calcs.py)
   (PR #192, version lue le 9 déc. 2026).
@@ -134,6 +136,28 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
   Leur seuil de fonctionnement 0,6 (part de la demande couverte) n'est pas repris :
   avec une seule source comptée, θ = 1. Réservoirs : aucune règle, aucune source ne les fait
   dépendre directement de l'électricité.
+- Télécoms : chaque station de téléphonie mobile (OFCOM) est reliée au poste le plus
+  proche, sans seuil (`antenne-depend-poste-proche`, `n_links: 1`,
+  `max_distance_m: null`). Paramètres : [M23] Table C.3, dépendance 1
+  « power line → celltower » : pas de redondance, pas de seuil de distance (même
+  phrase sous la table que pour l'eau). Seuil de fonctionnement 0,6 non repris, θ = 1.
+- Santé ← télécoms : hôpitaux et cliniques reliés à **toutes** les stations à moins de
+  40 km, et privés de réseau seulement si toutes tombent (`sante-depend-antennes`,
+  `n_links: all`, `min_sources: 1`, type `cyber` au sens de [R01]). Paramètres : [M23]
+  Table C.3, dépendance 5 « celltower → health » : redondance oui, seuil 40 000 m,
+  seuil de fonctionnement 1. Texte : « Mobile communication is modelled to be provided
+  from any source within distance thresholds, as connectivity can be established
+  through any reachable cell site. » Les 40 km sont « a generous diameter of a cell
+  site », fixés par « sophisticated guess » puis calés pour que l'accès aux services
+  dépasse 99 % sans dommage (Floride). Conséquences ici : la couche télécoms est
+  cherchée jusqu'à 40 km autour de la zone (environ 3 000 stations pour le quartier
+  CHUV, dont 271 dans le quartier), chaque établissement de santé reçoit environ
+  3 000 liens, et il ne perd le réseau qu'en cas de panne de toutes ces stations.
+  À tester en sensibilité (Table C.8 de [M23] ne fait pas varier ce seuil).
+  Pompiers, police et ambulances : pas dans la table de [M23], donc pas de règle.
+- Sites de la marge (`hors_zone`) : ils servent seulement de sources. Leurs propres
+  sources ne sont pas cherchées (les postes ne sont connus que jusqu'à D_max autour de
+  la zone), ils ne sont donc la cible d'aucun lien.
 - Exception de puissance (un poste saturé fait raccorder le site à un poste plus
   éloigné) : non modélisée, la capacité et la charge des postes ne sont pas publiques.
 - La proximité ne dit pas quel poste dessert vraiment un bâtiment : le réseau de
