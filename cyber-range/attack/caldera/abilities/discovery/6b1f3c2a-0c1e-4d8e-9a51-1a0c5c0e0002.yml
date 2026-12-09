@@ -1,0 +1,12 @@
+# Étape de la chaîne d'attaque CascadeLab (format Caldera 5, voir ../../README.md).
+- id: 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0002
+  name: 2 · Fichiers de l'utilisateur
+  description: Parcourt le dossier personnel à la recherche de documents et d'accès.
+  tactic: discovery
+  technique:
+    attack_id: T1083
+    name: File and Directory Discovery
+  platforms:
+    linux:
+      sh:
+        command: ls -la ~ ~/Bureau ~/documents

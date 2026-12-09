@@ -1,0 +1,16 @@
+# Étape de la chaîne d'attaque CascadeLab (format Caldera 5, voir ../../README.md).
+# Faux chiffrement inoffensif : encodage base64 (réversible, aucune clé) des seuls
+# fichiers de test de ~/documents, puis note. Restauration :
+#   cd ~/documents && for f in *.verrouille; do base64 -d "$f" > "${f%.verrouille}" && rm "$f"; done
+- id: 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0008
+  name: 8 · Faux chiffrement des documents de test
+  description: Rend les documents de test illisibles (base64, réversible) et dépose une note.
+  tactic: impact
+  technique:
+    attack_id: T1486
+    name: Data Encrypted for Impact
+  platforms:
+    linux:
+      sh:
+        command: |
+          cd ~/documents && for f in *.txt; do [ "$f" = LISEZ-MOI.txt ] && continue; base64 "$f" > "$f.verrouille" && rm "$f"; done; echo "Exercice CascadeLab : fichiers encodés en base64, réversible." > LISEZ-MOI.txt; ls

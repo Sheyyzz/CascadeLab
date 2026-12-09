@@ -1,0 +1,15 @@
+# Profil d'adversaire Caldera : de l'IT communal à l'OT, puis faux chiffrement.
+id: 3e2c7a10-5b7d-4f0e-8c1a-0c5cade1ab01
+name: CascadeLab · IT communal vers OT
+description: >-
+  Poste IT compromis, identifiants SCADA trouvés en clair, commandes Modbus
+  non autorisées (pompe, disjoncteur), faux chiffrement des documents de test.
+atomic_ordering:
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0001
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0002
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0003
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0004
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0005
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0006
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0007
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0008

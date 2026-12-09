@@ -1,0 +1,12 @@
+# Étape de la chaîne d'attaque CascadeLab (format Caldera 5, voir ../../README.md).
+- id: 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0003
+  name: 3 · Identifiants laissés en clair
+  description: Lit les identifiants de l'IHM SCADA laissés sur le bureau.
+  tactic: credential-access
+  technique:
+    attack_id: T1552.001
+    name: 'Unsecured Credentials: Credentials In Files'
+  platforms:
+    linux:
+      sh:
+        command: cat ~/Bureau/acces-scada.txt

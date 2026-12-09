@@ -8,6 +8,7 @@ cascadelab cyber etat             état des automates et des cibles
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import time
 from typing import Annotated
@@ -33,17 +34,65 @@ def compose(*args: str, check: bool = True) -> subprocess.CompletedProcess:
         raise typer.Exit(code=e.returncode) from e
 
 
+CALDERA_IMAGE = "cascadelab/caldera:5.3.0"
+CALDERA_SRC = ROOT / "cyber-range" / "attack" / "caldera" / "src"
+
+
+def construire_caldera() -> None:
+    """Clone Caldera 5.3.0 (avec ses plugins) et construit son image, une seule fois."""
+    if (
+        subprocess.run(
+            ["docker", "image", "inspect", CALDERA_IMAGE], capture_output=True
+        ).returncode
+        == 0
+    ):
+        return
+    if not CALDERA_SRC.exists():
+        typer.echo("Clonage de MITRE Caldera 5.3.0…")
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "core.autocrlf=false",
+                "clone",
+                "--recursive",
+                "--depth",
+                "1",
+                "--shallow-submodules",
+                "--branch",
+                "5.3.0",
+                "https://github.com/mitre/caldera.git",
+                str(CALDERA_SRC),
+            ],
+            check=True,
+        )
+    typer.echo("Construction de l'image Caldera (10 à 20 min la première fois)…")
+    subprocess.run(
+        ["docker", "build", "--build-arg", "VARIANT=slim", "-t", CALDERA_IMAGE, str(CALDERA_SRC)],
+        check=True,
+    )
+
+
 @app.command()
 def lab(
+    caldera: Annotated[bool, typer.Option(help="Ajoute le serveur MITRE Caldera.")] = False,
     arret: Annotated[bool, typer.Option(help="Arrête le lab et efface ses volumes.")] = False,
 ) -> None:
     """Démarre (ou arrête) le lab Docker isolé."""
     if arret:
-        compose("down", "-v")
+        compose("--profile", "caldera", "down", "-v")
         return
     for d in ("etat", "journaux"):
         (SORTIES / d).mkdir(parents=True, exist_ok=True)
-    compose("up", "-d")
+    if caldera:
+        construire_caldera()
+        os.environ["CALDERA_URL"] = "http://10.10.0.5:8888"
+        compose("--profile", "caldera", "up", "-d")
+        typer.echo(
+            "Caldera : http://127.0.0.1:8888 (red / admin). Attaque : cascadelab cyber attaque"
+        )
+    else:
+        compose("up", "-d")
     typer.echo("Lab démarré. État : cascadelab cyber etat")
 
 
@@ -66,3 +115,52 @@ def etat() -> None:
             or "aucun nœud du graphe"
         )
         typer.echo(f"  {c.id:<26} {', '.join(c.hosts):<20} → {noeuds}")
+
+
+@app.command()
+def attaque(
+    sans_caldera: Annotated[
+        bool, typer.Option(help="Rejoue les mêmes étapes directement sur poste-it.")
+    ] = False,
+    caldera: Annotated[str, typer.Option(help="Adresse de Caldera.")] = "http://127.0.0.1:8888",
+    cle: Annotated[str, typer.Option(help="Clé API rouge de Caldera (--insecure).")] = "ADMIN123",
+) -> None:
+    """Joue l'attaque émulée : poste IT → IHM SCADA → commandes Modbus → faux chiffrement."""
+    from cascadelab.bridge.attaque import lancer_caldera, rejouer
+
+    journal = SORTIES / "attaque.jsonl"
+    if sans_caldera:
+
+        def executer(commande: str) -> tuple[int, str]:
+            r = subprocess.run(
+                [
+                    "docker",
+                    "compose",
+                    "-f",
+                    str(COMPOSE),
+                    "exec",
+                    "-T",
+                    "-u",
+                    "employe",
+                    "poste-it",
+                    "sh",
+                    "-c",
+                    commande,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            return r.returncode, (r.stdout + r.stderr).strip()
+
+        etapes = rejouer(executer, journal)
+    else:
+        try:
+            etapes = lancer_caldera(caldera, cle, journal)
+        except OSError as e:
+            typer.echo(
+                f"Caldera injoignable ({e}). Lancer : cascadelab cyber lab --caldera", err=True
+            )
+            raise typer.Exit(code=1) from e
+    for e in etapes:
+        typer.echo(f"{e['technique']['attack_id']:<10} {e['statut']:<12} {e['name']}")
+    typer.echo(f"Journal : {journal.relative_to(ROOT)}")
