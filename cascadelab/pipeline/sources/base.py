@@ -9,6 +9,9 @@ Sources prévues (étapes 1 et 2 du plan) :
 - `osm`        électricité, eau, santé et secours (OpenStreetMap)   → osm.py
 - `ofen`       postes électriques > 36 kV (OFEN, jeu national)    → ofen.py
 
+Réseau routier (pas un plugin : il ne crée pas de sites, il sert à la distance par
+la route des règles `distance_route`)                              → routes.py
+
 Listes de référence (pas des plugins : elles vérifient les sites, sans en créer) :
 - liste officielle des hôpitaux (OFSP)                            → ofsp.py
 - géocodage des adresses (swisstopo, geo.admin.ch)                → adresses.py

@@ -146,6 +146,23 @@ def search_buffers(rules: list[dict[str, Any]], city: dict[str, Any]) -> dict[La
     return out
 
 
+def road_buffer(rules: list[dict[str, Any]], city: dict[str, Any]) -> float | None:
+    """Marge autour de la zone pour les routes, ou None si aucune règle active n'en a besoin.
+
+    Un trajet de moins de D_max partant d'une cible reste à moins de D_max d'elle :
+    la marge est le plus grand D_max des règles `distance_route` actives.
+    """
+    active = {name for name, conf in city.get("layers", {}).items() if conf.get("enabled")}
+    found = [
+        float(rule.get("max_distance_m") or 0.0)
+        for rule in rules
+        if rule.get("link_condition") == "distance_route"
+        and rule.get("enabled", True) is not False
+        and rule["target"]["layer"] in active
+    ]
+    return max(found) if found else None
+
+
 def with_boundary(zone: Zone, settings: dict[str, Any], raw_dir: Path, offline: bool) -> Zone:
     """Zone « ville » avec le contour officiel de la commune dans OSM.
 
@@ -213,7 +230,14 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
         zone = with_boundary(zone, settings, data_dir() / "raw" / slug / zone.slug / "osm", offline)
     from cascadelab.core.config import load_dependency_rules
 
-    buffers = search_buffers(load_dependency_rules(), city)
+    rules = load_dependency_rules()
+    buffers = search_buffers(rules, city)
+    roads_buffer = road_buffer(rules, city)
+    if roads_buffer is not None and not offline:
+        from cascadelab.pipeline.sources.routes import fetch_roads
+
+        roads_dir = data_dir() / "raw" / slug / zone.slug / "routes"
+        fetch_roads(zone.expanded(roads_buffer), roads_dir, settings.get("osm"))
     nodes: list[Node] = []
     for source_name, layers in enabled_layers_by_source(city).items():
         if source_name not in REGISTRY:
@@ -347,8 +371,11 @@ def link_city(city: dict[str, Any], zone_name: str = "demo") -> LinkReport:
 
     slug, zone_slug = city_slug(city), resolve_zone(city, zone_name).slug
     folder = data_dir() / "processed" / slug / zone_slug
+    from cascadelab.pipeline.sources.routes import load_roads
+
     nodes, _, meta = read_nodes(folder / "nodes.geojson")
-    links, reports = estimate_dependencies(nodes, load_dependency_rules())
+    roads = load_roads(data_dir() / "raw" / slug / zone_slug / "routes")
+    links, reports = estimate_dependencies(nodes, load_dependency_rules(), roads)
     out = folder / "dependencies.geojson"
     _forget_simulation(folder)
     geojson = links_to_geojson(links, nodes, meta)

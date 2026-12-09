@@ -185,10 +185,26 @@ réservoir → quartier restent estimés.
 
 ## Transports
 
-| Source | État | Éditeur | Licence | Accès |
-|---|---|---|---|---|
-| Horaires GTFS (métro m1/m2, bus TL) | à vérifier | opentransportdata.swiss | à vérifier | GTFS |
-| OpenStreetMap `power=substation` + `substation=traction` | à vérifier | contributeurs OSM | ODbL 1.0 | API Overpass |
+| Source | État | Éditeur | Licence | Accès | Mise à jour |
+|---|---|---|---|---|---|
+| OpenStreetMap `highway=motorway`, `motorway_link`, `trunk`, `trunk_link`, `primary`, `primary_link` | utilisée (`routes`, distance par la route) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
+| Horaires GTFS (métro m1/m2, bus TL) | vérifiée, PR suivante | opentransportdata.swiss | utilisation libre, citation de la source ([conditions opendata.swiss](https://opendata.swiss/fr/terms-of-use#terms_by)) | [fichier national](https://ckan.opendata.swiss/dataset/fahrplan-2026-gtfs2020), ≈ 290 Mo | deux fois par semaine |
+| OpenStreetMap `power=substation` + `substation=traction` | à vérifier | contributeurs OSM | ODbL 1.0 | API Overpass | continue |
+
+Routes (`cascadelab/pipeline/sources/routes.py`) :
+
+- Ce ne sont pas des sites : elles ne servent qu'à mesurer la distance par la route
+  des règles `link_condition: distance_route`. Elles sont téléchargées par
+  `cascadelab fetch` seulement si une règle active en a besoin, jusqu'à D_max
+  autour de la zone (`data/raw/<ville>/<zone>/routes/routes.json`).
+- Classes retenues : celles de Mühlhofer et al. 2023, Table C.1 (autoroutes, routes
+  principales et leurs bretelles), dans `config/osm_tags.yaml` (`routes_highway`).
+  En ville, ce réseau est peu dense : un site est rattaché au carrefour de ce réseau
+  le plus proche, qui peut être à plusieurs centaines de mètres.
+- Pas de nettoyage (fusion de lignes, ronds-points, liaison des morceaux isolés,
+  faits par les auteurs) : un site rattaché à un morceau isolé n'atteint rien et
+  reste sans lien (`cascadelab liens` le liste).
+- Sens uniques ignorés : les routes se parcourent dans les deux sens.
 
 Aucune source trouvée pour l'alimentation des sous-stations de traction du métro
 (simple ou double) : pas de règle N-1 dédiée.

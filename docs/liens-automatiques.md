@@ -29,6 +29,11 @@ déterministe comme dans [M23] : `probability = 1`, `delay_min = 0`.
 - **[O00]** Okabe, Boots, Sugihara, Chiu (2000). *Spatial Tessellations: Concepts and
   Applications of Voronoi Diagrams*, 2ᵉ éd., Wiley.
 - **[S84]** Sinnott (1984). *Virtues of the Haversine.* Sky and Telescope 68(2):159.
+- **[D59]** Dijkstra (1959). *A note on two problems in connexion with graphs.*
+  Numerische Mathematik 1:269–271.
+- **[B17]** Boeing (2017). *OSMnx: New methods for acquiring, constructing, analyzing,
+  and visualizing complex street networks.* Computers, Environment and Urban Systems
+  65:126–139 (fonction `nearest_nodes` : nœud du réseau le plus proche d'un point).
 
 ## Méthode, élément par élément
 
@@ -36,7 +41,8 @@ déterministe comme dans [M23] : `probability = 1`, `delay_min = 0`.
 |---|---|---|
 | Distance | haversine (ci-dessous) | [S84] |
 | Seuil de distance | pas de lien au-delà de D_max = `max_distance_m` | [M23] §2.1.3 règle IV, Table 1 « Distance Threshold » |
-| Distance en cercle ou par la route | `link_condition: distance` ou `distance_route` (étape 2) | [M23] Table 1 « Distance Threshold » |
+| Distance en cercle ou par la route | `link_condition: distance` ou `distance_route` | [M23] Table 1 « Distance Threshold » |
+| Distance par la route | plus court chemin sur les routes OSM (Dijkstra) entre les nœuds routiers les plus proches de la source et de la cible | [M23] Table 1, Table B.1, annexe C.1.3 ; [D59] ; rattachement : [B17] |
 | Source la plus proche (`n_links: 1`) | zone de desserte de Voronoï / Thiessen : chaque cible va à la source la plus proche | [M23] règle III (dépendance « unique ») ; [T11] ; [O00] |
 | Toutes les sources proches (`n_links: all`) | dépendance redondante | [M23] règle III, Table 1 « Redundancy » |
 | k plus proches (`n_links: k`) | généralisation des deux cas | [CLIMADA] `link_vertices_closest_k`, colonne `n_links` |
@@ -53,6 +59,16 @@ déterministe comme dans [M23] : `probability = 1`, `delay_min = 0`.
 **Candidats et liens** [M23, CLIMADA]. Pour une cible j :
 
     S(j) = { sources i : d(i, j) ≤ D_max }, triées par distance croissante
+
+Avec `link_condition: distance_route`, d(i, j) est la longueur du plus court chemin
+sur le réseau routier [M23, Table 1 : « the shortest path via road edges connecting
+source and target nodes must not exceed the specified threshold »], calculée avec
+l'algorithme de Dijkstra [D59] comme dans [M23, annexe C.1.3]. Le réseau est un
+graphe de carrefours (nœuds) et de rues (arêtes) [M23, Table B.1], arêtes pondérées
+par leur longueur (haversine). Chaque site est rattaché au nœud routier le plus
+proche [B17] ; le papier ne dit pas comment il rattache les sites, c'est notre choix,
+et la distance de rattachement n'est pas ajoutée au trajet. Pas de chemin, ou un
+chemin plus long que D_max : pas de lien.
 
 j est relié à ses k premiers candidats. Avec k = 1, les cibles reliées à une même
 source forment sa cellule de Voronoï (restreinte au rayon D_max) [T11, O00].
@@ -138,4 +154,19 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
   éloigné) : non modélisée, la capacité et la charge des postes ne sont pas publiques.
 - La proximité ne dit pas quel poste dessert vraiment un bâtiment : le réseau de
   distribution n'est pas public.
-- `distance_route` attend la couche routes (étape 2) ; la règle est ignorée d'ici là.
+- Accès à l'hôpital par la route (`population-depend-hopital-route`) : [M23]
+  Table C.3, dépendance 9 « health → people » : pas de redondance, accès routier,
+  seuil 100 000 m. Annexe C.1.3 : 100 km = « a travel time of little more than the
+  "golden hour" crucial in medical emergencies, when considering average travel
+  speeds on a highway ». Le même texte dit « Healthcare can be provided from any
+  reachable healthcare facility », ce qui contredit la table ; on suit la table
+  (l'hôpital le plus proche par la route). Seuls les hôpitaux : leur couche « health »
+  est une liste d'hôpitaux ([M23] Table C.1). La règle attend la couche population
+  et reste ignorée sans elle. Les seuils de [M23] ont été réglés pour la Floride
+  (accès > 99 % à l'état de base) : à Lausanne, 100 km revient à « l'hôpital le plus
+  proche par la route ».
+- Les routes ne tombent pas en panne dans le moteur : une route coupée ne retire
+  pas encore le lien (étape 9 de l'annexe A de [M23]).
+- Aucune infrastructure ne dépend des routes dans [M23] Table C.3 : la règle
+  « réparation des postes ← routes » (`reparation-poste-depend-routes`) reste
+  désactivée.
