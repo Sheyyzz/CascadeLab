@@ -22,6 +22,15 @@ Chaque étape reprend une méthode publiée (références complètes dans docs/m
    donc t_v est le (n − θ + 1)-ième plus petit temps d'arrivée (Barlow et
    Proschan 1975, systèmes k-sur-n).
 5. Un site compte comme en panne si t_v ≤ horizon.
+6. Remise en service, quand une panne a une durée (`Failure.duration_min`,
+   par défaut le CAIDI publié par l'ElCom pour l'électricité, voir
+   engine/reparation.py) : l'état de chaque site suit celui de ses sources,
+   comme dans le modèle à flux binaires de Mühlhofer et al. (2023) : v est en
+   panne tant qu'une de ses sources simples est en panne, ou tant qu'au moins
+   n − θ + 1 sources de son groupe le sont. Le retour d'une source arrive à v
+   avec le même délai d_uv que sa panne. Le calcul suit les changements d'état
+   dans l'ordre du temps (simulation à événements discrets) ; il redonne
+   exactement t_v quand toutes les durées sont inconnues.
 
 Sur N tirages, P̂(v) = k_v / N, avec l'intervalle de confiance à 95 % de Wilson
 (1927), recommandé par Brown, Cai et DasGupta (2001). Le délai avant panne est
@@ -32,6 +41,7 @@ Les liens d'escalade (réparation allongée) ne sont pas simulés à l'étape 1.
 
 from __future__ import annotations
 
+import heapq
 import math
 import secrets
 import time
@@ -67,6 +77,77 @@ def wilson_interval(k: int, n: int, z: float = Z_95) -> tuple[float, float]:
     centre = (p + z * z / (2 * n)) / denom
     half = z / denom * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
     return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def _timeline(
+    own: list[list[tuple[float, float]]],
+    out_edges: list[list[int]],
+    tgt: np.ndarray,
+    delay: np.ndarray,
+    active: np.ndarray,
+    edge_group: np.ndarray,
+    group_target: list[int],
+    group_k: list[int],
+    groups_of: list[list[int]],
+    horizon: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Un tirage, en suivant les changements d'état dans l'ordre du temps.
+
+    `own[v]` : intervalles [début, fin) où v est en panne par lui-même (panne de
+    départ ou événement local ; fin = inf si la durée est inconnue).
+    Rend, pour chaque site, l'instant de sa première panne et celui de sa
+    remise en service qui suit (inf si aucune avant l'horizon).
+    """
+    n = len(own)
+    own_cnt = [0] * n
+    single_cnt = [0] * n
+    gcnt = [0] * len(group_k)
+    down = [False] * n
+    first = np.full(n, np.inf)
+    back = np.full(n, np.inf)
+    heap: list[tuple[float, int, int, int, int]] = []  # (temps, ordre, genre, indice, ±1)
+    seq = 0
+    for v, intervals in enumerate(own):
+        for a, b in intervals:
+            heap.append((a, seq, 0, v, 1))
+            seq += 1
+            if math.isfinite(b):
+                heap.append((b, seq, 0, v, -1))
+                seq += 1
+    heapq.heapify(heap)
+    while heap and heap[0][0] <= horizon:
+        tau = heap[0][0]
+        touched: set[int] = set()
+        while heap and heap[0][0] == tau:
+            _, _, genre, i, delta = heapq.heappop(heap)
+            if genre == 0:
+                own_cnt[i] += delta
+                touched.add(i)
+            else:
+                g = int(edge_group[i])
+                if g < 0:
+                    single_cnt[int(tgt[i])] += delta
+                else:
+                    gcnt[g] += delta
+                touched.add(int(tgt[i]))
+        for v in sorted(touched):
+            new = (
+                own_cnt[v] > 0
+                or single_cnt[v] > 0
+                or any(gcnt[g] >= group_k[g] for g in groups_of[v])
+            )
+            if new == down[v]:
+                continue
+            down[v] = new
+            if new and not math.isfinite(first[v]):
+                first[v] = tau
+            elif not new and math.isfinite(first[v]) and not math.isfinite(back[v]):
+                back[v] = tau
+            for e in out_edges[v]:
+                if active[e]:
+                    heapq.heappush(heap, (tau + float(delay[e]), seq, 1, e, 1 if new else -1))
+                    seq += 1
+    return first, back
 
 
 class MonteCarloModel:
@@ -127,6 +208,7 @@ class MonteCarloModel:
             t0[:, j] = np.minimum(t0[:, j], f.at_min)
             initial[j] = True
         t_event = np.full((n_runs, n_nodes), inf)
+        hits: list[tuple[np.ndarray, int, float, float]] = []  # (tirages touchés, site, début, fin)
         for ev in scenario.events:
             for j, n in enumerate(self.nodes):
                 if ev.layers is not None and n.layer not in ev.layers:
@@ -135,6 +217,8 @@ class MonteCarloModel:
                     continue
                 hit = rng.random(n_runs) < ev.probability
                 t_event[hit, j] = np.minimum(t_event[hit, j], ev.at_min)
+                end = inf if ev.duration_min is None else ev.at_min + ev.duration_min
+                hits.append((hit, j, ev.at_min, end))
         t0 = np.minimum(t0, t_event)
 
         # 2. tirage des liens
@@ -184,6 +268,16 @@ class MonteCarloModel:
                 break
             t = new
 
+        # 3 bis. remise en service : seulement si une panne a une durée connue
+        restored = np.full((n_runs, n_nodes), inf)
+        finite = any(f.duration_min is not None for f in scenario.failures) or any(
+            math.isfinite(h[3]) for h in hits
+        )
+        if finite:
+            t, restored = self._timelines(
+                scenario, n_runs, edges, tgt, delay, active, group_k, out_at_start, hits
+            )
+
         # 4. résultats
         failed = t <= scenario.horizon_min
         counts = failed.sum(axis=0)
@@ -193,6 +287,18 @@ class MonteCarloModel:
         ttf = {
             ids[j]: float(np.median(t[failed[:, j], j])) for j in range(n_nodes) if counts[j] > 0
         }
+        came_back = failed & (restored <= scenario.horizon_min)
+        n_back = came_back.sum(axis=0)
+        restored_at = {
+            ids[j]: float(np.median(restored[came_back[:, j], j]))
+            for j in range(n_nodes)
+            if n_back[j] > 0
+        }
+        restored_share = (
+            {ids[j]: float(n_back[j] / counts[j]) for j in range(n_nodes) if counts[j] > 0}
+            if finite
+            else {}
+        )
         modes: dict[str, FailureMode] = {}
         by_event = failed & (t_event <= t) & ~initial[None, :]
         for j in range(n_nodes):
@@ -234,4 +340,74 @@ class MonteCarloModel:
             n_runs=n_runs,
             out_of_service_at_start=sorted(ids[j] for j in out_at_start),
             seed=seed,
+            restored_at_min=restored_at,
+            restored_share=restored_share,
         )
+
+    def _timelines(
+        self,
+        scenario: Scenario,
+        n_runs: int,
+        edges: list[Dependency],
+        tgt: np.ndarray,
+        delay: np.ndarray,
+        active: np.ndarray,
+        group_k: list[tuple[int, np.ndarray, int]],
+        out_at_start: set[int],
+        hits: list[tuple[np.ndarray, int, float, float]],
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Panne et remise en service de chaque site, tirage par tirage (étape 6).
+
+        Les tirages identiques (mêmes liens tirés, mêmes sites touchés) ne sont
+        calculés qu'une fois.
+        """
+        n_nodes = len(self.nodes)
+        out_edges: list[list[int]] = [[] for _ in range(n_nodes)]
+        for e, d in enumerate(edges):
+            out_edges[self.index[d.source]].append(e)
+        edge_group = np.full(len(edges), -1, dtype=np.int64)
+        group_target, ks = [], []
+        groups_of: list[list[int]] = [[] for _ in range(n_nodes)]
+        for g, (j, idx, k) in enumerate(group_k):
+            edge_group[idx] = g
+            group_target.append(j)
+            ks.append(k)
+            groups_of[j].append(g)
+        # liens d'un groupe hors service dès le départ : sans effet (site déjà en panne)
+        for e, d in enumerate(edges):
+            if d.group is not None and edge_group[e] < 0:
+                edge_group[e] = len(ks)
+        ks.append(10**9)
+
+        base: list[list[tuple[float, float]]] = [[] for _ in range(n_nodes)]
+        for f in scenario.failures:
+            j = self.index[f.node_id]
+            end = np.inf if f.duration_min is None else f.at_min + f.duration_min
+            base[j].append((f.at_min, end))
+        for j in out_at_start:
+            base[j].append((0.0, np.inf))
+
+        first = np.full((n_runs, n_nodes), np.inf)
+        back = np.full((n_runs, n_nodes), np.inf)
+        cache: dict[bytes, tuple[np.ndarray, np.ndarray]] = {}
+        for r in range(n_runs):
+            key = active[r].tobytes() + bytes(bool(h[0][r]) for h in hits)
+            if key not in cache:
+                own = [list(x) for x in base]
+                for hit, j, a, b in hits:
+                    if hit[r]:
+                        own[j].append((a, b))
+                cache[key] = _timeline(
+                    own,
+                    out_edges,
+                    tgt,
+                    delay,
+                    active[r],
+                    edge_group,
+                    group_target,
+                    ks,
+                    groups_of,
+                    scenario.horizon_min,
+                )
+            first[r], back[r] = cache[key]
+        return first, back

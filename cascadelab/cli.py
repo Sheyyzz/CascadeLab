@@ -217,8 +217,9 @@ def simulate(
     top: Annotated[int, typer.Option(help="Nombre de lignes affichées.")] = 15,
 ) -> None:
     """Lance un scénario de cascade et enregistre un run rejouable dans data/runs/."""
-    from cascadelab.core.config import load_impact_conf
+    from cascadelab.core.config import load_impact_conf, load_repair_conf
     from cascadelab.engine.monte_carlo import MonteCarloModel
+    from cascadelab.engine.reparation import load_repair_defaults
     from cascadelab.engine.runs import save_run
     from cascadelab.engine.scenario import load_scenario_file, scenario_from_dict
     from cascadelab.pipeline.run import city_slug, data_dir
@@ -229,7 +230,10 @@ def simulate(
     conf = load_city(city or raw.get("city"))
     g = _graph_or_exit(conf, zone)
     try:
-        sc = scenario_from_dict(raw, g.nodes, g.dependencies, {"n_runs": runs, "seed": seed})
+        repair = load_repair_defaults(load_repair_conf(), str(conf.get("country", "")))
+        sc = scenario_from_dict(
+            raw, g.nodes, g.dependencies, {"n_runs": runs, "seed": seed}, repair
+        )
     except ValueError as e:
         typer.echo(f"Scénario invalide : {e}", err=True)
         raise typer.Exit(code=1) from e
@@ -248,7 +252,17 @@ def simulate(
         f"{sc.name} · {impact.n_runs} tirages · graine {impact.seed} · "
         f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"
     )
-    typer.echo("\nSites touchés (probabilité de panne, IC 95 %, délai médian) :")
+    for f in sc.failures:
+        if f.duration_min is not None:
+            typer.echo(
+                f"Durée de panne de {names[f.node_id]} : {f.duration_min:.0f} min "
+                f"({f.duration_source})"
+            )
+        else:
+            typer.echo(
+                f"Durée de panne de {names[f.node_id]} : inconnue, en panne jusqu'à l'horizon"
+            )
+    typer.echo("\nSites touchés (probabilité de panne, IC 95 %, délai médian, retour médian) :")
     if impact.out_of_service_at_start:
         typer.echo(
             "Hors service dès le départ (moins de sources que min_sources) : "
@@ -267,9 +281,11 @@ def simulate(
     for i in touched[:top]:
         lo, hi = impact.confidence_95[i]
         mode = impact.failure_mode[i].value
+        back = impact.restored_at_min.get(i)
+        retour = f"{back:6.0f} min" if back is not None else "     –    "
         typer.echo(
             f"  {impact.failure_probability[i]:6.1%}  [{lo:5.1%} – {hi:5.1%}]  "
-            f"{impact.time_to_failure_min[i]:6.0f} min  {mode:<13} {names[i]}"
+            f"{impact.time_to_failure_min[i]:6.0f} min  {retour}  {mode:<13} {names[i]}"
         )
     if impact.risk_paths:
         typer.echo(

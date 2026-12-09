@@ -56,3 +56,9 @@ def load_impact_conf() -> dict[str, Any]:
     """Profils d'impact par type de site (Stergiopoulos 2016), communs à toutes les villes."""
     path = CONFIG_DIR / "impact.yaml"
     return _read_yaml(path) if path.exists() else {}
+
+
+def load_repair_conf() -> dict[str, Any]:
+    """Durées de panne publiées, par pays (config/reparation.yaml)."""
+    path = CONFIG_DIR / "reparation.yaml"
+    return _read_yaml(path) if path.exists() else {}

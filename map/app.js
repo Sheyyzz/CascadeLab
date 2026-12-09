@@ -261,9 +261,13 @@ function buildFiche(f, links) {
   if (sim && sim.p > 0) {
     const ci = sim.p < 1 ? ` (IC 95 % ${pct(sim.ci95[0])} – ${pct(sim.ci95[1])})` : "";
     const quand = sim.t_min != null ? ` · après ${duree(sim.t_min)}` : "";
+    const retour =
+      sim.r_min != null
+        ? ` · rétabli à ${duree(sim.r_min)}${sim.r_share != null && sim.r_share < 1 ? ` (${pct(sim.r_share)} des cas)` : ""}`
+        : " · pas de retour connu avant l'horizon";
     add(
       "Simulation",
-      `En panne dans ${pct(sim.p)} des ${fmt(SIM.n_runs)} tirages${ci}${quand} · ${MODES[sim.mode] ?? sim.mode}`,
+      `En panne dans ${pct(sim.p)} des ${fmt(SIM.n_runs)} tirages${ci}${quand}${retour} · ${MODES[sim.mode] ?? sim.mode}`,
     );
   } else if (SIM) {
     add("Simulation", "reste en marche", true);
@@ -408,7 +412,7 @@ function renderScenario(features, city, zone) {
     li.append(el("span", "chrono-t micro muted", s.t_min != null ? duree(s.t_min) : "–"));
     const txt = el("span", "chrono-txt");
     txt.append(el("span", null, nameOf(id)));
-    const detail = `${MODES[s.mode] ?? s.mode}${s.p < 1 ? ` · ${pct(s.p)}` : ""}`;
+    const detail = `${MODES[s.mode] ?? s.mode}${s.p < 1 ? ` · ${pct(s.p)}` : ""}${s.r_min != null ? ` · retour à ${duree(s.r_min)}` : ""}`;
     txt.append(el("span", "micro muted", detail));
     li.append(txt);
     ul.append(li);
