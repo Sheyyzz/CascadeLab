@@ -114,6 +114,8 @@ def map_summary(
             "p": p[i],
             "ci95": list(impact.confidence_95.get(i, (p[i], p[i]))),
             "t_min": impact.time_to_failure_min.get(i),
+            "r_min": impact.restored_at_min.get(i),
+            "r_share": impact.restored_share.get(i),
             "mode": impact.failure_mode[i].value if i in impact.failure_mode else None,
         }
         for i in p
@@ -136,6 +138,10 @@ def map_summary(
         "n_runs": impact.n_runs,
         "horizon_min": scenario.horizon_min,
         "initial": sorted(initial),
+        "durations": {
+            f.node_id: {"min": f.duration_min, "source": f.duration_source}
+            for f in scenario.failures
+        },
         "events": [
             {"kind": e.kind, "center": [e.lon, e.lat], "radius_m": e.radius_m}
             for e in scenario.events

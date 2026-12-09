@@ -13,6 +13,12 @@ Champs d'un sélecteur :
   sortant le plus élevé, centralité de degré de Freeman 1978),
   `all` (tous) ou `first` (le premier par identifiant) ;
 - `id` : un identifiant précis, réservé au bridge du cyber range et aux tests.
+
+Durée d'une panne (`duration_min`, minutes avant la remise en service) :
+- donnée dans le scénario : valeur du scénario, `null` = inconnue ;
+- sinon, durée publiée par défaut pour la couche du site (config/reparation.yaml,
+  ex. CAIDI de l'ElCom pour l'électricité) ;
+- sinon inconnue : le site reste en panne jusqu'à l'horizon.
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ from cascadelab.core.model import (
     OperatingState,
     Scenario,
 )
+from cascadelab.engine.reparation import RepairDefault, default_duration
 
 PICKS = ("most_connected", "all", "first")
 
@@ -88,6 +95,7 @@ def scenario_from_dict(
     nodes: Iterable[Node],
     deps: Iterable[Dependency],
     overrides: Mapping[str, Any] | None = None,
+    repair_defaults: list[RepairDefault] | None = None,
 ) -> Scenario:
     """Résout les sélecteurs d'un scénario sur un graphe donné."""
     nodes, deps = list(nodes), list(deps)
@@ -100,8 +108,22 @@ def scenario_from_dict(
         if sel is None:
             raise ValueError("Chaque panne a besoin de `select` (ou `node`).")
         for n in select_nodes(sel, nodes, deps, state):
+            if "duration_min" in f:
+                d = f["duration_min"]
+                duration = None if d is None else float(d)
+                origin = "scénario"
+            else:
+                rd = default_duration(n.layer.value, repair_defaults or [])
+                duration = rd.duration_min if rd else None
+                origin = rd.label() if rd else None
             failures.append(
-                Failure(n.id, at_min=float(f.get("at_min", 0)), cause=str(f.get("cause", "panne")))
+                Failure(
+                    n.id,
+                    at_min=float(f.get("at_min", 0)),
+                    cause=str(f.get("cause", "panne")),
+                    duration_min=duration,
+                    duration_source=origin,
+                )
             )
 
     events: list[LocalEvent] = []
@@ -122,6 +144,7 @@ def scenario_from_dict(
                 at_min=float(e.get("at_min", 0)),
                 probability=float(e.get("probability", 1.0)),
                 layers=tuple(Layer(x) for x in layers) if layers else None,
+                duration_min=None if e.get("duration_min") is None else float(e["duration_min"]),
             )
         )
 

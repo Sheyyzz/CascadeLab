@@ -290,5 +290,127 @@ def test_commande_simulate_de_bout_en_bout(tmp_path, monkeypatch):
     assert impact["failure_probability"]["p1"] == 1  # p1 est le poste le plus relié
     assert impact["failure_probability"]["p2"] == 0
     assert 0.8 < impact["failure_probability"]["h1"] < 1
+    # le poste reprend la durée publiée par l'ElCom (CAIDI ≈ 55,6 min)
+    assert "ElCom" in res.output
+    assert impact["restored_at_min"]["p1"] == pytest.approx(10 / 0.18)
     meta = json.loads((run_dir / "run.json").read_text())
     assert meta["seed"] == 42 and len(meta["data_version"]) == 12
+
+
+# --- Durées de panne et remise en service (docs/moteur.md § 3) -------------
+
+
+def test_caidi_elcom_depuis_la_config():
+    from cascadelab.core.config import load_repair_conf
+    from cascadelab.engine.reparation import caidi, load_repair_defaults
+
+    assert caidi(10, 0.18) == pytest.approx(55.56, abs=0.01)
+    (rd,) = load_repair_defaults(load_repair_conf(), "CH")
+    assert rd.layers == {"energie"}
+    assert rd.duration_min == pytest.approx(10 / 0.18)
+    assert rd.low_min == pytest.approx(9.5 / 0.185)  # arrondi de publication
+    assert rd.high_min == pytest.approx(10.5 / 0.175)
+    assert rd.source and rd.url
+    assert load_repair_defaults(load_repair_conf(), "XX") == []  # pas de valeur inventée
+
+
+def test_duree_par_defaut_seulement_pour_l_electricite():
+    from cascadelab.core.config import load_repair_conf
+    from cascadelab.engine.reparation import load_repair_defaults
+
+    rd = load_repair_defaults(load_repair_conf(), "CH")
+    nodes = [node("p"), node("h", Layer.SANTE_SECOURS, "hospital")]
+    raw = {
+        "name": "t",
+        "failures": [
+            {"select": {"id": "p"}},
+            {"select": {"id": "h"}},
+        ],
+    }
+    sc = scenario_from_dict(raw, nodes, [], repair_defaults=rd)
+    by_id = {f.node_id: f for f in sc.failures}
+    assert by_id["p"].duration_min == pytest.approx(10 / 0.18)
+    assert "ElCom" in by_id["p"].duration_source
+    assert by_id["h"].duration_min is None  # aucune durée publiée pour un hôpital
+    raw["failures"][0]["duration_min"] = 2880
+    raw["failures"][1]["duration_min"] = None
+    sc = scenario_from_dict(raw, nodes, [], repair_defaults=rd)
+    by_id = {f.node_id: f for f in sc.failures}
+    assert by_id["p"].duration_min == 2880 and by_id["p"].duration_source == "scénario"
+    assert by_id["h"].duration_min is None
+
+
+def _scen_d(*failures, horizon=1440, events=()):
+    return Scenario(
+        "t", "x", failures=failures, events=events, n_runs=50, horizon_min=horizon, seed=3
+    )
+
+
+def test_retour_suit_la_source_avec_le_meme_delai():
+    nodes = [node("a"), node("b"), node("c")]
+    deps = [Dependency("a", "b", PHY, delay_min=10), Dependency("b", "c", PHY, delay_min=5)]
+    imp = MonteCarloModel(nodes, deps).simulate(_scen_d(Failure("a", 0, duration_min=60)))
+    assert imp.failure_probability == {"a": 1.0, "b": 1.0, "c": 1.0}
+    assert imp.time_to_failure_min == {"a": 0, "b": 10, "c": 15}
+    assert imp.restored_at_min == {"a": 60, "b": 70, "c": 75}
+    assert imp.restored_share == {"a": 1.0, "b": 1.0, "c": 1.0}
+
+
+def test_retour_apres_l_horizon_n_est_pas_compte():
+    nodes = [node("a"), node("b")]
+    deps = [Dependency("a", "b", PHY)]
+    imp = MonteCarloModel(nodes, deps).simulate(
+        _scen_d(Failure("a", 0, duration_min=2000), horizon=1440)
+    )
+    assert imp.failure_probability["b"] == 1.0
+    assert imp.restored_at_min == {}
+    assert imp.restored_share == {"a": 0.0, "b": 0.0}
+
+
+def test_redondance_pannes_qui_ne_se_chevauchent_pas():
+    # N-1 (θ = 1 sur 2) : les deux sources tombent, mais jamais en même temps.
+    nodes = [node("a"), node("b"), node("h", Layer.SANTE_SECOURS, "hospital")]
+    deps = [
+        Dependency("a", "h", PHY, group="g", min_sources=1),
+        Dependency("b", "h", PHY, group="g", min_sources=1),
+    ]
+    m = MonteCarloModel(nodes, deps)
+    apart = m.simulate(
+        _scen_d(Failure("a", 0, duration_min=55), Failure("b", 100, duration_min=55))
+    )
+    assert apart.failure_probability["h"] == 0.0
+    overlap = m.simulate(
+        _scen_d(Failure("a", 0, duration_min=55), Failure("b", 30, duration_min=55))
+    )
+    assert overlap.time_to_failure_min["h"] == 30
+    assert overlap.restored_at_min["h"] == 55  # dès que a revient
+
+
+def test_sans_duree_le_resultat_ne_change_pas():
+    # Durées inconnues : le calcul pas à pas redonne exactement le calcul vectorisé.
+    from cascadelab.engine.monte_carlo import MonteCarloModel as M
+
+    nodes = [node(x) for x in "abcde"]
+    deps = [
+        Dependency("a", "b", PHY, probability=0.7, delay_min=10),
+        Dependency("b", "c", PHY, probability=0.5, delay_min=20),
+        Dependency("a", "d", PHY, group="g", min_sources=1, delay_min=5),
+        Dependency("c", "d", PHY, group="g", min_sources=1, delay_min=5),
+        Dependency("d", "e", PHY, probability=0.9),
+    ]
+    sc = _scen_d(Failure("a", 0))
+    ref = M(nodes, deps).simulate(sc)
+    # même tirage, en forçant le calcul pas à pas avec une durée infinie
+    sc2 = _scen_d(Failure("a", 0, duration_min=float("inf")))
+    pas = M(nodes, deps).simulate(sc2)
+    assert pas.failure_probability == ref.failure_probability
+    assert pas.time_to_failure_min == ref.time_to_failure_min
+    assert pas.restored_at_min == {}
+
+
+def test_evenement_local_avec_duree():
+    nodes = [node("a"), node("b", lon=6.70)]
+    deps = [Dependency("a", "b", PHY)]
+    ev = LocalEvent("incendie", 6.64, 46.52, radius_m=100, at_min=5, duration_min=120)
+    imp = MonteCarloModel(nodes, deps).simulate(_scen_d(events=(ev,)))
+    assert imp.restored_at_min == {"a": 125, "b": 125}

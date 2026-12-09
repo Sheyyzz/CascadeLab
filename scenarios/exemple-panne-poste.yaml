@@ -8,6 +8,9 @@ failures:
   - select: {layer: energie, kind: substation, pick: most_connected}
     at_min: 0
     cause: panne
+    # Durée de la panne : sans `duration_min`, un poste électrique reprend la durée
+    # publiée par l'ElCom (CAIDI, config/reparation.yaml). Pour un autre scénario
+    # (crise, cyberattaque), donner sa propre valeur, ex. duration_min: 2880.
 n_runs: 1000
 horizon_min: 1440
 seed: 42

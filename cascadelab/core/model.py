@@ -125,6 +125,15 @@ class Failure:
     node_id: str
     at_min: float = 0.0
     cause: str = "inconnue"  # ex. "panne", "attaque:station-pompage-modbus"
+    # Durée avant la remise en service du site. None = inconnue : le site reste en
+    # panne jusqu'à l'horizon. Valeur du scénario, ou durée publiée par défaut
+    # (config/reparation.yaml) ; `duration_source` dit laquelle.
+    duration_min: float | None = None
+    duration_source: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.duration_min is not None and self.duration_min < 0:
+            raise ValueError(f"durée de panne négative : {self.duration_min}")
 
 
 @dataclass(frozen=True)
@@ -142,6 +151,8 @@ class LocalEvent:
     at_min: float = 0.0
     probability: float = 1.0
     layers: tuple[Layer, ...] | None = None  # None = toutes les couches
+    # Durée de panne des sites touchés, choisie dans le scénario. None = inconnue.
+    duration_min: float | None = None
 
 
 @dataclass(frozen=True)
@@ -180,3 +191,8 @@ class Impact:
     seed: int | None = None
     # sites déjà hors service avant le scénario (groupe avec moins de sources que θ)
     out_of_service_at_start: list[str] = field(default_factory=list)
+    # Remise en service (durées de panne, docs/moteur.md § 3) : instant médian du
+    # retour, sur les tirages où le site tombe puis revient avant l'horizon, et part
+    # de ces tirages parmi ceux où il tombe.
+    restored_at_min: dict[str, float] = field(default_factory=dict)
+    restored_share: dict[str, float] = field(default_factory=dict)
