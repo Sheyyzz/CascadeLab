@@ -28,6 +28,29 @@ from cascadelab.core.model import (
 )
 
 ALL = "all"
+REFERENCES = {
+    "distance": "Mühlhofer et al. 2023, Table 1",
+    "distance_route": "Mühlhofer et al. 2023, Table 1",
+}
+
+
+def describe(rule: dict[str, Any]) -> str:
+    """La règle en clair, ex. « la source la plus proche à moins de 3 000 m »."""
+    d = f"{int(float(rule['max_distance_m'])):,}".replace(",", "\u202f") + " m"
+    route = " par la route" if rule.get("link_condition") == "distance_route" else ""
+    k = rule.get("n_links", 1)
+    if k == ALL:
+        what = f"toutes les sources à moins de {d}{route}"
+    elif k == 1:
+        what = f"la source la plus proche à moins de {d}{route} (zone de Voronoï)"
+    else:
+        what = f"les {k} sources les plus proches à moins de {d}{route}"
+    theta = int(rule.get("min_sources", 1))
+    if k != 1:
+        what += f", en panne si moins de {theta} en marche"
+    return what
+
+
 LINK_CONDITIONS = ("distance", "distance_route")
 
 
@@ -38,6 +61,8 @@ class EstimatedLink:
     dependency: Dependency
     distance_m: float
     rank: int  # 1 = source la plus proche de la cible
+    method: str = ""  # la règle en clair, affichée sur la carte
+    reference: str = ""  # publication d'où vient la méthode
 
 
 @dataclass(frozen=True)
@@ -95,6 +120,8 @@ def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedL
     d_max = float(rule["max_distance_m"])
     k = rule.get("n_links", 1)
     theta = int(rule.get("min_sources", 1))
+    method = describe(rule)
+    ref = REFERENCES[rule.get("link_condition", "distance")]
 
     links: list[EstimatedLink] = []
     unlinked: list[str] = []
@@ -123,7 +150,7 @@ def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedL
                 group=group,
                 min_sources=theta,
             )
-            links.append(EstimatedLink(dep, round(d, 1), rank))
+            links.append(EstimatedLink(dep, round(d, 1), rank, method, ref))
 
     return links, RuleReport(rid, len(links), len(targets), tuple(unlinked))
 

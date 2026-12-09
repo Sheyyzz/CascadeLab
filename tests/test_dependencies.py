@@ -165,3 +165,11 @@ def test_cli_liens_sans_donnees(tmp_path, monkeypatch):
 def test_regle_sans_donnees_source_ignoree_sans_alerte():
     links, report = apply_rule(regle(), [hopital("h", 6.6)])
     assert links == [] and report.skipped and report.unlinked == ()
+
+
+def test_regle_decrite_en_clair_avec_sa_source():
+    links, _ = apply_rule(regle(), [poste("p", 6.6), hopital("h", 6.61)])
+    assert "la plus proche" in links[0].method and "3 000 m" in links[0].method
+    assert links[0].reference.startswith("Mühlhofer")
+    links, _ = apply_rule(regle(n_links="all"), [poste("p", 6.6), hopital("h", 6.61)])
+    assert links[0].method.startswith("toutes les sources")

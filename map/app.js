@@ -1,5 +1,6 @@
 // CascadeLab · carte des sites d'une ville (étape 1 du plan).
-// Lit data/processed/<ville>/<zone>/nodes.geojson, produit par `cascadelab fetch`.
+// Lit data/processed/<ville>/<zone>/nodes.geojson, produit par `cascadelab fetch`,
+// et dependencies.geojson, produit par `cascadelab liens` (facultatif).
 // Ouvrir avec `cascadelab map --city <ville>` : la carte reste sur cette machine.
 
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.mjs";
@@ -130,7 +131,51 @@ function tintBasemap(map) {
   }
 }
 
-function buildFiche(f) {
+// Origine d'un lien : « estimé » (déduit par une règle) ou « donnée » (jeu de données publié)
+const ORIGINS = {
+  estime: { label: "estimé", desc: "Déduit par une règle : le vrai réseau n'est pas public." },
+  donnee: { label: "donnée", desc: "Décrit tel quel par un jeu de données publié." },
+};
+const SOURCES = { osm: "OpenStreetMap" };
+
+function linkItem(link, otherId, names, sources) {
+  const p = link.properties;
+  const origin = ORIGINS[p.origin] ?? ORIGINS.estime;
+  const li = el("li", "lien");
+  li.tabIndex = 0; // le détail s'affiche aussi au clavier
+  li.append(el("span", "lien-nom", names.get(otherId) ?? otherId), el("span", "tag", origin.label));
+
+  const info = el("div", "lien-info");
+  info.setAttribute("role", "tooltip");
+  const line = (term, value) => {
+    const row = el("p");
+    row.append(el("span", "muted", `${term} : `), value);
+    info.append(row);
+  };
+  info.append(el("p", "lien-titre", origin.desc));
+  if (p.method) line("Règle", p.method);
+  if (p.distance_m != null) line("Distance", `${fmt(Math.round(p.distance_m))} m à vol d'oiseau`);
+  const src = [...new Set([sources.get(p.source), sources.get(p.target)])]
+    .map((s) => SOURCES[s] ?? s ?? "?")
+    .join(", ");
+  line("Source", p.reference ? `sites ${src} · méthode ${p.reference}` : `sites ${src}`);
+  info.append(el("p", "micro muted", p.rule ?? ""));
+  li.append(info);
+  return li;
+}
+
+function linkList(title, items) {
+  const wrap = el("div");
+  wrap.append(el("dt", null, title));
+  const ul = el("ul", "liens");
+  ul.append(...items);
+  const dd = el("dd");
+  dd.append(ul);
+  wrap.append(dd);
+  return wrap;
+}
+
+function buildFiche(f, links) {
   const p = f.properties;
   const group = groupOf(p.kind);
   const state = STATES.find((s) => s.id === stateOf(f));
@@ -152,7 +197,17 @@ function buildFiche(f) {
     wrap.append(el("dt", null, term), el("dd", muted ? "muted" : null, value));
     dl.append(wrap);
   };
-  add("Dépendances", "pas encore estimées (prochaine étape)", true);
+  if (!links) {
+    add("Dépendances", "pas encore estimées : lancer cascadelab liens", true);
+  } else {
+    const id = p.id;
+    const up = links.list.filter((l) => l.properties.target === id);
+    const down = links.list.filter((l) => l.properties.source === id);
+    if (up.length) dl.append(linkList("Dépend de", up.map((l) => linkItem(l, l.properties.source, links.names, links.sources))));
+    if (down.length)
+      dl.append(linkList("Alimente", down.map((l) => linkItem(l, l.properties.target, links.names, links.sources))));
+    if (!up.length && !down.length) add("Dépendances", "aucun lien trouvé par les règles", true);
+  }
   if (p.operator) add("Exploitant", p.operator);
   if (p.voltage) add("Tension", formatVoltage(p.voltage));
   if (p.beds) add("Lits", String(p.beds));
@@ -162,7 +217,7 @@ function buildFiche(f) {
   return root;
 }
 
-function renderLayers(features, onToggle) {
+function renderLayers(features, links, onToggle) {
   const list = $("layers");
   for (const group of [...GROUPS, OTHER]) {
     const items = features.filter((f) => groupOf(f.properties.kind) === group);
@@ -176,7 +231,14 @@ function renderLayers(features, onToggle) {
       onToggle(group.id, on),
     ));
   }
-  list.append(layerRow("Liens estimés", "déduits par règles, à l'étape suivante", false));
+  if (!links) {
+    list.append(layerRow("Liens", "pas encore estimés : lancer cascadelab liens", false));
+  } else {
+    const n = links.list.length;
+    const est = links.list.filter((l) => l.properties.origin !== "donnee").length;
+    const desc = n === 0 ? "aucun lien" : est === n ? `${n} liens · tous estimés` : `${n} liens · ${est} estimés`;
+    list.append(layerRow("Liens", desc, n > 0, (on) => onToggle("liens", on)));
+  }
 }
 
 function layerRow(label, desc, enabled, onChange) {
@@ -243,6 +305,22 @@ async function main() {
   }
 
   const features = (data.features ?? []).filter((f) => f.geometry?.type === "Point");
+
+  // Liens estimés : facultatifs, la carte marche sans
+  let links = null;
+  try {
+    const res = await fetch(`/data/processed/${city}/${zone}/dependencies.geojson`);
+    if (res.ok) {
+      const ld = await res.json();
+      links = {
+        list: (ld.features ?? []).filter((l) => l.geometry?.type === "LineString"),
+        names: new Map(features.map((f) => [f.properties.id, f.properties.name || capitalize(kindLabel(f.properties.kind))])),
+        sources: new Map(features.map((f) => [f.properties.id, f.properties.source])),
+      };
+    }
+  } catch {
+    /* pas de liens : la fiche indique la commande à lancer */
+  }
   const meta = data.metadata ?? {};
   const z = meta.zone ?? {};
   $("city").textContent = meta.city_name ?? capitalize(city);
@@ -256,7 +334,7 @@ async function main() {
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
   let afterToggle = () => {};
-  renderLayers(features, (groupId, on) => {
+  renderLayers(features, links, (groupId, on) => {
     for (const m of markers) if (m.group === groupId) m.root.classList.toggle("hidden", !on);
     afterToggle(groupId, on);
   });
@@ -282,7 +360,31 @@ async function main() {
     return;
   }
   map.on("style.load", () => tintBasemap(map));
+  let linksOn = true;
+  const setLinksVisible = (on) => {
+    for (const id of ["liens-estimes", "liens-donnees"])
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+  };
   map.on("load", () => {
+    if (links) {
+      map.addSource("liens", { type: "geojson", data: { type: "FeatureCollection", features: links.list } });
+      // pointillés = estimé, trait plein = donnée
+      map.addLayer({
+        id: "liens-estimes",
+        type: "line",
+        source: "liens",
+        filter: ["!=", ["get", "origin"], "donnee"],
+        paint: { "line-color": "#424242", "line-opacity": 0.45, "line-width": 1.2, "line-dasharray": [2, 2] },
+      });
+      map.addLayer({
+        id: "liens-donnees",
+        type: "line",
+        source: "liens",
+        filter: ["==", ["get", "origin"], "donnee"],
+        paint: { "line-color": "#424242", "line-opacity": 0.6, "line-width": 1.5 },
+      });
+      setLinksVisible(linksOn);
+    }
     if (!circle) return;
     map.addSource("zone", { type: "geojson", data: circle });
     map.addLayer({ id: "zone-fond", type: "fill", source: "zone", paint: { "fill-color": "#ffffff", "fill-opacity": 0.12 } });
@@ -334,7 +436,7 @@ async function main() {
       selected?.classList.remove("selected");
       selected = pin;
       pin.classList.add("selected");
-      popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f)).addTo(map);
+      popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f, links)).addTo(map);
       placeLabels();
     });
     markers.push({ group: group.id, rank: labelRank(f.properties.kind), root, pin, label });
@@ -358,6 +460,11 @@ async function main() {
   map.once("idle", placeLabels);
 
   afterToggle = (groupId, on) => {
+    if (groupId === "liens") {
+      linksOn = on;
+      setLinksVisible(on);
+      return;
+    }
     if (!on && markers.some((m) => m.pin === selected && m.group === groupId)) popup.remove();
     placeLabels();
   };

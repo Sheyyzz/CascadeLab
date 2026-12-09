@@ -191,6 +191,8 @@ def links_to_geojson(
                     "origin": "estime" if dep.estimated else "donnee",
                     "distance_m": link.distance_m,
                     "rank": link.rank,
+                    "method": link.method,
+                    "reference": link.reference,
                 },
             }
         )
