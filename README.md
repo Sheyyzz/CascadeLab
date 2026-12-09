@@ -140,6 +140,17 @@ finit par une démo publiable.
 | 4 | S19–24 | Cyber range ; Caldera ; Wazuh, Suricata, Zeek ; anomalies ML ; copilote SOC ; test d'injection de prompt ; connexion au graphe | Attaque dans le lab → nœud IT compromis → cascade sur la carte |
 | Finition | S25–26 | README, vidéo de démo, rapport technique de 4 à 6 pages | Dépôt GitHub public |
 
+## Points à revoir
+
+- **Seuil de 40 km entre santé et antennes** (`sante-depend-antennes` dans
+  [config/dependency_rules.yaml](config/dependency_rules.yaml)). Valeur de
+  Mühlhofer et al. 2023, Table C.3, dép. 5 : les auteurs la décrivent comme une
+  « sophisticated guess » (« a generous diameter of a cell site »), calée sur leur cas
+  de la Floride. À Lausanne, elle relie chaque hôpital ou clinique à environ
+  3 000 antennes : la dépendance ne coupe presque jamais le réseau. Il faudra une
+  valeur suisse sourcée ou un test de sensibilité. Détails :
+  [docs/liens-automatiques.md](docs/liens-automatiques.md).
+
 ## Pistes futures (hors du plan, optionnelles)
 
 - **Pilotage en langage naturel**, « comme Lovable » : une interface web avec la
