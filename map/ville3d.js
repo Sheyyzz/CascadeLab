@@ -13,7 +13,8 @@ const REFRAME = "https://geodesy.geo.admin.ch/reframe";
 const PITCH_3D = 60; // inclinaison de la caméra en 3D (limite par défaut de MapLibre : 60°)
 
 let overlay = null;
-let buildings = null;
+let buildingsProps = null; // props du calque des bâtiments, une fois prêts
+let creating = null;
 let deckLoading = null;
 
 function loadDeck() {
@@ -66,7 +67,7 @@ async function createBuildings(map, onError) {
     onError: (err) => onError(new Error(`bâtiments 3D non chargés (${err?.message ?? err})`)),
   });
   map.addControl(overlay);
-  buildings = new deck.Tile3DLayer({
+  buildingsProps = {
     id: "batiments",
     data: BUILDINGS_URL,
     // recale chaque tuile sur le relief (voir geoidOffset)
@@ -74,7 +75,7 @@ async function createBuildings(map, onError) {
       if (tile.content?.cartographicOrigin) tile.content.cartographicOrigin[2] += dz;
     },
     onTileError: (tile, url, msg) => console.warn("CascadeLab : tuile 3D non chargée", url, msg),
-  });
+  };
 }
 
 // Passe la carte en 3D (relief, bâtiments si `withBuildings`, caméra inclinée) ou en 2D.
@@ -92,6 +93,15 @@ export async function setView3d(map, on, withBuildings, onError) {
 }
 
 export async function setBuildings(map, on, onError) {
-  if (on && !buildings) await createBuildings(map, onError);
-  overlay?.setProps({ layers: on ? [buildings] : [] });
+  if (!on && !buildingsProps) return;
+  // une seule création, même si 3D et « Bâtiments 3D » sont cliqués coup sur coup
+  creating ??= createBuildings(map, onError).catch((err) => {
+    creating = null; // on pourra réessayer
+    throw err;
+  });
+  await creating;
+  // deck.gl : un nouveau calque à chaque mise à jour (même id, l'état est repris), et
+  // masqué par `visible` plutôt que retiré, sinon ses sous-calques déjà détruits
+  // seraient réutilisés (« assertion failed » à l'initialisation du ScenegraphLayer).
+  overlay.setProps({ layers: [new window.deck.Tile3DLayer({ ...buildingsProps, visible: on })] });
 }
