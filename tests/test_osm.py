@@ -159,7 +159,8 @@ def test_marge_de_recherche_par_couche_source():
     # plus grand D_max des règles actives dont la cible est une couche active
     # (santé : 3 km ; l'eau, sans seuil, prend les postes cherchés pour les autres)
     assert buffers[Layer.ENERGIE] == 3000
-    assert Layer.SANTE_SECOURS not in buffers  # jamais source : pas de marge
+    # hôpitaux : source de l'accès par la route de la population (100 km, Mühlhofer)
+    assert buffers[Layer.SANTE_SECOURS] == 100000
     assert CHUV.expanded(3000).radius_m == 4500
     assert resolve_zone(load_city("lausanne"), "ville").expanded(3000).osm_name == "Lausanne"
 
@@ -184,9 +185,11 @@ def test_fetch_appelle_overpass(data_dir, monkeypatch):
     monkeypatch.setattr("cascadelab.pipeline.sources.osm._post", fake_post)
     monkeypatch.setattr("cascadelab.pipeline.sources.ofen.OfenSource.fetch", lambda self, req: None)
     monkeypatch.setattr("cascadelab.pipeline.sources.ofs.OfsSource.fetch", lambda self, req: None)
+    monkeypatch.setattr("cascadelab.pipeline.sources.routes.fetch_roads", lambda *a: None)
     report = fetch_city(load_city("lausanne"), "demo")
     assert len(calls) == 3 and len(report.nodes) == 9
-    assert "around:4500" in calls[0] and "around:1500" in calls[1]  # postes : zone + 3 km
+    assert "around:4500" in calls[0]  # postes : zone + 3 km
+    assert "around:101500" in calls[1]  # hôpitaux : zone + 100 km (accès par la route)
 
 
 def test_cli_fetch_hors_ligne(data_dir):

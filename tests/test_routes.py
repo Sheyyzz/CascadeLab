@@ -110,7 +110,7 @@ def test_routes_absentes(tmp_path):
 def test_marge_des_routes():
     rules = load_dependency_rules()
     city = load_city("lausanne")
-    # population pas encore active : aucune règle par la route ne tourne
+    assert road_buffer(rules, city) == 100000  # accès à l'hôpital par la route
+    # sans la couche population, aucune règle par la route ne tourne
+    city["layers"]["population"] = {"enabled": False}
     assert road_buffer(rules, city) is None
-    city["layers"]["population"] = {"enabled": True, "sources": ["ofs"]}
-    assert road_buffer(rules, city) == 100000
