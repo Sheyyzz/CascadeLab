@@ -41,6 +41,7 @@ flowchart LR
 ```
 
 Schéma complet et principes : [docs/architecture.md](docs/architecture.md).
+Formules du moteur de cascade : [docs/moteur.md](docs/moteur.md).
 
 | Bloc du schéma | Dossier |
 |---|---|

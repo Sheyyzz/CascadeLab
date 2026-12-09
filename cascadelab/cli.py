@@ -4,8 +4,8 @@
     cascadelab config --city geneve          affiche la configuration d'une ville
     cascadelab fetch --city lausanne         sources → nettoyage → nodes.geojson
     cascadelab map --city lausanne           ouvre la carte du quartier (serveur local)
-    cascadelab build --city lausanne         sources → nettoyage → dépendances → graphe
-    cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo ou GNN)
+    cascadelab build --city lausanne         sites + liens estimés → graphe Parquet
+    cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo, GNN à venir)
 
 Les commandes marquées « à venir » seront remplies au fil des étapes du plan.
 """
@@ -130,20 +130,106 @@ def carte(
         server.server_close()
 
 
+def _graph_or_exit(conf: dict, zone: str, rebuild: bool = False):
+    from cascadelab.graph.build import build_graph, load_graph
+    from cascadelab.pipeline.run import city_slug
+
+    try:
+        g = build_graph(conf, zone) if rebuild else load_graph(conf, zone)
+    except FileNotFoundError as e:
+        slug = city_slug(conf)
+        typer.echo(
+            f"Pas de sites pour {slug} ({e.filename}). "
+            f"Lancer d'abord : cascadelab fetch --city {slug} --zone {zone}",
+            err=True,
+        )
+        raise typer.Exit(code=1) from e
+    for w in g.warnings:
+        typer.echo(f"Attention : {w}", err=True)
+    return g
+
+
 @app.command()
-def build(city: CityOpt = None) -> None:
-    """Construit le graphe d'une ville de bout en bout."""
-    load_city(city)
-    _a_venir("étape 1 : pipeline de données et graphe")
+def build(city: CityOpt = None, zone: ZoneOpt = "demo") -> None:
+    """Assemble le graphe (sites + liens estimés) et l'exporte en Parquet."""
+    g = _graph_or_exit(load_city(city), zone, rebuild=True)
+    typer.echo(f"{len(g.nodes)} sites, {len(g.dependencies)} liens · version {g.version}")
+    typer.echo(f"Écrit : {g.directory}")
 
 
 @app.command()
 def simulate(
     scenario: Annotated[Path, typer.Argument(exists=True, help="Fichier scenarios/*.yaml.")],
-    model: Annotated[str, typer.Option(help="monte_carlo ou gnn.")] = "monte_carlo",
+    model: Annotated[str, typer.Option(help="monte_carlo (gnn à l'étape 3).")] = "monte_carlo",
+    city: CityOpt = None,
+    zone: ZoneOpt = "demo",
+    runs: Annotated[int | None, typer.Option(help="Nombre de tirages (remplace n_runs).")] = None,
+    seed: Annotated[int | None, typer.Option(help="Graine (remplace celle du scénario).")] = None,
+    top: Annotated[int, typer.Option(help="Nombre de lignes affichées.")] = 15,
 ) -> None:
-    """Lance un scénario de cascade."""
-    _a_venir("étape 1 : moteur de propagation simple")
+    """Lance un scénario de cascade et enregistre un run rejouable dans data/runs/."""
+    from cascadelab.core.config import load_impact_conf
+    from cascadelab.engine.monte_carlo import MonteCarloModel
+    from cascadelab.engine.runs import save_run
+    from cascadelab.engine.scenario import load_scenario_file, scenario_from_dict
+    from cascadelab.pipeline.run import city_slug, data_dir
+
+    if model != "monte_carlo":
+        _a_venir("étape 3 : GNN")
+    raw = load_scenario_file(scenario)
+    conf = load_city(city or raw.get("city"))
+    g = _graph_or_exit(conf, zone)
+    try:
+        sc = scenario_from_dict(raw, g.nodes, g.dependencies, {"n_runs": runs, "seed": seed})
+    except ValueError as e:
+        typer.echo(f"Scénario invalide : {e}", err=True)
+        raise typer.Exit(code=1) from e
+
+    impact = MonteCarloModel(g.nodes, g.dependencies, load_impact_conf()).simulate(sc)
+    record, out = save_run(
+        data_dir() / "runs",
+        {**raw, **({"n_runs": runs} if runs else {})},
+        impact,
+        city_slug(conf),
+        g.version,
+    )
+
+    names = {n.id: f"{n.name or n.id} ({n.kind})" for n in g.nodes}
+    typer.echo(
+        f"{sc.name} · {impact.n_runs} tirages · graine {impact.seed} · "
+        f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"
+    )
+    typer.echo("\nSites touchés (probabilité de panne, IC 95 %, délai médian) :")
+    if impact.out_of_service_at_start:
+        typer.echo(
+            "Hors service dès le départ (moins de sources que min_sources) : "
+            + ", ".join(names[i] for i in impact.out_of_service_at_start)
+        )
+    touched = sorted(
+        (
+            i
+            for i, p in impact.failure_probability.items()
+            if p > 0 and i not in impact.out_of_service_at_start
+        ),
+        key=lambda i: (-impact.failure_probability[i], impact.time_to_failure_min[i], names[i]),
+    )
+    if not touched:
+        typer.echo("  aucun")
+    for i in touched[:top]:
+        lo, hi = impact.confidence_95[i]
+        mode = impact.failure_mode[i].value
+        typer.echo(
+            f"  {impact.failure_probability[i]:6.1%}  [{lo:5.1%} – {hi:5.1%}]  "
+            f"{impact.time_to_failure_min[i]:6.0f} min  {mode:<13} {names[i]}"
+        )
+    if impact.risk_paths:
+        typer.echo(
+            "\nChemins les plus risqués (risque cumulé, Kotzanikolaou 2013, Stergiopoulos 2016) :"
+        )
+        for p in impact.risk_paths[: min(top, 5)]:
+            chemin = " → ".join(names[x] for x in p["path"])
+            typer.echo(f"  DR {p['cumulative_risk']:5.2f}  L {p['likelihood']:.2f}  {chemin}")
+    typer.echo(f"\nRun : {out} (version des données {record.data_version})")
 
 
 if __name__ == "__main__":

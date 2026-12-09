@@ -50,3 +50,9 @@ def load_city(name: str | None = None) -> dict[str, Any]:
 def load_dependency_rules() -> list[dict[str, Any]]:
     """Règles d'estimation des dépendances, communes à toutes les villes."""
     return _read_yaml(CONFIG_DIR / "dependency_rules.yaml").get("rules", [])
+
+
+def load_impact_conf() -> dict[str, Any]:
+    """Profils d'impact par type de site (Stergiopoulos 2016), communs à toutes les villes."""
+    path = CONFIG_DIR / "impact.yaml"
+    return _read_yaml(path) if path.exists() else {}
