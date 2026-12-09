@@ -93,13 +93,22 @@ a { color: inherit; }
 .col-left .card { display: flex; flex-direction: column; gap: 12px; }
 
 /* Couches */
-.layers { display: flex; flex-direction: column; gap: 12px; }
+.layers { display: flex; flex-direction: column; gap: 8px; }
 .layers li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Sous-couches (types de sites d'un groupe) */
+.layers .sous { display: flex; flex-direction: column; gap: 6px; padding-left: 12px; margin-top: -2px; }
+.layers .sous .fort { font-weight: 400; font-size: 13px; }
+.layers .sous .txt { flex-direction: row; gap: 6px; align-items: baseline; }
+.deplier {
+  border: 0; background: none; padding: 0 4px; margin-left: 4px; font: inherit; color: var(--texte-2);
+  cursor: pointer; display: inline-block; transition: transform 0.15s;
+}
+.deplier[aria-expanded="true"] { transform: rotate(90deg); }
 .layers .txt { display: flex; flex-direction: column; gap: 2px; }
 .layers li.off .txt { opacity: 0.55; }
 
 /* Interrupteur iOS */
-.switch { position: relative; width: 51px; height: 31px; flex: none; cursor: pointer; }
+.switch { position: relative; width: 34px; height: 20px; flex: none; cursor: pointer; }
 .switch:has(input:disabled) { cursor: not-allowed; }
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .switch span {
@@ -107,12 +116,12 @@ a { color: inherit; }
   transition: background 0.2s;
 }
 .switch span::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px;
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
   border-radius: 50%; background: var(--blanc); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   transition: transform 0.2s;
 }
 .switch input:checked + span { background: var(--graphite); }
-.switch input:checked + span::after { transform: translateX(20px); }
+.switch input:checked + span::after { transform: translateX(14px); }
 .switch input:focus-visible + span { outline: 2px solid var(--acier); outline-offset: 2px; }
 .switch input:disabled { cursor: not-allowed; }
 
