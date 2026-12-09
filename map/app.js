@@ -103,6 +103,8 @@ const outside = (f) => f.properties.hors_zone === true; // source cherchée auto
 // (antennes cherchées jusqu'à 40 km).
 const HORS_ZONE = "hors_zone";
 const siteKey = (f) => (outside(f) ? HORS_ZONE : f.properties.kind);
+// Couches affichées au lancement (choix de la personne) ; les autres s'allument avec l'œil
+const SHOWN_AT_START = new Set(["energie", "sante", "liens"]);
 const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
 const stateOf = (f) => ((simOf(f)?.p ?? 0) > 0 ? "panne" : "normal");
 const pct = (x) => `${Math.round(x * 1000) / 10} %`.replace(".", ",");
@@ -388,8 +390,10 @@ function buildFiche(f, links) {
 
 // Panneau Couches : une ligne par couche avec un œil à droite (comme des calques),
 // les types de sites en retrait sous leur groupe (clic sur la ligne pour déplier).
+// Renvoie les clés masquées au lancement (types de sites, population, bâtiments…)
 function renderLayers(features, hectares, links, onToggle) {
   const list = $("layers");
+  const hidden = [HORS_ZONE];
   for (const group of [...GROUPS, OTHER]) {
     const items = features.filter((f) => groupOf(f.properties) === group);
     if (group === OTHER && items.length === 0) continue;
@@ -405,12 +409,14 @@ function renderLayers(features, hectares, links, onToggle) {
       icon: group.icon,
       title: desc || "aucun site dans la zone",
       enabled: total > 0,
+      on: SHOWN_AT_START.has(group.id),
       onChange: (on) => {
         for (const sub of subs) sub.setOn(on);
         onToggle(kinds, on);
       },
     });
     list.append(row);
+    if (!SHOWN_AT_START.has(group.id)) hidden.push(...kinds);
     if (kinds.length < 2) continue;
     // Sous-couches : une ligne par type de site, repliées sous le groupe
     for (const k of kinds) {
@@ -418,6 +424,7 @@ function renderLayers(features, hectares, links, onToggle) {
         label: capitalize(kindLabel(k, counts[k])),
         count: fmt(counts[k]),
         sub: true,
+        on: SHOWN_AT_START.has(group.id),
         onChange: (on) => {
           row.setOn(subs.some((x) => x.on));
           onToggle([k], on);
@@ -436,6 +443,7 @@ function renderLayers(features, hectares, links, onToggle) {
   list.append(
     layerRow({
       label: "Population",
+      on: false,
       count: cells.length ? `${fmt(hab)} hab.` : "",
       icon: ICONS.personne,
       title: cells.length ? habitants(cells) : "pas encore de données de population",
@@ -458,6 +466,7 @@ function renderLayers(features, hectares, links, onToggle) {
   list.append(
     layerRow({
       label: "Bâtiments 3D",
+      on: false,
       icon: ICONS.batiment,
       title: "swissBUILDINGS3D (swisstopo) · en vue 3D",
       onChange: (on) => onToggle(["batiments"], on),
@@ -481,6 +490,8 @@ function renderLayers(features, hectares, links, onToggle) {
       onChange: (on) => onToggle(["liens"], on),
     }),
   );
+  hidden.push("population", "batiments");
+  return hidden;
 }
 
 const EYE_ON =
@@ -701,7 +712,7 @@ async function main() {
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
   let afterToggle = () => {};
-  renderLayers(features, hectares, links, (keys, on) => {
+  const hiddenAtStart = renderLayers(features, hectares, links, (keys, on) => {
     for (const m of markers) if (keys.includes(m.key)) m.root.classList.toggle("hidden", !on);
     afterToggle(keys, on);
   });
@@ -732,7 +743,7 @@ async function main() {
   map.on("style.load", () => tintBasemap(map));
   let linksOn = true;
   // Un lien est masqué dès qu'un de ses deux sites l'est (sous-couche décochée)
-  const hiddenKeys = new Set([HORS_ZONE]);
+  const hiddenKeys = new Set(hiddenAtStart);
   const cascadeIds = ["literal", SIM?.links ?? []];
   const linkFilter = (kind) => {
     const hidden = ["literal", [...hiddenKeys]];
@@ -784,6 +795,7 @@ async function main() {
         id: "population",
         type: "fill",
         source: "population",
+        layout: { visibility: hiddenKeys.has("population") ? "none" : "visible" },
         paint: {
           "fill-color": ["case", ["get", "touche"], "#d7a252", "#93b1c2"],
           "fill-opacity": ["case", ["get", "touche"], 0.35, 0.12],
@@ -840,7 +852,7 @@ async function main() {
 
   // Vue 2D / 3D (relief + bâtiments swissBUILDINGS3D, voir ville3d.js) et boussole
   let is3d = false;
-  let buildingsOn = true;
+  let buildingsOn = !hiddenKeys.has("batiments");
   const show3dError = (err) => showError(`La vue 3D n'a pas pu démarrer : ${err?.message ?? err}`);
   const set3d = (on) => {
     is3d = on;
