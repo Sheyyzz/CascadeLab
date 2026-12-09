@@ -136,7 +136,7 @@ a { color: inherit; }
 .legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
 
 /* Repères des sites */
-.pin { position: relative; width: 44px; height: 44px; border: 0; padding: 0; background: none; cursor: pointer; }
+.pin { position: relative; width: 29px; height: 29px; border: 0; padding: 0; background: none; cursor: pointer; }
 .pin .halo {
   position: absolute; inset: 0; border-radius: 50%;
   background: rgba(255, 255, 255, 0.5); border: 1px solid rgba(255, 255, 255, 0.9);
@@ -144,30 +144,30 @@ a { color: inherit; }
   box-shadow: 0 4px 12px rgba(66, 66, 66, 0.12);
 }
 .pin .dot {
-  position: absolute; inset: 12px; border-radius: 50%; background: var(--blanc);
+  position: absolute; inset: 7px; border-radius: 50%; background: var(--blanc);
   display: grid; place-items: center; color: var(--graphite);
 }
-.pin .dot svg { width: 12px; height: 12px; }
+.pin .dot svg { width: 9px; height: 9px; }
 .pin.hors-zone { opacity: 0.6; }
 .pin.crise .halo, .pin.panne .halo { background: rgba(215, 162, 82, 0.35); }
 .pin.crise .dot, .pin.panne .dot { background: var(--crise); color: var(--blanc); }
 .pin.reparation .halo { background: rgba(162, 194, 231, 0.35); }
 .pin.reparation .dot { background: var(--reparation); }
 .pin.selected::after {
-  content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid var(--graphite);
+  content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--graphite);
 }
 .pin-label {
-  position: absolute; left: 50%; top: 48px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: 32px; transform: translateX(-50%);
   white-space: nowrap; padding: 3px 8px; border-radius: var(--r-pilule);
   background: var(--verre-fort); border: 1px solid rgba(255, 255, 255, 0.7);
   font-size: 11px; pointer-events: none;
   max-width: 150px; overflow: hidden; text-overflow: ellipsis;
 }
-.pin.selected + .pin-label { top: 56px; }
+.pin.selected + .pin-label { top: 38px; }
 /* Repères regroupés (antennes) sous les autres sites ; nombre d'antennes au centre */
 .site { z-index: 1; }
 .site.en-groupe { z-index: 0; }
-.pin .dot.compte { font-size: 11px; font-weight: 600; }
+.pin .dot.compte { font-size: 9px; font-weight: 600; }
 /* Le site survolé ou sélectionné passe au-dessus de ses voisins */
 .site:hover, .site:has(.pin.selected) { z-index: 2; }
 /* .site est déjà positionné par MapLibre (position: absolute) : ne pas le surcharger. */
@@ -444,5 +444,6 @@ a { color: inherit; }
 .fiche li.lien .lien-site { white-space: nowrap; }
 .liste-sites .lien-site { display: inline; }
 /* simulation en cours : les repères non touchés s'effacent un peu */
-.attenue:not(.mode-donnees) .pin:not(.panne):not(.selected) { opacity: 0.45; }
+.pin { transition: opacity 0.2s, transform 0.2s; }
+.attenue:not(.mode-donnees) .pin:not(.panne):not(.selected) { opacity: 0.45; transform: scale(0.8); }
 .attenue:not(.mode-donnees) .site:has(.pin:not(.panne):not(.selected)) .pin-label { opacity: 0.6; }

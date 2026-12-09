@@ -5,6 +5,12 @@
 //    MN95), chaque case donne ses 4 côtés ; un côté partagé par deux cases du même
 //    poste disparaît, les côtés restants forment les contours de la zone. Calcul exact
 //    sur la grille : la somme des habitants ne change pas.
+// 1 bis. Fermeture morphologique (dilatation puis érosion par un disque, Serra 1982,
+//    « Image Analysis and Mathematical Morphology », Academic Press, chap. 2) et
+//    suppression des trous : les hectares sans habitants (parcs, voies ferrées,
+//    avenues) ne font plus de trous ni de couloirs dans la zone. Rayon de 150 m :
+//    choix d'affichage de la personne. La zone dessinée englobe donc des cases sans
+//    habitants ; les chiffres restent calculés sur les hectares habités seulement.
 // 2. Lissage : algorithme de Chaikin (G. M. Chaikin, « An algorithm for high speed
 //    curve generation », Computer Graphics and Image Processing 3(4), 1974,
 //    p. 346-349), 2 passes. C'est un choix d'affichage : les bords arrondis ne
@@ -14,6 +20,24 @@
 //    2016, § 4.1), comme cascadelab/core/geo.py.
 
 const CHAIKIN_PASSES = 2; // choix d'affichage
+const CLOSING_M = 150; // rayon de la fermeture, choix d'affichage
+
+// Fermeture (dilatation puis érosion) d'un ensemble de cases {i, j}, disque de rayon r
+function closing(cells, r) {
+  const disk = [];
+  const R = Math.floor(r);
+  for (let di = -R; di <= R; di++) for (let dj = -R; dj <= R; dj++) if (di * di + dj * dj <= r * r) disk.push([di, dj]);
+  const k = (i, j) => `${i},${j}`;
+  const on = new Set(cells.map(([i, j]) => k(i, j)));
+  const dilated = new Set();
+  for (const [i, j] of cells) for (const [di, dj] of disk) dilated.add(k(i + di, j + dj));
+  const out = [];
+  for (const key of dilated) {
+    const [i, j] = key.split(",").map(Number);
+    if (on.has(key) || disk.every(([di, dj]) => dilated.has(k(i + di, j + dj)))) out.push([i, j]);
+  }
+  return out;
+}
 
 export function lv95ToWgs84(e, n) {
   const y = (e - 2_600_000) / 1_000_000;
@@ -76,21 +100,13 @@ function chaikin(ring, passes) {
 }
 
 const area = (r) => r.reduce((s, a, k) => s + a[0] * r[(k + 1) % r.length][1] - r[(k + 1) % r.length][0] * a[1], 0) / 2;
-const inside = ([x, y], r) => {
-  let c = false;
-  for (let k = 0, l = r.length - 1; k < r.length; l = k++)
-    if (r[k][1] > y !== r[l][1] > y && x < ((r[l][0] - r[k][0]) * (y - r[k][1])) / (r[l][1] - r[k][1]) + r[k][0]) c = !c;
-  return c;
-};
 
 // Une surface (MultiPolygon WGS84) pour un ensemble de cases {e_sw, n_sw}
 function zoneGeometry(cells) {
-  const rings = outlineRings(cells.map((c) => [Math.round(c.e_sw / 100), Math.round(c.n_sw / 100)]));
+  const grid = cells.map((c) => [Math.round(c.e_sw / 100), Math.round(c.n_sw / 100)]);
+  // contours extérieurs seulement : les trous internes sont supprimés
+  const rings = outlineRings(closing(grid, CLOSING_M / 100));
   const outers = rings.filter((r) => area(r) > 0).map((r) => [r]);
-  for (const hole of rings.filter((r) => area(r) < 0)) {
-    const owner = outers.find(([o]) => inside([hole[0][0] + 0.5, hole[0][1] - 0.5], o) || inside(hole[0], o));
-    owner?.push(hole);
-  }
   const toLonLat = (r) => {
     const pts = chaikin(r, CHAIKIN_PASSES).map(([i, j]) => lv95ToWgs84(i * 100, j * 100));
     return [...pts, pts[0]];
