@@ -212,7 +212,7 @@ réservoir → quartier restent estimés.
 | Source | État | Éditeur | Licence | Accès | Mise à jour |
 |---|---|---|---|---|---|
 | OpenStreetMap `highway=motorway`, `motorway_link`, `trunk`, `trunk_link`, `primary`, `primary_link` | utilisée (`routes`, distance par la route) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
-| Horaires GTFS (métro m1/m2, bus TL) | vérifiée, PR suivante | opentransportdata.swiss | utilisation libre, citation de la source ([conditions opendata.swiss](https://opendata.swiss/fr/terms-of-use#terms_by)) | [fichier national](https://ckan.opendata.swiss/dataset/fahrplan-2026-gtfs2020), ≈ 290 Mo | deux fois par semaine |
+| Horaire officiel, jeu « Timetable <année> (GTFS2020) » | utilisée (`gtfs`) | opentransportdata.swiss | utilisation libre, citation de la source obligatoire ([conditions opendata.swiss](https://opendata.swiss/fr/terms-of-use#terms_by)) | [fiche](https://ckan.opendata.swiss/dataset/fahrplan-2026-gtfs2020), fichier zip national (≈ 290 Mo, 4,6 Go décompressé) | deux fois par semaine |
 | OpenStreetMap `power=substation` + `substation=traction` | à vérifier | contributeurs OSM | ODbL 1.0 | API Overpass | continue |
 
 Routes (`cascadelab/pipeline/sources/routes.py`) :
@@ -230,8 +230,27 @@ Routes (`cascadelab/pipeline/sources/routes.py`) :
   reste sans lien (`cascadelab liens` le liste).
 - Sens uniques ignorés : les routes se parcourent dans les deux sens.
 
-Aucune source trouvée pour l'alimentation des sous-stations de traction du métro
-(simple ou double) : pas de règle N-1 dédiée.
+Arrêts (`cascadelab/pipeline/sources/gtfs.py`) :
+
+- Le fichier est national : téléchargé une fois dans `data/raw/_commun/gtfs/`, puis
+  découpé autour de la zone. Le jeu le plus récent est pris (horaire de l'année
+  suivante s'il est publié, sinon de l'année en cours).
+- Un nœud par gare ou arrêt : les quais sont regroupés sous leur `parent_station`
+  ([référence GTFS](https://gtfs.org/documentation/schedule/reference/)), à la
+  position de la gare.
+- Type de site d'après le type de ligne (`route_type`) qui dessert l'arrêt, pas
+  d'après le nom des lignes : `metro_station` (1, 400–404), `tram_stop` (0,
+  900–906), `bus_stop` (3, 700–716). Valeurs de base GTFS et « Extended GTFS Route
+  Types » (Google), que le jeu suisse utilise. Un arrêt desservi par plusieurs types
+  prend le premier de cette liste. Trains, bateaux et funiculaires ne sont pas
+  retenus. L'attribut `lignes` liste les lignes qui desservent l'arrêt.
+- Lecture d'environ 1 min et demie (`stop_times.txt` fait 3,7 Go), à chaque
+  `cascadelab fetch`.
+- Pas de tram à Lausanne dans l'horaire 2026 : il apparaîtra tout seul quand il
+  sera dans le GTFS.
+- Aucun lien vers l'électricité : aucune source trouvée pour l'alimentation des
+  sous-stations de traction du métro (simple ou double), ni de règle de transport
+  public dans Mühlhofer et al. 2023, Table C.3.
 
 ## Population
 
