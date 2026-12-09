@@ -43,6 +43,20 @@ def data_dir() -> Path:
     return Path(os.environ.get("CASCADELAB_DATA_DIR", ROOT / "data"))
 
 
+ACTIVE_ZONE_FILE = "zone_active.txt"
+
+
+def active_zone(slug: str) -> str:
+    """Zone du dernier `cascadelab fetch` de la ville (demo si aucun).
+
+    Les commandes lancées sans `--zone` l'utilisent : après `fetch --zone ville`,
+    `liens`, `build`, `simulate` et `map` travaillent sur la ville entière.
+    """
+    path = data_dir() / "processed" / slug / ACTIVE_ZONE_FILE
+    zone = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+    return zone or "demo"
+
+
 @dataclass
 class FetchReport:
     city: str
@@ -225,6 +239,7 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
 
     out = data_dir() / "processed" / slug / zone.slug / "nodes.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)
+    (out.parent.parent / ACTIVE_ZONE_FILE).write_text(zone.slug, encoding="utf-8")
     _forget_simulation(out.parent)
     geojson = to_geojson(nodes, zone_metadata(slug, zone, city.get("name")))
     out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")

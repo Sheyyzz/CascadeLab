@@ -118,8 +118,9 @@ uv run cascadelab map --city lausanne    # carte 2D du quartier dans le navigate
 uv run pytest                            # tests
 ```
 
-Toute la ville (contour officiel de la commune dans OSM) : ajouter `--zone ville` à
-`fetch`, `liens`, `build`, `simulate` et `map`.
+Toute la ville (contour officiel de la commune dans OSM) : `fetch --zone ville`.
+Sans `--zone`, `liens`, `build`, `simulate` et `map` reprennent la zone du dernier
+`fetch` de la ville ; sans `--city`, la ville est `lausanne` (ou `CASCADELAB_CITY`).
 
 ```bash
 cp .env.example .env

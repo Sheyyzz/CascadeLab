@@ -104,3 +104,20 @@ def test_fetch_ville_sans_contour_hors_ligne(data_dir):
     (data_dir / "raw" / "lausanne" / "ville" / "osm" / BOUNDARY_FILE).unlink()
     with pytest.raises(FileNotFoundError):
         fetch_city(load_city("lausanne"), "ville", offline=True)
+
+
+def test_sans_zone_les_commandes_suivent_le_dernier_fetch(data_dir):
+    from typer.testing import CliRunner
+
+    from cascadelab.cli import app
+
+    run = CliRunner().invoke
+    assert run(app, ["fetch", "--zone", "ville", "--offline"]).exit_code == 0
+    # sans --city ni --zone : même ville (lausanne par défaut) et même zone (ville)
+    for args in (["liens"], ["build"], ["simulate", "scenarios/exemple-panne-poste.yaml"]):
+        result = run(app, args)
+        assert result.exit_code == 0, result.output
+    folder = data_dir / "processed" / "lausanne"
+    assert (folder / "ville" / "dependencies.geojson").exists()
+    assert (folder / "ville" / "simulation.json").exists()
+    assert not (folder / "demo").exists()
