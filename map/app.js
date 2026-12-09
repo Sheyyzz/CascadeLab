@@ -1460,7 +1460,13 @@ async function main() {
     if (map.getLayer("liens-cascade")) map.setFilter("liens-cascade", linkFilter("cascade"));
     const sel = selectedId ?? "";
     if (map.getLayer("liens-selection"))
-      map.setFilter("liens-selection", ["any", ["==", ["get", "source"], sel], ["==", ["get", "target"], sel]]);
+      // seulement vers des sites affichés : pas de liens vers une couche masquée (antennes…)
+      map.setFilter("liens-selection", [
+        "all",
+        ["any", ["==", ["get", "source"], sel], ["==", ["get", "target"], sel]],
+        ["!", ["in", ["get", "source_key"], ["literal", [...hiddenKeys]]]],
+        ["!", ["in", ["get", "target_key"], ["literal", [...hiddenKeys]]]],
+      ]);
   };
   const setLinksVisible = (on) => {
     for (const id of ["liens-estimes", "liens-donnees", "liens-cascade"])
