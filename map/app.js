@@ -290,6 +290,13 @@ function buildFiche(f, links) {
     if (p.tension) parts.push(`${p.tension} (OFEN)`);
     add("Tension", parts.join(" · ") || "non publiée dans les données", !parts.length);
   } else if (p.voltage) add("Tension", formatVoltage(p.voltage));
+  // Vérification avec la liste officielle de l'OFSP (cascadelab/pipeline/clean/verif_hopitaux.py)
+  if (p.ofsp_statut) {
+    const avant = p.ofsp_statut === "reclasse" ? "Tagué hôpital dans OSM. " : "";
+    add("Liste OFSP", avant + p.ofsp_raison);
+    if (p.ofsp_etablissement) add("Établissement", p.ofsp_etablissement);
+    if (p.ofsp_type) add("Type OFS", p.ofsp_type);
+  }
   if (p.beds) add("Lits", String(p.beds));
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
   if (p.hors_zone) add("Hors de la zone", "cherché autour du quartier pour relier les sites proches du bord");

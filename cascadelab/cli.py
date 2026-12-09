@@ -87,6 +87,15 @@ def fetch(
             f"Postes OSM rapprochés d'un poste OFEN : {c.merged} · "
             f"postes OFEN sans contour publié : {c.without_surface}"
         )
+    h = report.hospitals
+    if h is not None:
+        year = f" {h.year}" if h.year else ""
+        typer.echo(
+            f"Hôpitaux OSM vérifiés avec la liste OFSP{year} : {len(h.confirmed)} confirmés, "
+            f"{len(h.reclassified)} reclassés en clinique"
+        )
+        for name, reason in h.reclassified:
+            typer.echo(f"  → clinique : {name} ({reason})")
     for w in report.warnings:
         typer.echo(f"Attention : {w}", err=True)
     typer.echo(f"Écrit : {report.output}")

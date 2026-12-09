@@ -28,11 +28,23 @@ sources:
     # Jeu national, téléchargé une fois dans data/raw/_commun/ofen/ (MAJ mensuelle :
     # refresh: true pour le reprendre). Réglages : cascadelab/pipeline/sources/ofen.py
     refresh: false
+  ofsp:
+    # Liste officielle des hôpitaux (Chiffres-clés des hôpitaux suisses, OFSP), jeu le
+    # plus récent trouvé sur opendata.swiss. Réglages : cascadelab/pipeline/sources/ofsp.py
+    refresh: false
+  adresses:
+    # Géocodage officiel swisstopo (geo.admin.ch), réponses en cache dans
+    # data/raw/_commun/adresses/. Réglages : cascadelab/pipeline/sources/adresses.py
+    pause_s: 0.2
 
 # Nettoyage
 clean:
   dedup_distance_m: 100          # même type + même nom à moins de 100 m = même site
   required_kinds: [substation, hospital]   # avertit si la zone n'en contient aucun
+  # Hôpitaux OSM vérifiés avec la liste de l'OFSP : un site absent de la liste, ou
+  # classé clinique spécialisée (typologie OFS K2xx), devient une clinique.
+  # Voir cascadelab/pipeline/clean/verif_hopitaux.py
+  verify_hospitals: true
 
 graph:
   store: file  # "file" (Parquet) ou "neo4j"
