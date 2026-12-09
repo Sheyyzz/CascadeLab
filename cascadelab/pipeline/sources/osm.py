@@ -56,8 +56,18 @@ def _filter_ql(tag: str) -> str:
     return f'["{key}"="{value}"]' if value else f'["{key}"]'
 
 
-def build_query(kinds: dict[str, list[str]], zone: Zone, timeout_s: int = 90) -> str:
-    """Requête Overpass QL pour tous les types de sites d'une couche dans une zone."""
+def build_query(
+    kinds: dict[str, list[str]],
+    zone: Zone,
+    timeout_s: int = 90,
+    outline_kinds: Iterable[str] = (),
+) -> str:
+    """Requête Overpass QL pour tous les types de sites d'une couche dans une zone.
+
+    Pour les types de `outline_kinds` (ex. hôpitaux), le contour des surfaces OSM
+    (chemins et relations) est demandé en plus, avec `out geom` : il sert à
+    reconnaître le site d'une liste officielle (`clean/verif_hopitaux.py`).
+    """
     if zone.is_circle:
         header = ""
         where = f"(around:{zone.radius_m:.0f},{zone.lat},{zone.lon})"
@@ -65,10 +75,19 @@ def build_query(kinds: dict[str, list[str]], zone: Zone, timeout_s: int = 90) ->
         header = f'area["name"="{zone.osm_name}"]["admin_level"="{zone.admin_level}"]->.zone;\n'
         where = "(area.zone)"
     lines = [f"  nwr{_filter_ql(tag)}{where};" for tags in kinds.values() for tag in tags]
-    return (
-        f"[out:json][timeout:{timeout_s}];\n" + header + "(\n" + "\n".join(lines) + "\n);\n"
-        "out center tags;\n"
+    query = (
+        f"[out:json][timeout:{timeout_s}];\n" + header + "(\n" + "\n".join(lines) + "\n)->.sites;\n"
+        ".sites out center tags;\n"
     )
+    outline = [
+        f"  {t}.sites{_filter_ql(tag)};"
+        for kind in outline_kinds
+        for tag in kinds.get(kind, [])
+        for t in ("way", "rel")
+    ]
+    if outline:
+        query += "(\n" + "\n".join(outline) + "\n);\nout geom;\n"
+    return query
 
 
 def _matches(tags: dict[str, str], tag: str) -> bool:
@@ -93,6 +112,53 @@ def _coords(element: dict[str, Any]) -> tuple[float, float] | None:
     return None
 
 
+def _close_rings(segments: list[list[tuple[float, float]]]) -> list[list[tuple[float, float]]]:
+    """Assemble les chemins `outer` d'un multipolygone en anneaux fermés (bout à bout)."""
+    rings, open_ = [], [list(s) for s in segments if len(s) >= 2]
+    while open_:
+        ring = open_.pop(0)
+        changed = True
+        while ring[0] != ring[-1] and changed:
+            changed = False
+            for i, seg in enumerate(open_):
+                if seg[0] == ring[-1]:
+                    ring += seg[1:]
+                elif seg[-1] == ring[-1]:
+                    ring += seg[::-1][1:]
+                else:
+                    continue
+                open_.pop(i)
+                changed = True
+                break
+        if ring[0] == ring[-1] and len(ring) >= 4:
+            rings.append(ring)
+    return rings
+
+
+def outlines(data: dict[str, Any]) -> dict[str, list[list[list[tuple[float, float]]]]]:
+    """Contours (liste de polygones, en lon/lat) des éléments rendus avec `out geom`."""
+    out: dict[str, list[list[list[tuple[float, float]]]]] = {}
+    for el in data.get("elements", []):
+        key = f"{el['type']}/{el['id']}"
+        if el["type"] == "way" and el.get("geometry"):
+            ring = [(p["lon"], p["lat"]) for p in el["geometry"]]
+            if len(ring) >= 4 and ring[0] == ring[-1]:
+                out[key] = [[ring]]
+        elif el["type"] == "relation" and el.get("members"):
+            outer = [
+                [(p["lon"], p["lat"]) for p in m["geometry"]]
+                for m in el["members"]
+                if m.get("type") == "way" and m.get("role") in ("outer", "") and m.get("geometry")
+            ]
+            rings = _close_rings(outer)
+            if rings:
+                out[key] = [[r] for r in rings]
+    return out
+
+
+OUTLINE_KEY = "_outline"  # attribut interne, retiré avant l'écriture des fichiers
+
+
 def parse_elements(
     data: dict[str, Any],
     layer: Layer,
@@ -100,7 +166,14 @@ def parse_elements(
     keep_tags: Iterable[str] = (),
 ) -> Iterator[Node]:
     keep = set(keep_tags)
+    shapes = outlines(data)
+    seen: set[str] = set()
     for el in data.get("elements", []):
+        if "geometry" in el or ("members" in el and "center" not in el):
+            continue  # sortie `out geom` : contour seulement, le site vient de `out center`
+        if f"{el['type']}/{el['id']}" in seen:
+            continue
+        seen.add(f"{el['type']}/{el['id']}")
         tags = el.get("tags") or {}
         kind = classify(tags, kinds)
         coords = _coords(el)
@@ -109,6 +182,9 @@ def parse_elements(
         lon, lat = coords
         attrs: dict[str, object] = {k: v for k, v in tags.items() if k in keep}
         attrs["osm_type"] = el["type"]
+        shape = shapes.get(f"{el['type']}/{el['id']}")
+        if shape:
+            attrs[OUTLINE_KEY] = shape
         yield Node(
             id=f"osm:{el['type']}/{el['id']}",
             layer=layer,
@@ -187,7 +263,10 @@ class OsmSource:
         req.raw_dir.mkdir(parents=True, exist_ok=True)
         s = self.settings
         for layer in req.layers:
-            query = build_query(self._kinds(layer), req.zone_for(layer), s["timeout_s"])
+            outline_kinds = self.tag_config.get("outline_kinds", [])
+            query = build_query(
+                self._kinds(layer), req.zone_for(layer), s["timeout_s"], outline_kinds
+            )
             log.info("OSM · %s : requête Overpass en cours (jusqu'à 1-2 min)…", layer.value)
             start = time.monotonic()
             urls = s["overpass_urls"]

@@ -11,6 +11,7 @@ Sorties (hors git, voir data/README.md) :
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections import Counter
 from dataclasses import dataclass, field
@@ -20,8 +21,17 @@ from typing import Any
 from cascadelab.core.config import ROOT
 from cascadelab.core.geo import Zone, resolve_zone
 from cascadelab.core.model import Layer, Node
-from cascadelab.pipeline.clean import ConflateReport, conflate, deduplicate
+from cascadelab.pipeline.clean import (
+    ConflateReport,
+    HospitalCheckReport,
+    conflate,
+    deduplicate,
+    strip_outlines,
+    verify_hospitals,
+)
 from cascadelab.pipeline.sources import REGISTRY, SourceRequest
+
+log = logging.getLogger(__name__)
 
 
 def _forget_simulation(folder: Path) -> None:
@@ -43,6 +53,7 @@ class FetchReport:
     outside: Counter[tuple[str, str]] = field(default_factory=Counter)  # marge de recherche
     warnings: list[str] = field(default_factory=list)
     conflation: ConflateReport = field(default_factory=ConflateReport)
+    hospitals: HospitalCheckReport | None = None  # None : vérification non faite
 
 
 def city_slug(city: dict[str, Any]) -> str:
@@ -131,6 +142,50 @@ def clip_national(nodes: list[Node], national: set[str]) -> list[Node]:
     ]
 
 
+def check_hospitals(
+    nodes: list[Node], city: dict[str, Any], offline: bool
+) -> tuple[tuple[list[Node], HospitalCheckReport] | None, str | None]:
+    """Vérifie les hôpitaux OSM avec la liste OFSP (`clean.verify_hospitals` dans la config).
+
+    Si la liste ne peut pas être obtenue, les nœuds restent tels quels et un
+    avertissement est renvoyé : le reste du pipeline n'en dépend pas.
+    """
+    import urllib.error
+
+    from cascadelab.pipeline.sources.adresses import Geocoder
+    from cascadelab.pipeline.sources.ofsp import OfspHospitals
+
+    if not city.get("clean", {}).get("verify_hospitals", False):
+        return None, None
+    if not any(n.kind == "hospital" for n in nodes):
+        return None, None
+    settings = city.get("sources", {})
+    shared = data_dir() / "raw" / "_commun"
+    ofsp = OfspHospitals(settings.get("ofsp"))
+    try:
+        if not offline:
+            ofsp.fetch(shared)
+        sites = ofsp.load(shared)
+    except FileNotFoundError:
+        log.warning(
+            "OFSP : liste des hôpitaux absente (%s). Lancer `cascadelab fetch` en ligne "
+            "pour vérifier les hôpitaux OSM.",
+            ofsp.path(shared),
+        )
+        return None, None
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+        return None, f"Hôpitaux non vérifiés (liste OFSP indisponible : {e})"
+    geocoder = Geocoder(shared / "adresses" / "geocodage.json", settings.get("adresses"), offline)
+    report = HospitalCheckReport()
+    try:
+        checked = verify_hospitals(nodes, sites, geocoder, report)
+    except (urllib.error.URLError, TimeoutError) as e:
+        return None, f"Hôpitaux non vérifiés (géocodage swisstopo indisponible : {e})"
+    finally:
+        geocoder.save()
+    return (checked, report), None
+
+
 def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = False) -> FetchReport:
     """Télécharge (sauf `offline`), lit, nettoie et écrit les nœuds d'une ville."""
     zone = resolve_zone(city, zone_name)
@@ -165,6 +220,10 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
     nodes = conflate(nodes, conflation)
     dedup_m = float(city.get("clean", {}).get("dedup_distance_m", 100))
     nodes = deduplicate(nodes, dedup_m)
+    hospitals, warning = check_hospitals(nodes, city, offline)
+    if hospitals is not None:
+        nodes = hospitals[0]
+    nodes = strip_outlines(nodes)
 
     out = data_dir() / "processed" / slug / zone.slug / "nodes.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -173,6 +232,9 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
     out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
 
     report = FetchReport(city=slug, zone=zone, nodes=nodes, output=out, conflation=conflation)
+    report.hospitals = hospitals[1] if hospitals is not None else None
+    if warning:
+        report.warnings.append(warning)
     report.counts = Counter((n.layer.value, n.kind) for n in nodes if not n.attrs.get("hors_zone"))
     report.outside = Counter((n.layer.value, n.kind) for n in nodes if n.attrs.get("hors_zone"))
     for required in city.get("clean", {}).get("required_kinds", []):

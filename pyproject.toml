@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",   # moteur de cascade (Monte-Carlo vectorisé)
+    "openpyxl>=3.1",
     "pyarrow>=15",   # export Parquet du graphe
     "pyyaml>=6.0",
     "typer>=0.12",

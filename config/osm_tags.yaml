@@ -23,6 +23,10 @@ eau:
   water_treatment: ["man_made=water_works", "man_made=wastewater_plant"]
   water_reservoir: ["man_made=reservoir_covered", "man_made=water_tower"]
 
+# Types de sites dont on demande aussi le contour (surface OSM) : il sert à reconnaître
+# le site dans une liste officielle (hôpitaux : liste OFSP, voir docs/sources.md).
+outline_kinds: [hospital]
+
 # Tags OSM conservés dans les attributs des nœuds (le reste est ignoré)
 keep_tags:
   - name

@@ -71,6 +71,8 @@ Lecture dans le pipeline (`cascadelab/pipeline/sources/ofen.py`) :
 |---|---|---|---|---|---|
 | OpenStreetMap `amenity=hospital`, `amenity=clinic`, `amenity=fire_station`, `amenity=police`, `emergency=ambulance_station` | utilisée (`osm`) | contributeurs OSM | ODbL 1.0 | API Overpass | continue |
 | Typologie des hôpitaux (K111 … K235) | vérifiée | **OFS** (pas l'OFSP), version 5.2, 2006 | à vérifier | [document technique](https://www4.ti.ch/fileadmin/DSS/DSP/StatsSanitarie/2_Statistica_ospedaliera_federale/5_Documentazione_tecnica_completa/Tipologia_UST_degli_ospedali.pdf) | — |
+| Chiffres-clés des hôpitaux suisses (liste des établissements et de leurs sites) | utilisée (`ofsp`, vérification des hôpitaux OSM) | OFSP, d'après la statistique des hôpitaux de l'OFS | « BY-ASK » ([conditions opendata.swiss](https://opendata.swiss/fr/terms-of-use#terms_by_ask)) : usage non commercial libre avec la source, usage commercial sur autorisation ; le fichier dit « Reproduction partielle autorisée avec la mention de la source » | XLSX, un jeu par année sur opendata.swiss (ex. [2024](https://opendata.swiss/fr/dataset/kennzahlen-der-schweizer-spitaler-2024)) | annuelle (données 2024 publiées le 12 mai 2026) |
+| Répertoire officiel des adresses de bâtiments | utilisée (géocodage des sites OFSP) | swisstopo (mensuration officielle, RegBL de l'OFS) | libre avec mention de la source (geo.admin.ch) | [service de recherche](https://api3.geo.admin.ch/rest/services/api/SearchServer) de geo.admin.ch, origine `address` | continue |
 
 La typologie OFS classe les établissements selon leur activité : K111 = hôpitaux
 universitaires, K112 = prise en charge centralisée niveau 2, K121 à K123 = soins de
@@ -78,6 +80,64 @@ base, K2x = cliniques spécialisées (psychiatrie, réadaptation, chirurgie…).
 sert à distinguer les soins aigus des cliniques. Elle **ne dit rien** sur la double
 alimentation électrique ni sur les groupes électrogènes : on ne peut pas en déduire
 la redondance d'un site.
+
+### Vérification des hôpitaux OSM (liste OFSP)
+
+Dans OSM, n'importe qui peut taguer un cabinet `amenity=hospital` (ex. « Osteo 7/7 »
+à Lausanne). Or les hôpitaux et les cliniques n'ont pas la même règle de liens
+([liens-automatiques.md](liens-automatiques.md)). Chaque « hôpital » OSM est donc
+comparé à la liste de l'OFSP (`cascadelab/pipeline/clean/verif_hopitaux.py`) :
+
+- il **reste un hôpital** s'il correspond à un site d'un établissement de type
+  K1xx (hôpital de soins généraux, typologie OFS version 5.3, 2022, colonne `Typ`) ;
+- il **devient une clinique** s'il correspond à un établissement de type K2xx
+  (clinique psychiatrique, de réadaptation ou spécialisée), ou s'il n'est pas dans
+  la liste. Règle stricte choisie le 9 décembre 2026.
+
+Un site OSM et un site OFSP sont le même site, sans seuil de distance, si :
+
+1. l'adresse OSM (`addr:street`, `addr:housenumber`, `addr:city`) est identique à
+   celle du site OFSP, ou
+2. l'adresse OFSP, placée par le répertoire officiel des adresses de swisstopo,
+   tombe dans la surface OSM de l'hôpital (point dans le polygone, Shimrat 1962,
+   comme pour les postes OFEN). La requête Overpass demande ce contour pour les
+   types listés dans `outline_kinds` (`config/osm_tags.yaml`).
+
+« Identique » veut dire : mêmes rue, numéro et localité, en ignorant majuscules,
+accents, apostrophes et tirets. Le NPA n'est pas comparé, car une grande institution
+peut avoir son propre NPA postal : l'OFSP donne « Rue du Bugnon 21, 1011 Lausanne »
+pour le CHUV, alors que le répertoire officiel place ce bâtiment au NPA 1005. La
+réponse du service de swisstopo n'est gardée que si son adresse est identique à
+celle demandée : sa recherche est approchée (pour « Bugnon 21, 1011 » elle propose
+d'abord « Bugnon 25 »).
+
+La raison est écrite dans le nœud (`ofsp_statut`, `ofsp_raison`, `ofsp_type`,
+`ofsp_etablissement`, `osm_kind`) et affichée dans la fiche de la carte.
+
+Contenu du fichier OFSP (données 2024) : 270 établissements, une feuille par
+établissement (adresse, type OFS) et une feuille par site géographique (nom,
+adresse, sans coordonnées). Le jeu le plus récent est trouvé par l'API
+d'opendata.swiss : aucune année n'est codée en dur. Il est téléchargé une fois dans
+`data/raw/_commun/ofsp/`, les adresses géocodées dans `data/raw/_commun/adresses/`.
+
+Limites :
+
+- **Liste des sites incomplète** pour les grands établissements : le CHUV n'a que
+  3 sites (Bugnon 21 à Lausanne, psychiatrie à Yverdon et à Prangins). Un bâtiment
+  du CHUV tagué hôpital dans OSM mais hors du contour qui contient le Bugnon 21
+  (ex. un hôpital à une autre adresse) devient une clinique. Choix assumé : la règle
+  ne repose que sur la source officielle.
+- Dans la feuille des sites, les lettres accentuées sont remplacées par « ? »
+  (ex. « H?pital ») : ce caractère accepte n'importe quelle lettre à la comparaison.
+- Certaines adresses OFSP ne sont pas retrouvées dans le répertoire officiel
+  (13 sur 48 dans le canton de Vaud en décembre 2026) : abréviations (« Rte »),
+  rue sans numéro (« Route de Valmont »), nom différent (« Avenue Vinet » pour
+  l'avenue Alexandre-Vinet), localité qui n'est pas la commune (Clarens). Ces sites
+  ne sont reconnus que si OSM porte exactement la même adresse.
+- Seuls les hôpitaux OSM sont vérifiés : un vrai hôpital tagué `amenity=clinic`
+  dans OSM reste une clinique.
+- Sans réseau, ou sans fichier OFSP, les hôpitaux ne sont pas vérifiés et
+  `cascadelab fetch` le signale.
 
 ## Télécommunications
 
