@@ -17,6 +17,29 @@ def distance_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
 
 
+def lv95_to_wgs84(e: float, n: float) -> tuple[float, float]:
+    """(lon, lat) WGS84 d'un point en coordonnées suisses MN95 / LV95 (EPSG:2056).
+
+    Formules approchées de swisstopo, « Formules approchées pour la transformation
+    entre des coordonnées de projection suisses et WGS84 » (déc. 2016), § 4.1.
+    Précision annoncée : mieux que 0,12" en longitude et 0,08" en latitude
+    (quelques mètres), suffisant pour placer un poste sur une carte, pas pour la
+    mensuration. https://www.swisstopo.admin.ch/dam/fr/sd-web/KLRCX9XIdXDu/ch1903wgs84-FR.pdf
+    """
+    y = (e - 2_600_000) / 1_000_000
+    x = (n - 1_200_000) / 1_000_000
+    lam = 2.6779094 + 4.728982 * y + 0.791484 * y * x + 0.1306 * y * x**2 - 0.0436 * y**3
+    phi = (
+        16.9023892
+        + 3.238272 * x
+        - 0.270978 * y**2
+        - 0.002528 * x**2
+        - 0.0447 * y**2 * x
+        - 0.0140 * x**3
+    )
+    return lam * 100 / 36, phi * 100 / 36
+
+
 @dataclass(frozen=True)
 class Zone:
     """Zone géographique à traiter : un cercle (quartier de démo) ou une zone OSM (ville)."""

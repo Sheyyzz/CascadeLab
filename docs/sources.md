@@ -23,7 +23,7 @@ Dernière vérification : 9 décembre 2026.
 | Source | État | Éditeur | Licence | Accès | Mise à jour |
 |---|---|---|---|---|---|
 | OpenStreetMap `power=substation` | utilisée (`osm`) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
-| Installations électriques d'une tension nominale supérieure à 36 kV | vérifiée, plugin `ofen` prévu | OFEN et exploitants des installations | utilisation libre, citation de la source obligatoire ([conditions opendata.swiss](https://opendata.swiss/fr/terms-of-use#terms_by)) | [GeoPackage](https://geodienste.ch/downloads/elektrische_anlagen_ueber_36kv?data_format=gpkg), [WFS](https://geodienste.ch/db/elektrische_anlagen_ueber_36kv_v1_0_0/deu) | mensuelle |
+| Installations électriques d'une tension nominale supérieure à 36 kV | utilisée (`ofen`) | OFEN et exploitants des installations | utilisation libre, citation de la source obligatoire ([conditions opendata.swiss](https://opendata.swiss/fr/terms-of-use#terms_by)) | [GeoPackage](https://geodienste.ch/downloads/elektrische_anlagen_ueber_36kv?data_format=gpkg), [WFS](https://geodienste.ch/db/elektrische_anlagen_ueber_36kv_v1_0_0/deu) | mensuelle |
 
 Contenu de la couche OFEN, d'après sa [fiche opendata.swiss](https://opendata.swiss/en/dataset/elektrische-anlagen-mit-einer-nennspannung-von-uber-36-kv/resource/292702fa-7f76-4c76-8a50-79d47289efcc) :
 lignes, sous-stations et stations de transformation au-dessus de 36 kV.
@@ -35,9 +35,30 @@ Limites :
   inexistant : on garde les postes OSM en complément, marqués comme tels.
 - Rien sous 36 kV : les postes de quartier et le raccordement des bâtiments ne sont
   pas publics. Le lien poste → site reste estimé.
-- Attributs exacts (tension, exploitant, identifiant) : à relever dans le fichier
-  avant d'écrire le plugin.
+- Les postes (`station_point`, 893 en décembre 2026) n'ont **pas d'attribut de
+  tension** : seulement nom (`designation`), propriétaire, type (`type_de_station`)
+  et précision de la position (`determination_planimetrique` : `precise` ou
+  `imprecise`, gardée dans `precision_position`). Seules les lignes
+  (`ligne_electrique`) portent une tension. Le nœud reçoit `tension: "> 36 kV"`,
+  qui est le périmètre du jeu, pas une mesure.
+- Le contour du poste (`station_surface`) manque pour une partie des postes.
 - Le nom du modèle de géodonnées (MGDM) n'est pas indiqué sur la fiche ; on ne le cite pas.
+
+Lecture dans le pipeline (`cascadelab/pipeline/sources/ofen.py`) :
+
+- Le GeoPackage est lu avec SQLite seul (norme OGC GeoPackage, `cascadelab/core/gpkg.py`).
+- Coordonnées MN95 (EPSG:2056) converties en WGS84 avec les formules approchées de
+  swisstopo ([document](https://www.swisstopo.admin.ch/dam/fr/sd-web/KLRCX9XIdXDu/ch1903wgs84-FR.pdf),
+  précision de l'ordre du mètre). Testé sur l'exemple de contrôle du document.
+- Le jeu est national : téléchargé une fois dans `data/raw/_commun/ofen/`, puis
+  découpé autour de la zone. Rien n'est propre à Lausanne.
+- **Même poste dans OFEN et OSM** : les noms diffèrent, donc un nœud OSM est
+  reconnu comme le même poste quand sa position tombe dans le contour officiel du
+  poste (test du point dans le polygone, Shimrat 1962). On garde le nœud OFEN.
+  Sans contour publié, les deux nœuds restent : `cascadelab fetch` affiche combien
+  de postes OFEN sont dans ce cas. Aucun seuil de distance n'est inventé pour combler ce manque.
+- Les postes OSM non rapprochés restent dans le graphe (source `osm`) : ce sont
+  surtout des postes de quartier, sous 36 kV, que le jeu OFEN ne couvre pas.
 
 ## Santé et secours
 

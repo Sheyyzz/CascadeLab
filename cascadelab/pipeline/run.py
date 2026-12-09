@@ -20,7 +20,7 @@ from typing import Any
 from cascadelab.core.config import ROOT
 from cascadelab.core.geo import Zone, resolve_zone
 from cascadelab.core.model import Layer, Node
-from cascadelab.pipeline.clean import deduplicate
+from cascadelab.pipeline.clean import ConflateReport, conflate, deduplicate
 from cascadelab.pipeline.sources import REGISTRY, SourceRequest
 
 
@@ -42,6 +42,7 @@ class FetchReport:
     counts: Counter[tuple[str, str]] = field(default_factory=Counter)  # dans la zone
     outside: Counter[tuple[str, str]] = field(default_factory=Counter)  # marge de recherche
     warnings: list[str] = field(default_factory=list)
+    conflation: ConflateReport = field(default_factory=ConflateReport)
 
 
 def city_slug(city: dict[str, Any]) -> str:
@@ -111,6 +112,25 @@ def search_buffers(rules: list[dict[str, Any]], city: dict[str, Any]) -> dict[La
     return out
 
 
+def clip_national(nodes: list[Node], national: set[str]) -> list[Node]:
+    """Zone « ville » : garde les nœuds d'un jeu national dans l'emprise des autres sources.
+
+    Une zone administrative est filtrée par la source OSM elle-même (`Zone.contains`
+    renvoie toujours vrai). Un jeu national (OFEN) couvrirait alors toute la Suisse :
+    on le limite au rectangle englobant des nœuds des autres sources.
+    """
+    local = [n for n in nodes if n.source not in national]
+    if not national or not local:
+        return [n for n in nodes if n.source not in national]
+    lons, lats = [n.lon for n in local], [n.lat for n in local]
+    box = (min(lons), min(lats), max(lons), max(lats))
+    return [
+        n
+        for n in nodes
+        if n.source not in national or (box[0] <= n.lon <= box[2] and box[1] <= n.lat <= box[3])
+    ]
+
+
 def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = False) -> FetchReport:
     """Télécharge (sauf `offline`), lit, nettoie et écrit les nœuds d'une ville."""
     zone = resolve_zone(city, zone_name)
@@ -120,6 +140,7 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
 
     buffers = search_buffers(load_dependency_rules(), city)
     nodes: list[Node] = []
+    national: set[str] = set()
     for source_name, layers in enabled_layers_by_source(city).items():
         if source_name not in REGISTRY:
             raise ValueError(f"Source inconnue : {source_name!r}")
@@ -130,11 +151,18 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
             layers=tuple(layers),
             raw_dir=data_dir() / "raw" / slug / zone.slug / source_name,
             buffers=buffers,
+            shared_dir=data_dir() / "raw" / "_commun",
         )
+        if getattr(source, "national", False):
+            national.add(source_name)
         if not offline:
             source.fetch(req)
         nodes.extend(source.parse(req))
 
+    if not zone.is_circle:
+        nodes = clip_national(nodes, national)
+    conflation = ConflateReport()
+    nodes = conflate(nodes, conflation)
     dedup_m = float(city.get("clean", {}).get("dedup_distance_m", 100))
     nodes = deduplicate(nodes, dedup_m)
 
@@ -144,7 +172,7 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
     geojson = to_geojson(nodes, zone_metadata(slug, zone, city.get("name")))
     out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    report = FetchReport(city=slug, zone=zone, nodes=nodes, output=out)
+    report = FetchReport(city=slug, zone=zone, nodes=nodes, output=out, conflation=conflation)
     report.counts = Counter((n.layer.value, n.kind) for n in nodes if not n.attrs.get("hors_zone"))
     report.outside = Counter((n.layer.value, n.kind) for n in nodes if n.attrs.get("hors_zone"))
     for required in city.get("clean", {}).get("required_kinds", []):

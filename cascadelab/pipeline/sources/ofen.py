@@ -1,0 +1,183 @@
+"""Source OFEN : installations électriques d'une tension nominale supérieure à 36 kV.
+
+Jeu de géodonnées officiel de l'Office fédéral de l'énergie (OFEN) et des
+exploitants, publié sur geodienste.ch. Utilisation libre, citation de la source
+obligatoire. Fiche : https://opendata.swiss/fr/dataset/elektrische-anlagen-mit-einer-nennspannung-von-uber-36-kv
+
+On en lit les postes (table `station_point`) : ce sont des sites **observés**
+(origine « donnée »), contrairement aux liens poste → site, qui restent estimés.
+Le contour du poste (table `station_surface`), quand il existe, sert à reconnaître
+le même poste dans OSM (voir `cascadelab/pipeline/clean/conflate.py`).
+
+Le jeu couvre toute la Suisse : il est téléchargé une fois dans le dossier commun
+(`data/raw/_commun/ofen/`) puis découpé autour de la zone de chaque ville, comme
+la source OSM. Limite connue : le jeu est incomplet, certains exploitants n'ont
+pas encore livré leurs données (voir docs/sources.md).
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import shutil
+import sqlite3
+import urllib.request
+import zipfile
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from cascadelab.core.geo import lv95_to_wgs84
+from cascadelab.core.gpkg import Polygon, iter_features, srs_id
+from cascadelab.core.model import Layer, Node
+from cascadelab.pipeline.sources.base import SourceRequest, register
+
+log = logging.getLogger(__name__)
+
+DEFAULTS: dict[str, Any] = {
+    "url": "https://geodienste.ch/downloads/elektrische_anlagen_ueber_36kv?data_format=gpkg",
+    "file": "elektrische_anlagen_ueber_36kv.gpkg",
+    "user_agent": "CascadeLab/0.1 (+https://github.com/Sheyyzz/CascadeLab)",
+    "timeout_s": 300,
+    "refresh": False,  # True : retélécharger même si le fichier est déjà là (MAJ mensuelle)
+    "points_table": "station_point",
+    "surfaces_table": "station_surface",
+    # type_de_station (modèle de l'OFEN) -> type de site du modèle commun.
+    # Un type absent de cette liste est ignoré, et signalé dans le journal.
+    "station_kinds": {"sousStation": "substation"},
+}
+
+SQLITE_MAGIC = b"SQLite format 3\x00"
+
+
+def _to_wgs84(srs: int, x: float, y: float) -> tuple[float, float]:
+    if srs == 2056:
+        return lv95_to_wgs84(x, y)
+    if srs == 4326:
+        return x, y
+    raise ValueError(
+        f"Système de coordonnées non pris en charge : EPSG:{srs} (attendu 2056 ou 4326)"
+    )
+
+
+def _polygon_wgs84(srs: int, geom: tuple[str, Any] | None) -> list[Polygon]:
+    if geom is None:
+        return []
+    kind, coords = geom
+    polys = [coords] if kind == "Polygon" else coords if kind == "MultiPolygon" else []
+    return [[[_to_wgs84(srs, x, y) for x, y in ring] for ring in poly] for poly in polys]
+
+
+def _point(geom: tuple[str, Any] | None) -> tuple[float, float] | None:
+    if geom is None:
+        return None
+    kind, coords = geom
+    if kind == "Point":
+        return coords
+    if kind == "MultiPoint" and coords:
+        return coords[0]
+    return None
+
+
+def _save_download(data: bytes, dest: Path, name: str) -> None:
+    """Enregistre le GeoPackage, qu'il arrive seul ou dans une archive zip."""
+    if data[:4] == b"PK\x03\x04":
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            members = [m for m in z.namelist() if m.lower().endswith(".gpkg")]
+            if not members:
+                raise ValueError("Archive OFEN sans fichier .gpkg")
+            with z.open(members[0]) as src, dest.open("wb") as out:
+                shutil.copyfileobj(src, out)
+    elif data[:16] == SQLITE_MAGIC:
+        dest.write_bytes(data)
+    else:
+        raise ValueError(f"Réponse inattendue pour {name} (ni GeoPackage ni zip)")
+
+
+@register("ofen")
+class OfenSource:
+    name = "ofen"
+    national = True  # couvre tout le pays : découpé autour de la zone par le pipeline
+
+    def __init__(self, settings: dict[str, Any] | None = None):
+        self.settings = {**DEFAULTS, **(settings or {})}
+
+    def path(self, req: SourceRequest) -> Path:
+        base = req.shared_dir if req.shared_dir is not None else req.raw_dir
+        return base / self.name / self.settings["file"]
+
+    def fetch(self, req: SourceRequest) -> None:
+        dest = self.path(req)
+        if dest.exists() and not self.settings["refresh"]:
+            log.info("OFEN : fichier déjà présent (%s), pas de téléchargement", dest)
+            return
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        log.info("OFEN : téléchargement du jeu national > 36 kV…")
+        request = urllib.request.Request(
+            self.settings["url"], headers={"User-Agent": self.settings["user_agent"]}
+        )
+        with urllib.request.urlopen(request, timeout=self.settings["timeout_s"]) as resp:
+            data = resp.read()
+        _save_download(data, dest, self.settings["file"])
+
+    def parse(self, req: SourceRequest) -> Iterator[Node]:
+        if Layer.ENERGIE not in req.layers:
+            return
+        path = self.path(req)
+        if not path.exists():
+            log.warning(
+                "OFEN : %s absent. Lancer `cascadelab fetch` en ligne, ou le télécharger depuis %s",
+                path,
+                self.settings["url"],
+            )
+            return
+        s = self.settings
+        kinds: dict[str, str] = s["station_kinds"]
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            srs_points = srs_id(con, s["points_table"])
+            srs_surfaces = srs_id(con, s["surfaces_table"])
+        finally:
+            con.close()
+
+        surfaces = {
+            rec["id"]: _polygon_wgs84(srs_surfaces, geom)
+            for rec, geom in iter_features(path, s["surfaces_table"])
+        }
+        search = req.zone_for(Layer.ENERGIE)
+        ignored: dict[str, int] = {}
+        for rec, geom in iter_features(path, s["points_table"]):
+            xy = _point(geom)
+            if xy is None:
+                continue
+            lon, lat = _to_wgs84(srs_points, *xy)
+            if not search.contains(lon, lat):
+                continue
+            kind = kinds.get(str(rec.get("type_de_station")))
+            if kind is None:
+                t = str(rec.get("type_de_station"))
+                ignored[t] = ignored.get(t, 0) + 1
+                continue
+            attrs: dict[str, object] = {
+                "operator": rec.get("proprietaire"),
+                "type_de_station": rec.get("type_de_station"),
+                "tension": "> 36 kV",  # périmètre du jeu de données
+                "precision_position": rec.get("determination_planimetrique"),
+                "origine": "donnee",
+            }
+            if surfaces.get(rec["id"]):
+                attrs["_surface"] = surfaces[rec["id"]]  # retiré après rapprochement avec OSM
+            if not req.zone.contains(lon, lat):
+                attrs["hors_zone"] = True
+            yield Node(
+                id=f"ofen/{rec['id']}",
+                layer=Layer.ENERGIE,
+                kind=kind,
+                lon=lon,
+                lat=lat,
+                name=rec.get("designation"),
+                source=self.name,
+                attrs={k: v for k, v in attrs.items() if v is not None},
+            )
+        for t, n in ignored.items():
+            log.info("OFEN : %d poste(s) de type %r ignoré(s) (absent de station_kinds)", n, t)
