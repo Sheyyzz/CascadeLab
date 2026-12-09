@@ -132,8 +132,11 @@ rules:
   # « Mobile communication is modelled to be provided from any source within distance
   # thresholds, as connectivity can be established through any reachable cell site »,
   # et 40 km est « a generous diameter of a cell site », choisi par « sophisticated
-  # guess » et calage (Floride). Tests de sensibilité à prévoir.
+  # guess » et calage (Floride). Désactivée par défaut (choix du 9 déc. 2026) tant
+  # qu'aucune valeur suisse n'est publiée : à Lausanne, ~3 000 liens par hôpital et la
+  # dépendance ne coupe presque jamais le réseau. enabled: true pour le test de sensibilité.
   - id: sante-depend-antennes
+    enabled: false
     target: {layer: sante_secours, kind: [hospital, clinic]}
     source: {layer: telecoms, kind: [antenna]}
     link_condition: distance

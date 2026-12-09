@@ -147,8 +147,9 @@ finit par une démo publiable.
   Mühlhofer et al. 2023, Table C.3, dép. 5 : les auteurs la décrivent comme une
   « sophisticated guess » (« a generous diameter of a cell site »), calée sur leur cas
   de la Floride. À Lausanne, elle relie chaque hôpital ou clinique à environ
-  3 000 antennes : la dépendance ne coupe presque jamais le réseau. Il faudra une
-  valeur suisse sourcée ou un test de sensibilité. Détails :
+  3 000 antennes : la dépendance ne coupe presque jamais le réseau. La règle est donc
+  **désactivée par défaut** (`enabled: false`) ; on l'active seulement pour le test de
+  sensibilité. Il faudra une valeur suisse sourcée pour l'activer. Détails :
   [docs/liens-automatiques.md](docs/liens-automatiques.md).
 
 ## Pistes futures (hors du plan, optionnelles)
