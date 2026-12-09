@@ -209,7 +209,7 @@ Aucune source trouvée pour l'alimentation des sous-stations de traction du mét
   node-containing graph with people counts and geographical location » (§ 2.1.2 ;
   eux : WorldPop à 1 km), reliés aux services par des règles
   (`config/dependency_rules.yaml`, règle `population-depend-poste-proche` d'après
-  leur Table C.3, ligne 14).
+  leur Table C.3, ligne 10, et le texte de l'annexe C.1.3).
   Personnes touchées = Σ p_i · n_i (p_i : probabilité que l'hectare i soit sans
   service, n_i : ses habitants).
 
