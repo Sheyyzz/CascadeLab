@@ -1,4 +1,4 @@
-"""Source GTFS : arrêts de métro, de tram et de bus, d'après l'horaire officiel suisse.
+"""Source GTFS : arrêts de métro et de tram, d'après l'horaire officiel suisse.
 
 Jeu « Timetable <année> (GTFS2020) » d'opentransportdata.swiss, tout le pays dans un
 fichier zip (≈ 290 Mo). Utilisation libre, citation de la source obligatoire.
@@ -7,7 +7,7 @@ Fiche : https://opendata.swiss/fr/dataset/fahrplan-2026-gtfs2020
 Le fichier est téléchargé une fois dans le dossier commun (`data/raw/_commun/gtfs/`)
 puis découpé autour de la zone de chaque ville, comme la source OFEN. Rien n'est
 propre à Lausanne : un arrêt est gardé s'il est dans la zone et desservi par une
-ligne de métro, de tram ou de bus, quel que soit l'exploitant.
+ligne de métro ou de tram, quel que soit l'exploitant.
 
 Lecture (référence GTFS : https://gtfs.org/documentation/schedule/reference/) :
 
@@ -45,11 +45,11 @@ DEFAULTS: dict[str, Any] = {
     "user_agent": "CascadeLab/0.1 (+https://github.com/Sheyyzz/CascadeLab)",
     "timeout_s": 600,
     "refresh": False,  # True : retélécharger même si le fichier est déjà là
-    # route_type -> type de site. Valeurs GTFS de base (0 tram, 1 métro, 3 bus) et
-    # types étendus utilisés par le jeu suisse (« Extended GTFS Route Types » de
-    # Google : 400-404 métro, 700-716 bus, 900-906 tram). Un arrêt desservi par
-    # plusieurs types prend le premier de cette liste. Train, bateau, funiculaire :
-    # pas retenus (étape 2 du plan : « métro m1/m2, bus », plus le tram).
+    # route_type -> type de site. Valeurs GTFS de base (0 tram, 1 métro) et types
+    # étendus utilisés par le jeu suisse (« Extended GTFS Route Types » de Google :
+    # 400-404 métro, 900-906 tram). Un arrêt desservi par plusieurs types prend le
+    # premier de cette liste. Bus, train, bateau, funiculaire : pas retenus. Pour
+    # remettre les bus : "bus_stop": [3, *range(700, 717)].
     "kinds": {
         "metro_station": [1, 400, 401, 402, 403, 404],
         "tram_stop": [0, *range(900, 907)],
