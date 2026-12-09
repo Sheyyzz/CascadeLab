@@ -3,7 +3,8 @@
 Dans OSM, un même site est souvent dessiné plusieurs fois : un point et un
 contour, ou plusieurs bâtiments d'un même hôpital avec le même nom. Deux nœuds
 sont considérés comme le même site s'ils viennent de la même source, ont le
-même type, sont à moins de `max_distance_m`, et ont le même nom (ou si l'un des deux n'a pas de nom).
+même type, sont à moins de `max_distance_m`, et ont le même nom (ou si l'un des
+deux n'a pas de nom).
 
 On garde la version la plus complète (relation > contour > point, puis le plus
 d'attributs) et on note les identifiants fusionnés dans `attrs["merged_ids"]`.
