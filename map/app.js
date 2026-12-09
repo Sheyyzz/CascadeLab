@@ -17,6 +17,10 @@ const ICONS = {
   goutte: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8C4 3.6 2.5 5.6 2.5 7.6a3.5 3.5 0 0 0 7 0C9.5 5.6 8 3.6 6 .8Z" fill="currentColor"/></svg>',
   antenne: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 4.5 3.2 11h1.3L6 7.4 7.5 11h1.3Z" fill="currentColor"/><circle cx="6" cy="3.4" r="1.3" fill="currentColor"/></svg>',
   rail: '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="1.2" width="6" height="7.6" rx="1.6" fill="currentColor"/><path d="M4 11l1-2h2l1 2" stroke="currentColor" fill="none"/></svg>',
+  personne: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="3.5" r="2" fill="currentColor"/><path d="M2 11c0-2.5 1.8-4 4-4s4 1.5 4 4Z" fill="currentColor"/></svg>',
+  batiment: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 11V4l4-2.5L10 4v7Z" fill="none" stroke="currentColor"/><path d="M5 11V8h2v3" stroke="currentColor" fill="none"/></svg>',
+  liens: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="2.5" cy="9.5" r="1.5" fill="currentColor"/><circle cx="9.5" cy="2.5" r="1.5" fill="currentColor"/><path d="M3.5 8.5l5-5" stroke="currentColor" stroke-dasharray="1.5 1.5"/></svg>',
+  horsZone: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-dasharray="1.5 1.5"/></svg>',
   point: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="currentColor"/></svg>',
 };
 
@@ -52,6 +56,9 @@ const KINDS = {
   water_treatment: ["station de traitement d'eau", "stations de traitement d'eau"],
   water_reservoir: ["réservoir", "réservoirs"],
   antenna: ["antenne", "antennes"],
+  metro_station: ["station de métro", "stations de métro"],
+  tram_stop: ["arrêt de tram", "arrêts de tram"],
+  bus_stop: ["arrêt de bus", "arrêts de bus"],
   hectare: ["hectare", "hectares"],
 };
 
@@ -370,6 +377,7 @@ function buildFiche(f, links) {
   if (p.technologies) add("Technologies", String(p.technologies).replaceAll(",", ", "));
   if (p.puissance) add("Puissance", p.puissance);
   if (p.type_station) add("Type de station", p.type_station);
+  if (p.lignes) add("Lignes", p.lignes); // GTFS
   if (p.beds) add("Lits", String(p.beds));
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
   if (p.hors_zone) add("Hors de la zone", "cherché autour de la zone pour relier les sites proches du bord");
@@ -378,6 +386,8 @@ function buildFiche(f, links) {
   return root;
 }
 
+// Panneau Couches : une ligne par couche avec un œil à droite (comme des calques),
+// les types de sites en retrait sous leur groupe (clic sur la ligne pour déplier).
 function renderLayers(features, hectares, links, onToggle) {
   const list = $("layers");
   for (const group of [...GROUPS, OTHER]) {
@@ -385,76 +395,141 @@ function renderLayers(features, hectares, links, onToggle) {
     if (group === OTHER && items.length === 0) continue;
     const counts = {};
     for (const f of items) if (!outside(f)) counts[f.properties.kind] = (counts[f.properties.kind] ?? 0) + 1;
-    const nOut = items.filter(outside).length;
     const kinds = Object.keys(counts);
-    const desc = [
-      ...Object.entries(counts).map(([k, n]) => `${n} ${kindLabel(k, n)}`),
-      ...(nOut ? [`${nOut} hors zone`] : []),
-    ].join(" · ");
-    const row = layerRow(group.label, desc || "aucun site dans la zone", kinds.length > 0, (on) => {
-      for (const i of subInputs) i.checked = on;
-      onToggle(kinds, on);
+    const total = kinds.reduce((n, k) => n + counts[k], 0);
+    const desc = kinds.map((k) => `${counts[k]} ${kindLabel(k, counts[k])}`).join(" · ");
+    const subs = [];
+    const row = layerRow({
+      label: group.label,
+      count: fmt(total),
+      icon: group.icon,
+      title: desc || "aucun site dans la zone",
+      enabled: total > 0,
+      onChange: (on) => {
+        for (const sub of subs) sub.setOn(on);
+        onToggle(kinds, on);
+      },
     });
     list.append(row);
-    // Sous-couches : un interrupteur par type de site, repliées sous le groupe
-    const subInputs = [];
-    if (kinds.length > 1) {
-      const sub = el("ul", "sous");
-      sub.hidden = true;
-      for (const k of kinds) {
-        const li = layerRow(capitalize(kindLabel(k, counts[k])), String(counts[k]), true, (on) => {
-          row.querySelector("input").checked = subInputs.some((i) => i.checked);
+    if (kinds.length < 2) continue;
+    // Sous-couches : une ligne par type de site, repliées sous le groupe
+    for (const k of kinds) {
+      const sub = layerRow({
+        label: capitalize(kindLabel(k, counts[k])),
+        count: fmt(counts[k]),
+        sub: true,
+        onChange: (on) => {
+          row.setOn(subs.some((x) => x.on));
           onToggle([k], on);
-        });
-        subInputs.push(li.querySelector("input"));
-        sub.append(li);
-      }
-      const more = el("button", "deplier", "›");
-      more.setAttribute("aria-label", `Sous-couches : ${group.label}`);
-      more.setAttribute("aria-expanded", "false");
-      more.addEventListener("click", () => {
-        sub.hidden = !sub.hidden;
-        more.setAttribute("aria-expanded", String(!sub.hidden));
+        },
       });
-      row.querySelector(".txt .fort").append(more);
-      list.append(sub);
+      sub.hidden = true;
+      subs.push(sub);
     }
+    row.after(...subs);
+    row.setFoldable((open) => {
+      for (const sub of subs) sub.hidden = !open;
+    });
   }
   const cells = hectares.map((f) => f.properties);
+  const hab = cells.reduce((n, c) => n + (Number(c.habitants) || 0), 0);
   list.append(
-    layerRow("Population", cells.length ? habitants(cells) : "pas encore de données de population", cells.length > 0, (on) =>
-      onToggle(["population"], on),
-    ),
+    layerRow({
+      label: "Population",
+      count: cells.length ? `${fmt(hab)} hab.` : "",
+      icon: ICONS.personne,
+      title: cells.length ? habitants(cells) : "pas encore de données de population",
+      enabled: cells.length > 0,
+      onChange: (on) => onToggle(["population"], on),
+    }),
   );
   const nOut = features.filter(outside).length;
   if (nOut)
     list.append(
-      layerRow("Hors zone", `${fmt(nOut)} site${nOut > 1 ? "s" : ""} cherché${nOut > 1 ? "s" : ""} autour de la zone`, true, (on) => onToggle([HORS_ZONE], on), false),
+      layerRow({
+        label: "Hors zone",
+        count: fmt(nOut),
+        icon: ICONS.horsZone,
+        title: `${fmt(nOut)} site${nOut > 1 ? "s" : ""} cherché${nOut > 1 ? "s" : ""} autour de la zone`,
+        on: false,
+        onChange: (on) => onToggle([HORS_ZONE], on),
+      }),
     );
-  list.append(layerRow("Bâtiments 3D", "swissBUILDINGS3D (swisstopo) · en vue 3D", true, (on) => onToggle(["batiments"], on)));
-  if (!links) {
-    list.append(layerRow("Liens", "pas encore estimés : lancer cascadelab liens", false));
-  } else {
-    const n = links.list.length;
-    const est = links.list.filter((l) => l.properties.origin !== "donnee").length;
-    const desc = n === 0 ? "aucun lien" : est === n ? `${n} liens · tous estimés` : `${n} liens · ${est} estimés`;
-    list.append(layerRow("Liens", desc, n > 0, (on) => onToggle(["liens"], on)));
-  }
+  list.append(
+    layerRow({
+      label: "Bâtiments 3D",
+      icon: ICONS.batiment,
+      title: "swissBUILDINGS3D (swisstopo) · en vue 3D",
+      onChange: (on) => onToggle(["batiments"], on),
+    }),
+  );
+  const n = links?.list.length ?? 0;
+  const est = links ? links.list.filter((l) => l.properties.origin !== "donnee").length : 0;
+  list.append(
+    layerRow({
+      label: "Liens",
+      count: n ? fmt(n) : "",
+      icon: ICONS.liens,
+      title: !links
+        ? "pas encore estimés : lancer cascadelab liens"
+        : n === 0
+          ? "aucun lien"
+          : est === n
+            ? `${n} liens · tous estimés`
+            : `${n} liens · ${est} estimés`,
+      enabled: n > 0,
+      onChange: (on) => onToggle(["liens"], on),
+    }),
+  );
 }
 
-function layerRow(label, desc, enabled, onChange, checked = enabled) {
-  const li = el("li", enabled ? null : "off");
-  const txt = el("div", "txt");
-  txt.append(el("span", "fort", label), el("span", "micro muted", desc));
-  const sw = el("label", "switch");
-  const input = el("input");
-  input.type = "checkbox";
-  input.checked = checked;
-  input.disabled = !enabled;
-  input.setAttribute("aria-label", `Afficher : ${label}`);
-  if (onChange) input.addEventListener("change", () => onChange(input.checked));
-  sw.append(input, el("span"));
-  li.append(txt, sw);
+const EYE_ON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>';
+const EYE_OFF =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/><path d="M2.5 13.5 13.5 2.5" stroke="currentColor" stroke-width="1.2"/></svg>';
+
+// Une ligne : [›] [icône] libellé · nombre · œil. `row.on` dit si la couche est affichée.
+function layerRow({ label, count = "", icon = null, title = "", sub = false, enabled = true, on = true, onChange }) {
+  const li = el("li", `couche${sub ? " sous" : ""}`);
+  if (title) li.title = title;
+  const chev = el("button", "deplier");
+  chev.tabIndex = -1;
+  chev.setAttribute("aria-hidden", "true");
+  const ic = el("span", "couche-icone");
+  if (icon) ic.innerHTML = icon;
+  const eye = el("button", "oeil");
+  eye.setAttribute("aria-label", `Afficher : ${label}`);
+  li.append(...(sub ? [] : [chev, ic]), el("span", "couche-nom", label), el("span", "micro muted", count), eye);
+  li.setOn = (value) => {
+    li.on = value;
+    li.classList.toggle("masque", !value);
+    eye.innerHTML = value ? EYE_ON : EYE_OFF;
+    eye.setAttribute("aria-pressed", String(value));
+  };
+  li.setOn(enabled && on);
+  if (!enabled) {
+    li.classList.add("vide");
+    eye.disabled = true;
+  }
+  eye.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    li.setOn(!li.on);
+    onChange?.(li.on);
+  });
+  // groupe à sous-couches : clic sur la ligne pour déplier
+  li.setFoldable = (onFold) => {
+    li.classList.add("pliable");
+    chev.textContent = "›";
+    chev.tabIndex = 0;
+    chev.removeAttribute("aria-hidden");
+    chev.setAttribute("aria-label", `Sous-couches : ${label}`);
+    chev.setAttribute("aria-expanded", "false");
+    li.addEventListener("click", () => {
+      const open = chev.getAttribute("aria-expanded") !== "true";
+      chev.setAttribute("aria-expanded", String(open));
+      onFold(open);
+    });
+  };
   return li;
 }
 
