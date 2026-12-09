@@ -1,22 +1,42 @@
 # Cibles du lab
 
 Le lab a **plusieurs points d'entrée** : une cible par sous-dossier. Chaque cible
-contient :
+a un `target.yaml` qui dit :
 
-- son ou ses services Docker (ajoutés à `../docker-compose.yml`) ;
-- un `target.yaml` qui dit à quels nœuds du graphe elle correspond.
+- quelles machines du lab elle regroupe (`hosts`, adresses fixes de `../docker-compose.yml`) ;
+- à quels nœuds du graphe elle correspond (`graph_nodes`, par sélecteur) ;
+- quelles alertes confirment sa compromission (`detection`).
 
-Le bridge lit tous les `target.yaml`. Pour ajouter une cible, copier
-`_modele/` et remplir `target.yaml` : rien d'autre à changer.
+Le bridge lit tous les `target.yaml` (les dossiers commençant par `_` sont
+ignorés). Pour ajouter une cible : copier `_modele/`, remplir `target.yaml`,
+ajouter le service au compose. Rien d'autre à changer.
 
-| Cible | Protocole | Nœuds du graphe | État |
+| Cible | Machines | Protocole | Nœuds du graphe |
 |---|---|---|---|
-| `it-communal/` | IT (AD, postes, serveurs) | sites `it` de l'administration | étape 4 |
-| `station-pompage-modbus/` | Modbus/TCP | `eau / water_pumping` | étape 4 |
-| poste électrique | IEC 60870-5-104 ou DNP3 | `energie / substation` | idée |
-| bâtiment hospitalier | BACnet | `sante_secours / hospital` | idée |
-| réseau télécoms | SNMP, gestion d'antennes | `telecoms / antenna` | idée |
+| `it-communal/` | `poste-it`, `scada` | IT (HTTP, fichiers) | aucun (emplacement non public) |
+| `station-pompage-modbus/` | `plc-pompage` | Modbus/TCP | `eau / water_pumping` |
+| `poste-electrique-modbus/` | `rtu-poste` | Modbus/TCP | `energie / substation` |
+| bâtiment hospitalier | | BACnet | `sante_secours / hospital` (idée) |
+| réseau télécoms | | SNMP | `telecoms / antenna` (idée) |
 
 Les liens se font par **sélecteur** (couche, type de site, règle de choix) et
 non par identifiant écrit à la main, pour que chaque cible fonctionne dans
 toutes les villes.
+
+## Code commun (`_commun/`)
+
+Bibliothèque standard Python seulement, aucune image à construire :
+
+- `modbus.py` : Modbus/TCP minimal (fonctions 1, 3, 5, 6), d'après la
+  spécification Modbus V1.1b3 et le guide TCP/IP V1.0b ;
+- `automate.py` : automate émulé (rôle `pompage` ou `poste`), état dans
+  `../sorties/etat/` ;
+- `scada.py` : scrutation Modbus + IHM web (authentification Basic), journal JSON
+  dans `../sorties/journaux/` ;
+- `poste_it.py` : poste de l'employé, documents de test, identifiants SCADA
+  laissés sur le bureau, agent Caldera.
+
+## Isolation (vérifiée)
+
+Depuis `poste-it` : pas de résolution DNS ni d'accès à internet, et le réseau OT
+(`10.20.0.0/24`) est injoignable ; seul le SCADA l'atteint.

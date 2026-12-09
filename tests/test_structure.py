@@ -48,7 +48,7 @@ def test_scenarios_exemples_lisibles():
 
 def test_chaque_cible_du_lab_a_un_target_yaml():
     lab = ROOT / "cyber-range" / "lab"
-    cibles = [d for d in lab.iterdir() if d.is_dir()]
+    cibles = [d for d in lab.iterdir() if d.is_dir() and d.name != "_commun"]
     assert len(cibles) >= 2
     for d in cibles:
         target = yaml.safe_load((d / "target.yaml").read_text(encoding="utf-8"))
