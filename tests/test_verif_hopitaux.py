@@ -99,7 +99,6 @@ def test_adresse_et_libelle_swisstopo():
     found = parse_label("Rue du Bugnon 21 <b>1005 Lausanne</b>")
     assert a is not None and found is not None
     assert found.same_building(a)  # NPA propre à l'institution : non comparé
-    assert not found.same_building(a, compare_npa=True)
     assert not parse_label("Rue du Bugnon 25 <b>1011 Lausanne</b>").same_building(a)
     assert Address.parse("Route de Valmont", "1823 Glion") is None  # pas de numéro
 

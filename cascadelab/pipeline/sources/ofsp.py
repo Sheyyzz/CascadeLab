@@ -39,7 +39,6 @@ DEFAULTS: dict[str, Any] = {
     "dataset_prefix": "kennzahlen-der-schweizer-spitaler-",
     # Ressource « Données » du jeu (les autres sont des PDF et des séries temporelles)
     "resource_title_fr": "Données",
-    "url": None,  # forcer un fichier précis au lieu de chercher le plus récent
     "file": "chiffres_cles_hopitaux.xlsx",
     "user_agent": "CascadeLab/0.1 (+https://github.com/Sheyyzz/CascadeLab)",
     "timeout_s": 120,
@@ -110,8 +109,6 @@ class OfspHospitals:
 
     def find_url(self) -> str:
         s = self.settings
-        if s["url"]:
-            return s["url"]
         query = urllib.parse.urlencode(
             {"fq": f"organization:{s['organization']}", "q": s["dataset_prefix"], "rows": 100}
         )
@@ -133,9 +130,6 @@ class OfspHospitals:
         if data[:4] != b"PK\x03\x04":
             raise ValueError("Réponse inattendue de l'OFSP (pas un fichier XLSX)")
         dest.write_bytes(data)
-        (dest.parent / "source.json").write_text(
-            json.dumps({"url": url}, ensure_ascii=False), encoding="utf-8"
-        )
         return dest
 
     def load(self, shared_dir: Path) -> list[HospitalSite]:
