@@ -214,3 +214,70 @@ def alertes() -> None:
     typer.echo("\nCibles compromises (alerte de sévérité suffisante d'une source de la cible) :")
     for cible, preuves in compromises(liste, charger_cibles()).items() or [("aucune", [])]:
         typer.echo(f"  {cible}" + (f" : {preuves[0].signature}" if preuves else ""))
+
+
+CityOpt = Annotated[str | None, typer.Option(help="Nom de la ville (cities/<nom>.yaml).")]
+ZoneOpt = Annotated[str | None, typer.Option(help="Zone (par défaut : celle du dernier fetch).")]
+
+
+def _pont_une_fois(city: str | None, zone: str | None, deja: set[str]) -> set[str]:
+    """Un passage : alertes → cibles compromises → (nouvelle) cascade → cyber.json."""
+    import yaml
+
+    from cascadelab.bridge.alertes import compromises
+    from cascadelab.bridge.pont import etat_cyber, retirer_manquants, scenario_attaque
+    from cascadelab.cli import _graph_or_exit, _zone, simulate
+    from cascadelab.core.config import load_city
+    from cascadelab.core.geo import resolve_zone
+    from cascadelab.pipeline.run import city_slug, data_dir
+
+    conf = load_city(city)
+    zone = _zone(conf, zone)
+    g = _graph_or_exit(conf, zone)
+    cibles = charger_cibles()
+    liste = collecter_alertes()
+    comp = compromises(liste, cibles)
+    nom = None
+    if comp and set(comp) != deja:
+        raw = retirer_manquants(
+            scenario_attaque(comp, cibles, city_slug(conf)), g.nodes, g.dependencies
+        )
+        typer.echo(f"Cibles compromises : {', '.join(comp)}")
+        if raw["failures"]:
+            chemin = SORTIES / "scenario-attaque.yaml"
+            chemin.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), "utf-8")
+            simulate(
+                scenario=chemin,
+                model="monte_carlo",
+                city=city,
+                zone=zone,
+                runs=None,
+                seed=None,
+                top=10,
+            )
+            nom = raw["name"]
+        else:
+            typer.echo("Aucun nœud du graphe touché (cibles sans site correspondant dans la zone).")
+    dossier = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
+    etat = etat_cyber(cibles, liste, comp, g.nodes, g.dependencies, SORTIES, nom)
+    precedent = dossier / "cyber.json"
+    if nom is None and precedent.exists():  # garder le nom du dernier scénario cyber
+        etat["scenario"] = json.loads(precedent.read_text("utf-8")).get("scenario")
+    precedent.write_text(json.dumps(etat, ensure_ascii=False), "utf-8")
+    return set(comp)
+
+
+@app.command()
+def pont(
+    city: CityOpt = None,
+    zone: ZoneOpt = None,
+    suivre: Annotated[bool, typer.Option(help="Surveille les alertes en continu.")] = False,
+    periode: Annotated[int, typer.Option(help="Secondes entre deux lectures (--suivre).")] = 10,
+) -> None:
+    """Cibles compromises → panne de leurs nœuds → cascade, visible sur la carte."""
+    deja = _pont_une_fois(city, zone, set())
+    if not deja:
+        typer.echo("Aucune cible compromise pour l'instant.")
+    while suivre:
+        time.sleep(periode)
+        deja = _pont_une_fois(city, zone, deja) or deja
