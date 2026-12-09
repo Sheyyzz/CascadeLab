@@ -2,6 +2,7 @@
 
 import json
 import math
+import shutil
 from dataclasses import dataclass
 
 import pytest
@@ -295,6 +296,23 @@ def test_commande_simulate_de_bout_en_bout(tmp_path, monkeypatch):
     assert impact["restored_at_min"]["p1"] == pytest.approx(10 / 0.18)
     meta = json.loads((run_dir / "run.json").read_text())
     assert meta["seed"] == 42 and len(meta["data_version"]) == 12
+
+
+def test_scenario_de_demo_etape2(tmp_path, monkeypatch):
+    """Le scénario de la démo (docs/demo-etape2.md) tourne et redonne le même run."""
+    monkeypatch.setenv("CASCADELAB_DATA_DIR", str(tmp_path))
+    _write_demo(tmp_path / "processed" / "lausanne" / "demo")
+    runner = CliRunner()
+    assert runner.invoke(app, ["build", "--city", "lausanne"]).exit_code == 0
+    demo = str(ROOT / "scenarios" / "demo-etape2.yaml")
+    sorties = []
+    for _ in range(2):
+        res = runner.invoke(app, ["simulate", demo, "--runs", "200"])
+        assert res.exit_code == 0, res.output
+        assert "ElCom" in res.output  # durée de panne publiée, pas inventée
+        sorties.append(res.output.split("\nRun :")[0].split(" ms\n", 1)[1])
+        shutil.rmtree(tmp_path / "runs")  # un run par seconde et par scénario
+    assert sorties[0] == sorties[1]  # graine fixe : même résultat
 
 
 # --- Durées de panne et remise en service (docs/moteur.md § 3) -------------

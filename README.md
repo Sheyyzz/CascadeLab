@@ -122,6 +122,9 @@ Toute la ville (contour officiel de la commune dans OSM) : `fetch --zone ville`.
 Sans `--zone`, `liens`, `build`, `simulate` et `map` reprennent la zone du dernier
 `fetch` de la ville ; sans `--city`, la ville est `lausanne` (ou `CASCADELAB_CITY`).
 
+Démo de fin d'étape 2 (cascade sur toute la ville, personnes touchées), pas à pas :
+[docs/demo-etape2.md](docs/demo-etape2.md).
+
 ```bash
 cp .env.example .env
 docker compose --profile core up -d      # Neo4j sur http://localhost:7474
