@@ -53,9 +53,18 @@ def enabled_layers_by_source(city: dict[str, Any]) -> dict[str, list[Layer]]:
     return out
 
 
-def to_geojson(nodes: list[Node]) -> dict[str, Any]:
+def zone_metadata(city: str, zone: Zone) -> dict[str, Any]:
+    """Infos lues par la carte (map/) : ville, nom et forme de la zone."""
+    meta: dict[str, Any] = {"city": city, "zone": {"slug": zone.slug, "name": zone.name}}
+    if zone.is_circle:
+        meta["zone"].update(center=[zone.lon, zone.lat], radius_m=zone.radius_m)
+    return meta
+
+
+def to_geojson(nodes: list[Node], metadata: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "type": "FeatureCollection",
+        "metadata": metadata or {},
         "features": [
             {
                 "type": "Feature",
@@ -100,7 +109,8 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
 
     out = data_dir() / "processed" / slug / zone.slug / "nodes.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(to_geojson(nodes), ensure_ascii=False, indent=1), encoding="utf-8")
+    geojson = to_geojson(nodes, zone_metadata(slug, zone))
+    out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
 
     report = FetchReport(city=slug, zone=zone, nodes=nodes, output=out)
     report.counts = Counter((n.layer.value, n.kind) for n in nodes)

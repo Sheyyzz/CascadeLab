@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CascadeLab · carte</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="map"></div>
+
+  <aside id="panel">
+    <header>
+      <h1>CascadeLab</h1>
+      <p id="zone-name">Chargement…</p>
+    </header>
+    <section>
+      <h2>Sites</h2>
+      <ul id="legend"></ul>
+      <p id="total"></p>
+    </section>
+    <section id="deps-section" hidden>
+      <h2>Dépendances</h2>
+      <p id="deps-count"></p>
+      <p class="note">Estimées par règles, pas réelles.</p>
+    </section>
+    <footer class="note">
+      Données © contributeurs OpenStreetMap. Carte locale : ne pas publier
+      (règle « pas de carte des points faibles en public »).
+    </footer>
+  </aside>
+
+  <div id="error" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
