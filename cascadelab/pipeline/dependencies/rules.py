@@ -157,7 +157,9 @@ def apply_rule(
     """
     check_rule(rule)
     rid = rule["id"]
-    targets = [n for n in nodes if _matches(n, rule["target"])]
+    # Les sites de la marge de recherche (`hors_zone`) ne servent que de sources :
+    # leurs propres sources ne sont pas cherchées, leurs liens seraient faux.
+    targets = [n for n in nodes if _matches(n, rule["target"]) and not n.attrs.get("hors_zone")]
     sources = [n for n in nodes if _matches(n, rule["source"])]
 
     by_road = rule.get("link_condition", "distance") == "distance_route"

@@ -61,6 +61,12 @@ def test_pas_de_lien_au_dela_de_d_max():
     assert links == [] and report.unlinked == ("h",)
 
 
+def test_site_hors_zone_seulement_source():
+    loin = Node("h2", Layer.SANTE_SECOURS, "hospital", 6.62, LAT, attrs={"hors_zone": True})
+    links, report = apply_rule(regle(), [poste("p1", 6.60), hopital("h", 6.61), loin])
+    assert [lk.dependency.target for lk in links] == ["h"] and report.targets == 1
+
+
 def test_toutes_les_sources_proches_forment_un_groupe():
     nodes = [poste("p1", 6.60), poste("p2", 6.62), poste("loin", 6.70), hopital("h", 6.61)]
     links, _ = apply_rule(regle(n_links="all"), nodes)

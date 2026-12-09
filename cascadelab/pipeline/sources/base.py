@@ -8,6 +8,7 @@ une couche ou une source ne demande aucun changement ailleurs.
 Sources prévues (étapes 1 et 2 du plan) :
 - `osm`        électricité, eau, santé et secours (OpenStreetMap)   → osm.py
 - `ofen`       postes électriques > 36 kV (OFEN, jeu national)    → ofen.py
+- `ofcom`      stations de téléphonie mobile (OFCOM, jeu national) → ofcom.py
 
 Réseau routier (pas un plugin : il ne crée pas de sites, il sert à la distance par
 la route des règles `distance_route`)                              → routes.py
@@ -15,7 +16,6 @@ la route des règles `distance_route`)                              → routes.p
 Listes de référence (pas des plugins : elles vérifient les sites, sans en créer) :
 - liste officielle des hôpitaux (OFSP)                            → ofsp.py
 - géocodage des adresses (swisstopo, geo.admin.ch)                → adresses.py
-- `geoadmin`   antennes (map.geo.admin.ch)
 - `gtfs`       métro m1/m2, bus (horaires GTFS suisses)
 - `ofs`        population par hectare (OFS)
 - `swisstopo`  bâtiments 3D (swissBUILDINGS3D)

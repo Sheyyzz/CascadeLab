@@ -167,11 +167,35 @@ Limites :
 
 | Source | État | Éditeur | Licence | Accès | Mise à jour |
 |---|---|---|---|---|---|
-| Stations de téléphonie mobile | vérifiée | OFCOM | utilisation libre, citation obligatoire | [fiche](https://ckan.opendata.swiss/fr/dataset/mobilfunkanlagen) : WMS/WMTS, API REST geo.admin.ch | annuelle |
+| Stations de téléphonie mobile | utilisée (`ofcom`) | OFCOM | « utilisation libre » sur [opendata.swiss](https://opendata.swiss/fr/dataset/mobilfunkanlagen), « citation de la source obligatoire » dans le catalogue de geo.admin.ch : on cite l'OFCOM | [fichier national GeoJSON](https://data.geo.admin.ch/browser/index.html#/collections/ch.bakom.standorte-mobilfunkanlagen) (service STAC de geo.admin.ch, MN95) | annuelle sur la fiche ; fichier daté du 8 déc. 2026 |
 
-Limites : attributs (puissance, technologie, opérateur) et précision des positions
-non confirmés sur la fiche. Aucune source publiée trouvée pour l'autonomie des
-batteries des antennes : pas de délai dans le moteur.
+Contenu, d'après les [explications de l'OFCOM](https://www.bakom.admin.ch/fr/explications-concernant-la-carte-synoptique)
+(22 853 stations en décembre 2026) :
+
+- `station` : « indication de l'opérateur et du nom de la station » (ex. « Swisscom
+  LSRS »). Le premier mot donne `operateur` : Swisscom, Salt, Sunrise, SBB.
+- `typ_fr` → `type_station` : « Outdoor > 6 Werp », « Outdoor ≤ 6 Werp », « Indoor ≤ 6
+  Werp », « Tunnel », « Station temporaire » (Werp = puissance rayonnée en watts).
+- `power_fr` → `puissance` : classe de puissance ERP90, très faible (jusqu'à 6 W),
+  faible (jusqu'à 500 W), moyenne (jusqu'à 5 000 W), forte (plus de 5 000 W).
+- `techno_fr` → `technologies` : 2G à 5G.
+
+Lecture dans le pipeline (`cascadelab/pipeline/sources/ofcom.py`) : le fichier est
+national, téléchargé une fois dans `data/raw/_commun/ofcom/`, puis découpé autour de la
+zone, comme la couche OFEN. La documentation de geo.admin.ch demande de passer par ce
+fichier : l'API `identify` rend 200 objets au plus par requête, et l'interroger morceau
+par morceau pour exporter une couche est interdit. Le fichier n'a pas d'identifiant :
+un nœud est nommé par sa station et sa position MN95 (uniques ensemble).
+
+Limites :
+
+- **Position** : « position du premier mât d'une station ». Une station peut avoir
+  d'autres mâts (même toit ou toit voisin) qui ne sont pas dans le fichier.
+- Les stations de moins de 1 W ne sont pas dans le fichier.
+- Rien sur l'alimentation électrique des stations ni sur leurs batteries : le lien
+  station → poste est estimé ([liens-automatiques.md](liens-automatiques.md)), et
+  aucune source publiée ne donne l'autonomie des batteries, donc pas de délai dans le moteur.
+- Rien sur le réseau fixe (centraux, fibre) : non public.
 
 ## Eau
 
