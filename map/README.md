@@ -145,12 +145,16 @@ briefing (sous la colonne dans Figma) viendra avec le LLM.
   fermé. Dans « Liens activés », un clic sur « Source → Cible » surligne l'arête et
   cadre ses deux extrémités. La fiche sépare « Dépend de (amont) » et « Alimente /
   impacte (aval) ».
-- Population : un clic sur une ligne « Population » de la chronologie allume la
-  couche, cadre les hectares et les surligne ; un clic sur une case ouvre sa fiche
-  (habitants, état, retour, poste qui l'alimente). Dans la fiche d'un poste,
-  « Population desservie » surligne sa zone au survol. Le chiffre affiché est le
-  milieu de la fourchette due au secret statistique de l'OFS (1 à 3 habitants
-  publiés « 3 »), arrondi (« ~6 873 ») ; la fourchette exacte est en infobulle.
+- Population : les hectares OFS alimentés par un même poste sont fusionnés en une
+  seule zone (union exacte sur la grille de 100 m, puis coins arrondis par
+  l'algorithme de Chaikin, 1974 : `population.js`). Les bords arrondis et le léger
+  flou du contour sont un choix d'affichage, sans effet sur les chiffres. Les
+  hectares ne sont pas cliquables ; un clic sur une zone sélectionne son poste. Un
+  clic sur une ligne « Population » de la chronologie allume la couche, cadre et
+  surligne les zones ; dans la fiche d'un poste, « Population desservie » surligne
+  sa zone au survol. Le chiffre affiché est le milieu de la fourchette due au secret
+  statistique de l'OFS (1 à 3 habitants publiés « 3 »), arrondi (« ~6 873 ») ; la
+  fourchette exacte est en infobulle.
 - Pendant une simulation, les repères non touchés sont atténués ; le chiffre « sites
   touchés » dit combien sont dans des couches masquées. Le compteur de la couche
   Liens compte les liens toujours tracés (« À la sélection » si tous ne le sont qu'à
