@@ -1,10 +1,21 @@
 # Règles d'estimation des dépendances, communes à toutes les villes.
 #
-# Les vraies dépendances ne sont pas publiques : ces règles les ESTIMENT
-# (zones de desserte par proximité, règles par type de site) et chaque arête
-# produite est marquée estimated: true. Aucun lien n'est saisi à la main.
+# Les vraies dépendances ne sont pas publiques : ces règles les ESTIMENT et
+# chaque arête produite est marquée estimated: true. Aucun lien n'est saisi à la main.
+# Formules : docs/liens-automatiques.md. Code : cascadelab/pipeline/dependencies/.
 #
-# Vocabulaire de Rinaldi et al. (2001), voir docs/adr/0005 :
+# Création des liens, d'après Mühlhofer et al. (2023), RESS 234:109194
+# (paramètres de leur table de dépendances entre parenthèses) :
+#   link_condition  distance       = distance à vol d'oiseau (haversine)      ("distance")
+#                   distance_route = distance par la route (Dijkstra), étape 2 ("distance_via")
+#   max_distance_m  D_max : pas de lien au-delà                                ("link_thresh")
+#   n_links         k : la cible est reliée à ses k sources les plus proches   ("n_links")
+#                   1 = « la plus proche », all = « toutes les sources proches »
+#   min_sources     θ : la cible tombe quand moins de θ de ces sources marchent ("thresh_func")
+#                   f_j = min(f_j, 1[Σ_i f_i ≥ θ])
+#   confidence_max  confiance d'un lien sans ambiguïté (0,5 pour un lien estimé)
+#
+# Effet du lien, vocabulaire de Rinaldi et al. (2001), voir docs/adr/0005 :
 #   type     physique | cyber | logique
 #            (pas de « geographique » ici : la proximité ne propage pas de panne,
 #             elle se modélise par un événement local dans un scénario)
@@ -14,25 +25,46 @@
 #            (étape 1 : seul « normal » est simulé)
 #   couplage serré = probability haute et delay_min court ; lâche = l'inverse
 #
-# Les valeurs numériques sont des hypothèses de départ, à calibrer.
+# Les valeurs numériques sont des hypothèses de départ, à calibrer
+# (seuils de l'annexe C.1.3 de Mühlhofer et al. pas encore repris).
 
 rules:
   - id: sante-depend-poste-proche
     target: {layer: sante_secours, kind: [hospital, clinic]}
     source: {layer: energie, kind: [substation]}
-    method: nearest            # le poste le plus proche
+    link_condition: distance
     max_distance_m: 3000
+    n_links: 1
+    min_sources: 1
+    confidence_max: 0.5
     type: physique
     effect: panne
     probability: 0.9
     delay_min: 30              # couplage lâche : groupes électrogènes
     states: [normal]
 
+  - id: secours-depend-poste-proche
+    target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
+    source: {layer: energie, kind: [substation]}
+    link_condition: distance
+    max_distance_m: 3000
+    n_links: 1
+    min_sources: 1
+    confidence_max: 0.5
+    type: physique
+    effect: panne
+    probability: 0.7
+    delay_min: 60              # couplage lâche : groupes de secours plus rares
+    states: [normal]
+
   - id: pompage-depend-poste-proche
     target: {layer: eau, kind: [water_pumping, water_treatment]}
     source: {layer: energie, kind: [substation]}
-    method: nearest
+    link_condition: distance
     max_distance_m: 5000
+    n_links: 1
+    min_sources: 1
+    confidence_max: 0.5
     type: physique
     effect: panne
     probability: 0.95
@@ -42,19 +74,27 @@ rules:
   - id: antenne-depend-poste-proche
     target: {layer: telecoms, kind: [antenna]}
     source: {layer: energie, kind: [substation]}
-    method: nearest
+    link_condition: distance
     max_distance_m: 2000
+    n_links: 1
+    min_sources: 1
+    confidence_max: 0.5
     type: physique
     effect: panne
     probability: 0.8
     delay_min: 60              # batteries de secours
     states: [normal]
 
+  # Redondance : un central d'appels joint plusieurs antennes ; il ne perd le
+  # réseau que si toutes les antennes proches tombent (θ = 1 sur k = all).
   - id: secours-depend-antennes
     target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
     source: {layer: telecoms, kind: [antenna]}
-    method: within_radius
+    link_condition: distance
     max_distance_m: 1500
+    n_links: all
+    min_sources: 1
+    confidence_max: 0.5
     type: cyber
     effect: panne
     probability: 0.5
@@ -67,8 +107,11 @@ rules:
     enabled: false             # activée à l'étape 2, avec la couche transports
     target: {layer: energie, kind: [substation]}
     source: {layer: transports, kind: [road_segment]}
-    method: within_radius
+    link_condition: distance_route
     max_distance_m: 500
+    n_links: all
+    min_sources: 1
+    confidence_max: 0.5
     type: logique
     effect: escalade
     probability: 0.7

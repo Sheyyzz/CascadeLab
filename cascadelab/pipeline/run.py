@@ -124,3 +124,90 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
                 f"Aucun site de type {required!r} dans la zone : agrandir le rayon ?"
             )
     return report
+
+
+def read_nodes(path: Path) -> tuple[list[Node], Zone | None, dict[str, Any]]:
+    """Relit un `nodes.geojson` écrit par `fetch_city` : nœuds, zone et métadonnées."""
+    geojson = json.loads(path.read_text(encoding="utf-8"))
+    nodes = []
+    for f in geojson["features"]:
+        p = dict(f["properties"])
+        lon, lat = f["geometry"]["coordinates"][:2]
+        nid, layer, kind = p.pop("id"), p.pop("layer"), p.pop("kind")
+        name, source = p.pop("name", None), p.pop("source", None)
+        nodes.append(Node(nid, Layer(layer), kind, lon, lat, name, source, p))
+    meta = geojson.get("metadata") or {}
+    z = meta.get("zone") or {}
+    zone = None
+    if "center" in z and "radius_m" in z:
+        zone = Zone(
+            name=z.get("name", "demo"),
+            lon=float(z["center"][0]),
+            lat=float(z["center"][1]),
+            radius_m=float(z["radius_m"]),
+        )
+    return nodes, zone, meta
+
+
+@dataclass
+class LinkReport:
+    city: str
+    zone: str
+    links: list[Any]  # EstimatedLink
+    rules: list[Any]  # RuleReport
+    output: Path
+
+
+def links_to_geojson(
+    links: list[Any], nodes: list[Node], metadata: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Liens en LineString (source → cible), propriétés = champs de `Dependency`."""
+    pos = {n.id: [n.lon, n.lat] for n in nodes}
+    features = []
+    for link in links:
+        dep = link.dependency
+        features.append(
+            {
+                "type": "Feature",
+                "id": f"{dep.rule}:{dep.source}->{dep.target}",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [pos[dep.source], pos[dep.target]],
+                },
+                "properties": {
+                    "source": dep.source,
+                    "target": dep.target,
+                    "type": dep.type.value,
+                    "effect": dep.effect.value,
+                    "probability": dep.probability,
+                    "delay_min": dep.delay_min,
+                    "states": [s.value for s in dep.states],
+                    "rule": dep.rule,
+                    "estimated": dep.estimated,
+                    "confidence": dep.confidence,
+                    "group": dep.group,
+                    "min_sources": dep.min_sources,
+                    # explications, pas lues par le moteur
+                    "origin": "estime" if dep.estimated else "donnee",
+                    "distance_m": link.distance_m,
+                    "rank": link.rank,
+                    "near_edge": link.near_edge,
+                },
+            }
+        )
+    return {"type": "FeatureCollection", "metadata": metadata or {}, "features": features}
+
+
+def link_city(city: dict[str, Any], zone_name: str = "demo") -> LinkReport:
+    """Estime les liens entre les sites déjà récupérés (`cascadelab fetch`)."""
+    from cascadelab.core.config import load_dependency_rules
+    from cascadelab.pipeline.dependencies import estimate_dependencies
+
+    slug, zone_slug = city_slug(city), resolve_zone(city, zone_name).slug
+    folder = data_dir() / "processed" / slug / zone_slug
+    nodes, zone, meta = read_nodes(folder / "nodes.geojson")
+    links, reports = estimate_dependencies(nodes, load_dependency_rules(), zone)
+    out = folder / "dependencies.geojson"
+    geojson = links_to_geojson(links, nodes, meta)
+    out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
+    return LinkReport(slug, zone_slug, links, reports, out)

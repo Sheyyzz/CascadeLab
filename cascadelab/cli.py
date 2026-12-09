@@ -3,6 +3,7 @@
     cascadelab villes                        liste les villes configurées
     cascadelab config --city geneve          affiche la configuration d'une ville
     cascadelab fetch --city lausanne         sources → nettoyage → nodes.geojson
+    cascadelab liens --city lausanne         estime les liens entre sites → dependencies.geojson
     cascadelab map --city lausanne           ouvre la carte du quartier (serveur local)
     cascadelab build --city lausanne         sources → nettoyage → dépendances → graphe
     cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo ou GNN)
@@ -75,6 +76,38 @@ def fetch(
         typer.echo(f"  {layer:<14} {kind:<18} {n}")
     for w in report.warnings:
         typer.echo(f"Attention : {w}", err=True)
+    typer.echo(f"Écrit : {report.output}")
+
+
+@app.command()
+def liens(city: CityOpt = None, zone: ZoneOpt = "demo") -> None:
+    """Estime automatiquement les liens entre sites (règles de config/dependency_rules.yaml)."""
+    from cascadelab.pipeline.run import link_city
+
+    try:
+        report = link_city(load_city(city), zone)
+    except FileNotFoundError as e:
+        typer.echo(
+            f"Pas encore de sites : {e.filename}. Lancer d'abord : cascadelab fetch --zone {zone}",
+            err=True,
+        )
+        raise typer.Exit(code=1) from e
+    typer.echo(f"{report.city} · {report.zone} : {len(report.links)} liens estimés")
+    for r in report.rules:
+        if r.skipped:
+            typer.echo(f"  {r.rule:<32} ignorée : {r.skipped}")
+            continue
+        typer.echo(f"  {r.rule:<32} {r.links} lien(s), {r.targets} cible(s)")
+        if r.unlinked:
+            typer.echo(
+                f"Attention : {r.rule} : sans source dans le rayon : {', '.join(r.unlinked)}"
+            )
+    edge = sum(1 for link in report.links if link.near_edge)
+    if edge:
+        typer.echo(
+            f"Attention : {edge} lien(s) près du bord de la zone, un site hors zone "
+            "pourrait être plus proche (confiance réduite)."
+        )
     typer.echo(f"Écrit : {report.output}")
 
 

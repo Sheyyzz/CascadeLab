@@ -8,3 +8,12 @@ la main : un nouveau site, ou une nouvelle ville, est relié automatiquement.
 Un fichier de corrections optionnel (`cities/<ville>.overrides.yaml`) pourra
 ajuster un lien précis, mais il n'est jamais nécessaire au fonctionnement.
 """
+
+from cascadelab.pipeline.dependencies.rules import (
+    EstimatedLink,
+    RuleReport,
+    apply_rule,
+    estimate_dependencies,
+)
+
+__all__ = ["EstimatedLink", "RuleReport", "apply_rule", "estimate_dependencies"]

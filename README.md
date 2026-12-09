@@ -111,6 +111,7 @@ uv sync                                  # installe le projet
 uv run cascadelab villes                 # villes configurées
 uv run cascadelab config --city lausanne # configuration complète d'une ville
 uv run cascadelab fetch --city lausanne  # sites OSM du quartier de démo (CHUV) → data/processed/
+uv run cascadelab liens --city lausanne  # liens estimés entre les sites → dependencies.geojson
 uv run cascadelab map --city lausanne    # carte 2D du quartier dans le navigateur (reste en local)
 uv run pytest                            # tests
 
