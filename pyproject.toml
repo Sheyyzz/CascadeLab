@@ -9,6 +9,7 @@ dependencies = [
     "openpyxl>=3.1",
     "pyarrow>=15",   # export Parquet du graphe
     "pyyaml>=6.0",
+    "scikit-learn>=1.4",
     "typer>=0.12",
 ]
 
