@@ -156,7 +156,14 @@ def test_telechargement_zip_ou_gpkg(tmp_path):
 def test_rapprochement_osm_dans_le_contour(req):
     ofen = list(OfenSource().parse(req))
     osm_inside = Node(
-        "osm/node/1", Layer.ENERGIE, "substation", LON0 + 0.0001, LAT0, "Poste du Bugnon", "osm"
+        "osm/node/1",
+        Layer.ENERGIE,
+        "substation",
+        LON0 + 0.0001,
+        LAT0,
+        "Poste du Bugnon",
+        "osm",
+        attrs={"voltage": "125000;11000"},
     )
     osm_outside = Node(
         "osm/node/2", Layer.ENERGIE, "substation", LON0 + 0.004, LAT0, "Poste de quartier", "osm"
@@ -166,6 +173,7 @@ def test_rapprochement_osm_dans_le_contour(req):
     assert "osm/node/1" not in out and "osm/node/2" in out
     a = next(n for n in out.values() if n.name == "UW Bugnon")
     assert a.attrs["merged_ids"] == ["osm/node/1"] and a.attrs["osm_name"] == "Poste du Bugnon"
+    assert a.attrs["voltage"] == "125000;11000" and a.attrs["tension"] == "> 36 kV"
     assert all("_surface" not in n.attrs for n in out.values())
     assert report.merged == 1 and report.without_surface == 1
 

@@ -218,17 +218,29 @@ a { color: inherit; }
   border: 1px solid rgba(66, 66, 66, 0.25); color: var(--texte-2);
 }
 .lien-info {
-  /* à gauche de la fiche, pour ne pas cacher la liste ni l'en-tête */
-  display: none; position: absolute; right: calc(100% + 22px); top: -6px; width: 240px; z-index: 2;
+  /* une seule info-bulle, placée par app.js à gauche de la fiche */
+  position: fixed; width: 240px; z-index: 10; pointer-events: none;
   padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.4;
   /* opaque : un flou dans une fiche déjà floutée laisse voir le texte dessous */
   background: #ffffff; border: 1px solid rgba(66, 66, 66, 0.08); box-shadow: var(--ombre);
 }
+.lien-info[hidden] { display: none; }
 .lien-info p { margin: 0 0 4px; }
 .lien-titre { font-weight: 500; }
 .lien-info p:last-child { margin: 0; }
-/* seulement au survol : rien ne reste affiché après un clic ou en passant d'un lien à l'autre */
-.fiche li.lien:hover .lien-info { display: block; }
+
+/* Fiche compacte : hauteur bornée, longues listes repliées et défilantes */
+.maplibregl-popup.fiche .maplibregl-popup-content {
+  max-height: calc(100vh - 120px); overflow-y: auto; scrollbar-width: none;
+}
+.maplibregl-popup.fiche .maplibregl-popup-content::-webkit-scrollbar { display: none; }
+.fiche ul.liens { max-height: 190px; overflow-y: auto; scrollbar-width: none; }
+.fiche ul.liens::-webkit-scrollbar { display: none; }
+.liens-replies summary {
+  list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-size: 13px;
+}
+.liens-replies summary::-webkit-details-marker { display: none; }
+.liens-replies .voir { text-decoration: underline; text-underline-offset: 2px; }
 
 /* Onglets du panneau gauche */
 #panel-couches, #panel-scenario { display: flex; flex-direction: column; gap: 12px; }

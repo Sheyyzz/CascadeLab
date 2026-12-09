@@ -34,3 +34,9 @@ keep_tags:
   - emergency
   - beds
   - building
+  # adresse (affichée dans la fiche de la carte, quand OSM la donne)
+  - addr:street
+  - addr:housenumber
+  - addr:postcode
+  - addr:city
+  - addr:place

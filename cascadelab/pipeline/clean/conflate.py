@@ -62,5 +62,9 @@ def conflate(nodes: Iterable[Node], report: ConflateReport | None = None) -> lis
             names = [m.name for m in ms if m.name]
             if names:
                 attrs["osm_name"] = names[0]
+            # tension exacte : le jeu OFEN ne dit que « > 36 kV », OSM donne parfois la valeur
+            volts = [m.attrs["voltage"] for m in ms if m.attrs.get("voltage")]
+            if volts and "voltage" not in attrs:
+                attrs["voltage"] = volts[0]
         out.append(replace(n, attrs=attrs))
     return out

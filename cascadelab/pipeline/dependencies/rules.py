@@ -82,9 +82,23 @@ def _matches(node: Node, selector: dict[str, Any]) -> bool:
     if node.layer.value != selector["layer"]:
         return False
     kinds = selector.get("kind")
-    if kinds is None:
-        return True
-    return node.kind in ([kinds] if isinstance(kinds, str) else kinds)
+    if kinds is not None and node.kind not in _as_list(kinds):
+        return False
+    # attrs : valeurs d'attributs exigées, ex. {tension: "> 36 kV"} (postes du jeu OFEN)
+    return all(
+        node.attrs.get(key) in _as_list(want) for key, want in selector.get("attrs", {}).items()
+    )
+
+
+def _as_list(v: Any) -> list[Any]:
+    return v if isinstance(v, list) else [v]
+
+
+def _describe_selector(sel: dict[str, Any]) -> str:
+    text = f"{sel['layer']} ({', '.join(map(str, _as_list(sel.get('kind') or [])))})"
+    for key, want in sel.get("attrs", {}).items():
+        text += f", {key} = {' ou '.join(map(str, _as_list(want)))}"
+    return text
 
 
 def check_rule(rule: dict[str, Any]) -> None:
@@ -116,9 +130,7 @@ def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedL
 
     for found, sel in ((targets, rule["target"]), (sources, rule["source"])):
         if not found:
-            kinds = sel.get("kind") or []
-            kinds = ", ".join([kinds] if isinstance(kinds, str) else kinds)
-            reason = f"aucun site {sel['layer']} ({kinds}) dans les données"
+            reason = f"aucun site {_describe_selector(sel)} dans les données"
             return [], RuleReport(rid, 0, len(targets), (), skipped=reason)
 
     d_max = float(rule["max_distance_m"])
