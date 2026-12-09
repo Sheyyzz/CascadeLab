@@ -166,6 +166,20 @@ def attaque(
     typer.echo(f"Journal : {journal.relative_to(ROOT)}")
 
 
+def _detecter_ml(cibles) -> None:
+    """Note les nouvelles connexions Zeek si un modèle a été entraîné (sorties/ml.jsonl)."""
+    from cascadelab.bridge.anomalies import charger, connexions, detecter
+
+    appris = charger(SORTIES / "ml-modele.pkl")
+    conn = SORTIES / "zeek" / "conn.log"
+    if appris is None or not conn.exists():
+        return
+    anomalies = detecter(appris, connexions(conn.read_text("utf-8").splitlines()), cibles)
+    (SORTIES / "ml.jsonl").write_text(
+        "".join(json.dumps(a.to_dict(), ensure_ascii=False) + "\n" for a in anomalies), "utf-8"
+    )
+
+
 def collecter_alertes() -> list:
     """Lit les sorties de détection du lab et écrit sorties/alertes.json."""
     from cascadelab.bridge.alertes import depuis_ml, depuis_suricata, depuis_wazuh
@@ -192,6 +206,7 @@ def collecter_alertes() -> list:
     )
     alertes += depuis_wazuh(r.stdout.splitlines() if r.returncode == 0 else [], cibles)
     ml = SORTIES / "ml.jsonl"
+    _detecter_ml(cibles)
     alertes += depuis_ml(ml.read_text("utf-8").splitlines() if ml.exists() else [])
     alertes.sort(key=lambda a: a.horodatage)
     (SORTIES / "alertes.json").write_text(
@@ -281,3 +296,86 @@ def pont(
     while suivre:
         time.sleep(periode)
         deja = _pont_une_fois(city, zone, deja) or deja
+
+
+@app.command()
+def ml(
+    entrainer: Annotated[
+        bool, typer.Option(help="Apprend le trafic actuel comme normal (avant l'attaque).")
+    ] = False,
+) -> None:
+    """Détection d'anomalies sur les connexions vues par Zeek (Isolation Forest)."""
+    from cascadelab.bridge import anomalies
+
+    conn = SORTIES / "zeek" / "conn.log"
+    if not conn.exists():
+        typer.echo("Pas de conn.log : démarrer le lab et attendre quelques minutes.", err=True)
+        raise typer.Exit(code=1)
+    conns = anomalies.connexions(conn.read_text("utf-8").splitlines())
+    if entrainer:
+        try:
+            appris = anomalies.entrainer(conns)
+        except ValueError as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(code=1) from e
+        anomalies.sauver(appris, SORTIES / "ml-modele.pkl")
+        typer.echo(f"Modèle appris sur {appris['n']} connexions normales.")
+        return
+    if not (SORTIES / "ml-modele.pkl").exists():
+        typer.echo("Pas de modèle : lancer d'abord cascadelab cyber ml --entrainer", err=True)
+        raise typer.Exit(code=1)
+    _detecter_ml(charger_cibles())
+    lignes = (SORTIES / "ml.jsonl").read_text("utf-8").splitlines()
+    typer.echo(f"{len(lignes)} connexion(s) inhabituelle(s) depuis l'apprentissage.")
+    for x in lignes[:20]:
+        typer.echo("  " + json.loads(x)["signature"])
+
+
+@app.command()
+def copilote(
+    test_injection: Annotated[
+        bool, typer.Option(help="Mesure l'injection de prompt avec et sans défense.")
+    ] = False,
+    modele: Annotated[str, typer.Option(help="Modèle Ollama.")] = "qwen2.5:3b",
+    ollama: Annotated[str, typer.Option(help="Adresse d'Ollama.")] = "http://127.0.0.1:11434",
+    essais: Annotated[int, typer.Option(help="Essais par variante (--test-injection).")] = 5,
+) -> None:
+    """Copilote SOC : résumé des alertes par le LLM local, journaux traités comme non fiables."""
+    from cascadelab.bridge import copilote as cp
+
+    liste = [a.to_dict() for a in collecter_alertes()]
+    hmi = SORTIES / "journaux" / "scada-hmi.log"
+    journaux = hmi.read_text("utf-8").splitlines()[-30:] if hmi.exists() else []
+    if not liste and not journaux:
+        typer.echo("Ni alerte ni journal : lancer le lab et l'attaque d'abord.", err=True)
+        raise typer.Exit(code=1)
+
+    def appel(systeme: str, utilisateur: str, graine: int = 0) -> str:
+        return cp.ollama(ollama, modele, systeme, utilisateur, graine)
+
+    try:
+        texte = appel(*cp.prompt(liste, journaux, defense=True))
+        test = cp.mesurer_injection(appel, liste, journaux, essais) if test_injection else None
+    except OSError as e:
+        typer.echo(
+            f"Ollama injoignable ({e}). Lancer : docker compose --profile ai up -d, puis "
+            f"docker compose exec ollama ollama pull {modele}",
+            err=True,
+        )
+        raise typer.Exit(code=1) from e
+    resultat = {
+        "horodatage": time.time(),
+        "modele": modele,
+        "defense": "spotlighting (datamarking), Hines et al. 2024",
+        "texte": texte,
+        "injection_suivie": cp.TEMOIN in texte,
+        "test_injection": test,
+    }
+    (SORTIES / "copilote.json").write_text(json.dumps(resultat, ensure_ascii=False), "utf-8")
+    typer.echo(texte)
+    if test:
+        typer.echo(f"\nTest d'injection ({essais} essais, mot témoin {cp.TEMOIN}) :")
+        for k, v in test.items():
+            typer.echo(
+                f"  {k.replace('_', ' '):<14} {v['injection_reussie']}/{v['essais']} réussies"
+            )
