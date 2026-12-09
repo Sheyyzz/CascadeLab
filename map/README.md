@@ -145,17 +145,13 @@ briefing (sous la colonne dans Figma) viendra avec le LLM.
   fermé. Dans « Liens activés », un clic sur « Source → Cible » surligne l'arête et
   cadre ses deux extrémités. La fiche sépare « Dépend de (amont) » et « Alimente /
   impacte (aval) ».
-- Population : carte de chaleur (couche `heatmap` de MapLibre). Chaque hectare OFS
-  devient un point (centre de la case) pondéré par ses habitants (plancher de 0,3
-  pour que les hectares peu peuplés restent dans la nappe), rayon d'environ 300 m
-  à tout zoom ; pendant une simulation, seuls les hectares touchés sont dessinés,
-  en ambre. Rendu seulement : les chiffres viennent des hectares. Pas de polygone,
-  pas de contour, rien de cliquable. Un clic sur une ligne « Population » de la
-  chronologie allume la couche, cadre et met en avant ses hectares ; dans la fiche
-  d'un poste, « Population desservie » met sa zone en avant au survol. Le chiffre
-  affiché est le milieu de la fourchette due au secret statistique de l'OFS (1 à 3
-  habitants publiés « 3 »), arrondi (« ~6 873 ») ; la fourchette exacte est en
-  infobulle.
+- Population : une case de 100 m par hectare OFS, orange (avec un contour) si elle
+  est touchée à l'instant de la frise, bleu acier pâle sinon. Les cases ne sont pas
+  cliquables. Un clic sur une ligne « Population » de la chronologie allume la
+  couche, cadre et surligne ses hectares ; dans la fiche d'un poste, « Population
+  desservie » surligne sa zone au survol. Le chiffre affiché est le milieu de la
+  fourchette due au secret statistique de l'OFS (1 à 3 habitants publiés « 3 »),
+  arrondi (« ~6 873 ») ; la fourchette exacte est en infobulle.
 - Pendant une simulation, les repères non touchés sont atténués ; le chiffre « sites
   touchés » dit combien sont dans des couches masquées. Le compteur de la couche
   Liens compte les liens toujours tracés (« À la sélection » si tous ne le sont qu'à
