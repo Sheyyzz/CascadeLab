@@ -146,8 +146,9 @@ briefing (sous la colonne dans Figma) viendra avec le LLM.
   cadre ses deux extrémités. La fiche sépare « Dépend de (amont) » et « Alimente /
   impacte (aval) ».
 - Population : une case de 100 m par hectare OFS, orange (avec un contour) si elle
-  est touchée à l'instant de la frise, bleu acier pâle sinon. Les cases ne sont pas
-  cliquables. Un clic sur une ligne « Population » de la chronologie allume la
+  est touchée à l'instant de la frise, bleu acier pâle sinon. L'opacité d'une case
+  suit ses habitants (habitants / maximum de la ville ; choix d'affichage). Les
+  cases ne sont pas cliquables. Un clic sur une ligne « Population » de la chronologie allume la
   couche, cadre et surligne ses hectares ; dans la fiche d'un poste, « Population
   desservie » surligne sa zone au survol. Le chiffre affiché est le milieu de la
   fourchette due au secret statistique de l'OFS (1 à 3 habitants publiés « 3 »),

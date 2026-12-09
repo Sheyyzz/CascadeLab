@@ -40,7 +40,7 @@ const GROUPS = [
   { id: "telecoms", label: "Télécoms", layer: "telecoms", kinds: [], icon: ICONS.antenne },
   { id: "transports", label: "Transports", layer: "transports", kinds: [], icon: ICONS.rail },
 ];
-// Les hectares de population (OFS STATPOP) sont dessinés en carte de chaleur, pas en repères
+// Les hectares de population (OFS STATPOP) sont dessinés en cases de 100 m, pas en repères
 const HECTARE = "hectare";
 const OTHER = { id: "autres", label: "Autres", kinds: [], icon: ICONS.point };
 
@@ -1400,6 +1400,8 @@ async function main() {
   let selectedId = null; // site dont la fiche est ouverte
   // Population : une case de 100 m par hectare (OFS STATPOP), orange si elle est
   // touchée à l'instant de la frise. Les cases ne sont pas cliquables.
+  // densité = habitants de l'hectare / maximum de la ville (0 à 1), sert à l'opacité des cases
+  const habMax = Math.max(1, ...hectares.map((f) => Number(f.properties.habitants) || 0));
   const square = (f) => {
     const [lon, lat] = f.geometry.coordinates;
     const dy = 50 / 111_320;
@@ -1408,7 +1410,11 @@ async function main() {
     return {
       type: "Feature",
       geometry: { type: "Polygon", coordinates: [ring] },
-      properties: { id: f.properties.id, touche: isDown(SIM?.sites?.[f.properties.id]) },
+      properties: {
+        id: f.properties.id,
+        touche: isDown(SIM?.sites?.[f.properties.id]),
+        densite: (Number(f.properties.habitants) || 0) / habMax,
+      },
     };
   };
   const popData = () => ({ type: "FeatureCollection", features: hectares.map(square) });
@@ -1490,7 +1496,12 @@ async function main() {
         layout: { visibility: vis },
         paint: {
           "fill-color": ["case", ["get", "touche"], "#d7a252", "#93b1c2"],
-          "fill-opacity": ["case", ["get", "touche"], 0.5, SIM ? 0.07 : 0.12],
+          // opacité proportionnelle aux habitants (choix d'affichage, pas un calcul)
+          "fill-opacity": [
+            "interpolate", ["linear"], ["get", "densite"],
+            0, ["case", ["get", "touche"], 0.15, SIM ? 0.02 : 0.04],
+            1, ["case", ["get", "touche"], 0.8, SIM ? 0.2 : 0.35],
+          ],
         },
       });
       map.addLayer({
