@@ -200,9 +200,18 @@ def simulate(
         f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"
     )
     typer.echo("\nSites touchés (probabilité de panne, IC 95 %, délai médian) :")
+    if impact.out_of_service_at_start:
+        typer.echo(
+            "Hors service dès le départ (moins de sources que min_sources) : "
+            + ", ".join(names[i] for i in impact.out_of_service_at_start)
+        )
     touched = sorted(
-        (i for i, p in impact.failure_probability.items() if p > 0),
-        key=lambda i: -impact.failure_probability[i],
+        (
+            i
+            for i, p in impact.failure_probability.items()
+            if p > 0 and i not in impact.out_of_service_at_start
+        ),
+        key=lambda i: (-impact.failure_probability[i], impact.time_to_failure_min[i], names[i]),
     )
     if not touched:
         typer.echo("  aucun")
@@ -214,7 +223,9 @@ def simulate(
             f"{impact.time_to_failure_min[i]:6.0f} min  {mode:<13} {names[i]}"
         )
     if impact.risk_paths:
-        typer.echo("\nChemins les plus risqués (Stergiopoulos 2016, à l'horizon) :")
+        typer.echo(
+            "\nChemins les plus risqués (risque cumulé, Kotzanikolaou 2013, Stergiopoulos 2016) :"
+        )
         for p in impact.risk_paths[: min(top, 5)]:
             chemin = " → ".join(names[x] for x in p["path"])
             typer.echo(f"  DR {p['cumulative_risk']:5.2f}  L {p['likelihood']:.2f}  {chemin}")

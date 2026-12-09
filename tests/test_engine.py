@@ -55,7 +55,7 @@ def scen(*ids, n_runs=2000, horizon=1440, seed=1, events=()):
 def test_echelle_de_temps():
     assert minutes_to_level(15) == 1
     assert minutes_to_level(60) == 2
-    assert minutes_to_level(120) == pytest.approx(2.5)
+    assert minutes_to_level(120) == 3  # entre 1 h et 3 h : classe 3, sans interpolation
     assert minutes_to_level(1440) == 5
     assert minutes_to_level(10**6) == 10
 
@@ -89,10 +89,13 @@ def test_risque_cumule_d_un_chemin():
     assert abc.cumulative_risk == pytest.approx(0.5 * 4 + 0.5 * 0.4 * 8)
 
 
-def test_impact_nul_avant_l_arrivee_de_la_panne():
-    p = ImpactProfile(9, "lineaire", 4)
-    paths = dependency_risk_paths({"a": 0}, [Edge("a", "b", 1, 120)], {"a": p, "b": p}, 60)
-    assert paths[0].impact == 0
+def test_impact_constant_sans_croissance():
+    """Sans croissance renseignée : modèle statique de Kotzanikolaou (2013)."""
+    p = ImpactProfile(9)
+    assert p.at_minutes(1) == p.at_minutes(10_000) == 9
+    assert p.at_minutes(-1) == 0  # avant la panne de départ
+    lin = ImpactProfile(8, "lineaire", 4)
+    assert lin.at_minutes(60) == pytest.approx(8 * 2 / 4)  # 1 h = classe 2
 
 
 def test_profils_d_impact_valides():
@@ -100,8 +103,10 @@ def test_profils_d_impact_valides():
     model = MonteCarloModel([], [], conf)
     for kind, prof in model.profiles.items():
         assert 1 <= prof.impact <= 9, kind
-        assert 1 <= prof.time_to_max <= 10, kind
-        impact_at(prof.impact, prof.time_to_max, prof.growth, 1)  # croissance connue
+        assert prof.source, f"{kind} : chaque valeur doit citer sa source"
+        if prof.growth is not None:
+            assert prof.time_to_max is not None and 1 <= prof.time_to_max <= 10, kind
+            impact_at(prof.impact, prof.time_to_max, prof.growth, 1)  # croissance connue
 
 
 # --- Monte-Carlo ----------------------------------------------------------
@@ -172,6 +177,16 @@ def test_redondance_mühlhofer():
     both = m.simulate(scen("a", "b", n_runs=10))
     assert both.failure_probability["c"] == 1
     assert both.time_to_failure_min["c"] == 40  # quand la dernière source tombe
+
+
+def test_moins_de_sources_que_theta_hors_service_au_depart():
+    """Mühlhofer et al. (2023), annexe A : θ = 2 mais une seule source trouvée."""
+    nodes = [node("a"), node("b"), node("c", Layer.SANTE_SECOURS, "hospital")]
+    deps = [GroupedDependency("a", "c", PHY, group="g", min_sources=2)]
+    imp = MonteCarloModel(nodes, deps).simulate(scen("b", n_runs=10))
+    assert imp.out_of_service_at_start == ["c"]
+    assert imp.failure_probability["c"] == 1
+    assert imp.failure_probability["a"] == 0
 
 
 def test_evenement_local_cause_commune():

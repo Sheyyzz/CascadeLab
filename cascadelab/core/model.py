@@ -165,3 +165,5 @@ class Impact:
     risk_paths: list[dict[str, object]] = field(default_factory=list)  # Stergiopoulos 2016
     n_runs: int | None = None
     seed: int | None = None
+    # sites déjà hors service avant le scénario (groupe avec moins de sources que θ)
+    out_of_service_at_start: list[str] = field(default_factory=list)

@@ -1,8 +1,13 @@
-"""Risque de dépendance dans le temps, d'après Stergiopoulos et al. (2016).
+"""Risque de dépendance d'ordre n : Kotzanikolaou et al. (2013), Stergiopoulos et al. (2016).
 
-Stergiopoulos, Kotzanikolaou, Theocharidou, Lykou, Gritzalis (2016).
-*Time-based critical infrastructure dependency analysis for large-scale and
-cross-sectoral failures.* IJCIP 12:46–60. https://doi.org/10.1016/j.ijcip.2015.12.002
+Sources :
+- Kotzanikolaou, Theoharidou, Gritzalis (2013). *Assessing n-order dependencies
+  between critical infrastructures.* Int. J. Critical Infrastructures 9(1/2):93–110.
+  https://doi.org/10.1504/IJCIS.2013.051606 — risque d'un chemin et risque cumulé.
+- Stergiopoulos, Kotzanikolaou, Theocharidou, Lykou, Gritzalis (2016).
+  *Time-based critical infrastructure dependency analysis for large-scale and
+  cross-sectoral failures.* IJCIP 12:46–60. https://doi.org/10.1016/j.ijcip.2015.12.002
+  — même formules, avec un impact qui évolue dans le temps (éq. 4).
 
 Pour un chemin de cascade Y0 → Y1 → … → Yn (Y0 = site tombé en premier) :
 
@@ -10,22 +15,20 @@ Pour un chemin de cascade Y0 → Y1 → … → Yn (Y0 = site tombé en premier)
     R_{Y0..Yn}  = L_{Y0..Yn} · I_{Yn-1,Yn}                 risque d'ordre n   (éq. 1)
     DR_{Y0..Yn} = Σ_{i=1}^{n} R_{Y0..Yi}                   risque cumulé      (éq. 2)
 
-L est la probabilité de la dépendance (`Dependency.probability`) et I l'impact
-sur la cible, de 1 à 9. Dans le temps (éq. 4), avec t et T sur l'échelle de 1 à 10
-(15 min … plus de 4 semaines) et T le temps pour atteindre l'impact maximal :
+Impact dans le temps (Stergiopoulos 2016, éq. 4), I de 1 à 9, t et T sur l'échelle
+de temps de l'article (classes 1 à 10, de 15 min à plus de 4 semaines) :
 
     lent      I(t) = I^(t/T)
     linéaire  I(t) = I · t / T
     rapide    I(t) = I · log_T(t)
     et I(t) = I pour t ≥ T.
 
-Choix propres à CascadeLab (à rappeler dans le rapport) :
-- I, T et la vitesse dépendent du type de site cible (`config/impact.yaml`),
-  pas de chaque lien : les liens sont estimés et n'ont pas d'impact propre.
-- t est le temps écoulé depuis que la panne atteint la cible, c'est-à-dire
-  l'instant observé moins la somme des délais du chemin. Avant, I(t) = 0.
-- Les minutes sont converties en échelle 1–10 par interpolation linéaire
-  entre les bornes de l'article (l'article utilise des classes entières).
+Les profils d'impact (I, et si une source les donne, T et la croissance) sont lus
+dans `config/impact.yaml`. Sans croissance renseignée, l'impact est constant :
+c'est le modèle statique de Kotzanikolaou et al. (2013).
+
+Convention : t est le temps écoulé depuis la panne de départ, ramené à la classe
+de l'article qui le contient (aucune interpolation entre classes).
 """
 
 from __future__ import annotations
@@ -35,7 +38,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-# Bornes de l'échelle de temps de l'article, en minutes (niveaux 1 à 10).
+# Bornes hautes des classes de temps de l'article, en minutes (classes 1 à 9 ;
+# au-delà de 4 semaines : classe 10).
 TIME_SCALE_MIN: tuple[float, ...] = (
     15,  # 1 · 15 min
     60,  # 2 · 1 h
@@ -46,23 +50,17 @@ TIME_SCALE_MIN: tuple[float, ...] = (
     10080,  # 7 · 1 semaine
     20160,  # 8 · 2 semaines
     40320,  # 9 · 4 semaines
-    80640,  # 10 · plus de 4 semaines (borne arbitraire : 8 semaines)
 )
 TIME_LABELS = ("15min", "1h", "3h", "12h", "24h", "48h", "1sem", "2sem", "4sem", "plus")
 GROWTHS = ("lent", "lineaire", "rapide")
 
 
-def minutes_to_level(minutes: float) -> float:
-    """Minutes → niveau continu de l'échelle de temps (1 à 10)."""
-    if minutes <= TIME_SCALE_MIN[0]:
-        return 1.0
-    if minutes >= TIME_SCALE_MIN[-1]:
-        return 10.0
-    for i in range(1, len(TIME_SCALE_MIN)):
-        lo, hi = TIME_SCALE_MIN[i - 1], TIME_SCALE_MIN[i]
-        if minutes <= hi:
-            return i + (minutes - lo) / (hi - lo)
-    return 10.0  # pragma: no cover
+def minutes_to_level(minutes: float) -> int:
+    """Minutes → classe de temps de l'article (1 à 10) qui contient cette durée."""
+    for level, bound in enumerate(TIME_SCALE_MIN, start=1):
+        if minutes <= bound:
+            return level
+    return 10
 
 
 def label_to_level(label: str | int | float) -> float:
@@ -92,13 +90,17 @@ def impact_at(impact: float, time_to_max: float, growth: str, t: float) -> float
 
 @dataclass(frozen=True)
 class ImpactProfile:
-    impact: float
-    growth: str
-    time_to_max: float  # niveau 1–10
+    impact: float  # I, de 1 à 9
+    growth: str | None = None  # None : impact constant (Kotzanikolaou 2013)
+    time_to_max: float | None = None  # T, classe 1–10
+    source: str = ""  # d'où vient la valeur (obligatoire dans config/impact.yaml)
 
     def at_minutes(self, elapsed_min: float) -> float:
+        """Impact I(t), t = minutes écoulées depuis la panne de départ."""
         if elapsed_min < 0:
             return 0.0
+        if self.growth is None or self.time_to_max is None:
+            return float(self.impact)
         return impact_at(self.impact, self.time_to_max, self.growth, minutes_to_level(elapsed_min))
 
 
@@ -106,16 +108,16 @@ def load_impact_profiles(conf: Mapping[str, Any]) -> dict[str, ImpactProfile]:
     """Lit `config/impact.yaml` : profil par type de site, plus `default`."""
 
     def make(c: Mapping[str, Any]) -> ImpactProfile:
+        t = c.get("time_to_max")
         return ImpactProfile(
             impact=float(c["impact"]),
-            growth=str(c["growth"]),
-            time_to_max=label_to_level(c["time_to_max"]),
+            growth=c.get("growth"),
+            time_to_max=None if t is None else label_to_level(t),
+            source=str(c.get("source", "")),
         )
 
     out = {kind: make(c) for kind, c in (conf.get("kinds") or {}).items()}
-    out["default"] = make(
-        conf.get("default") or {"impact": 5, "growth": "lineaire", "time_to_max": "24h"}
-    )
+    out["default"] = make(conf.get("default") or {"impact": 9})
     return out
 
 
@@ -134,7 +136,7 @@ class PathRisk:
     impact: float  # I_{Yn-1,Yn}(t)
     risk: float  # R_{Y0..Yn}
     cumulative_risk: float  # DR_{Y0..Yn}
-    arrival_min: float  # instant où la panne atteint le dernier site (sans aléa)
+    arrival_min: float  # somme des délais : instant où la panne atteint le dernier site
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -157,6 +159,7 @@ def dependency_risk_paths(
     """Tous les chemins simples partant des sites tombés, avec R et DR à l'instant `at_min`.
 
     `starts` donne, pour chaque site tombé en premier, l'instant de sa panne (min).
+    L'impact est évalué à `at_min`, soit t = at_min − instant de la panne de départ.
 
     Chaque préfixe d'un chemin est aussi un chemin (Y0→Y1, Y0→Y1→Y2…), comme
     dans l'article. `profile_of` donne le profil d'impact de chaque site.
@@ -167,7 +170,7 @@ def dependency_risk_paths(
 
     results: list[PathRisk] = []
 
-    def walk(path: list[str], lik: float, arrival: float, dr: float) -> None:
+    def walk(path: list[str], lik: float, arrival: float, dr: float, t0: float) -> None:
         if len(path) > max_depth:
             return
         for e in out_edges.get(path[-1], []):
@@ -175,14 +178,14 @@ def dependency_risk_paths(
                 continue
             new_lik = lik * e.likelihood
             new_arrival = arrival + e.delay_min
-            i_t = profile_of[e.target].at_minutes(at_min - new_arrival)
+            i_t = profile_of[e.target].at_minutes(at_min - t0)
             r = new_lik * i_t  # éq. 1
             new_dr = dr + r  # éq. 2
             new_path = [*path, e.target]
             results.append(PathRisk(tuple(new_path), new_lik, i_t, r, new_dr, new_arrival))
-            walk(new_path, new_lik, new_arrival, new_dr)
+            walk(new_path, new_lik, new_arrival, new_dr, t0)
 
     for s, t0 in starts.items():
-        walk([s], 1.0, float(t0), 0.0)
+        walk([s], 1.0, float(t0), 0.0, float(t0))
     results.sort(key=lambda p: (-p.cumulative_risk, p.path))
     return results

@@ -9,7 +9,8 @@ main, pour qu'un même scénario marche dans toutes les villes :
 
 Champs d'un sélecteur :
 - `layer`, `kind` (une valeur ou une liste) : filtre les sites ;
-- `pick` : `most_connected` (le site dont dépendent le plus d'autres sites),
+- `pick` : `most_connected` (le site dont dépendent le plus d'autres sites : degré
+  sortant le plus élevé, centralité de degré de Freeman 1978),
   `all` (tous) ou `first` (le premier par identifiant) ;
 - `id` : un identifiant précis, réservé au bridge du cyber range et aux tests.
 """

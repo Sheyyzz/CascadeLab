@@ -1,26 +1,31 @@
 """Moteur de cascade Monte-Carlo, vectorisé avec numpy.
 
-Modèle (un tirage parmi N) :
+Chaque étape reprend une méthode publiée (références complètes dans docs/moteur.md) :
 
 1. Pannes de départ : chaque `Failure` fait tomber son site à `at_min`
    (mode INITIALE). Chaque `LocalEvent` touche chaque site dans son rayon avec
-   sa probabilité, tous au même instant (mode CAUSE_COMMUNE, Rinaldi 2001).
+   sa probabilité, au même instant : panne à cause commune (Rinaldi et al. 2001).
 2. Chaque dépendance u → v de type « panne », active dans l'état simulé, est
-   tirée une fois : elle transmet la panne avec la probabilité p_uv (Bernoulli).
-3. Le site v tombe à l'instant
+   tirée une fois par tirage : elle transmet la panne avec la probabilité p_uv.
+   C'est le modèle en cascade indépendante (Kempe, Kleinberg, Tardos 2003).
+3. Avec un délai d_uv par lien, le site v tombe à l'instant
 
-       t_v = min_{u : lien actif} (t_u + d_uv)
+       t_v = min_{chemins q des sites de départ à v} Σ_{(j,l) ∈ q} d_jl
 
-   c'est-à-dire le plus court chemin en temps sur les liens actifs (modèle en
-   cascade indépendante avec délais). Pour un groupe redondant (`group`,
-   `min_sources`, Mühlhofer et al. 2023) de n liens vers v, v tombe quand il lui
-   reste moins de `min_sources` sources en marche : t_v est le k-ième plus petit
-   temps d'arrivée du groupe, avec k = n − min_sources + 1.
-4. Un site compte comme en panne si t_v ≤ horizon.
+   sur les liens tirés : la propriété du plus court chemin du modèle en cascade
+   indépendante en temps continu (Du, Song, Gomez-Rodriguez, Zha 2013, éq. 3),
+   ici avec des délais fixes. Calcul par relaxations successives
+   t ← min(t0, t_u + d_uv), comme l'algorithme de Bellman-Ford (Bellman 1958).
+4. Groupe redondant de n liens vers v (`group`, `min_sources` = θ) : v tombe
+   quand moins de θ sources marchent encore (règle de seuil de Mühlhofer et al.
+   2023). C'est un système « θ parmi n » : il tombe à la (n − θ + 1)-ième panne,
+   donc t_v est le (n − θ + 1)-ième plus petit temps d'arrivée (Barlow et
+   Proschan 1975, systèmes k-sur-n).
+5. Un site compte comme en panne si t_v ≤ horizon.
 
-Sur N tirages, la probabilité de panne est estimée par P̂(v) = k_v / N, avec un
-intervalle de confiance à 95 % de Wilson. Le délai avant panne est la médiane
-de t_v sur les tirages où v tombe.
+Sur N tirages, P̂(v) = k_v / N, avec l'intervalle de confiance à 95 % de Wilson
+(1927), recommandé par Brown, Cai et DasGupta (2001). Le délai avant panne est
+la médiane de t_v sur les tirages où v tombe.
 
 Les liens d'escalade (réparation allongée) ne sont pas simulés à l'étape 1.
 """
@@ -51,7 +56,10 @@ Z_95 = 1.959963984540054  # quantile 97,5 % de la loi normale
 
 
 def wilson_interval(k: int, n: int, z: float = Z_95) -> tuple[float, float]:
-    """Intervalle de Wilson (1927) pour une proportion k/n."""
+    """Intervalle de Wilson (1927) pour une proportion k/n.
+
+    (p̂ + z²/2n ± z·√(p̂(1−p̂)/n + z²/4n²)) / (1 + z²/n)
+    """
     if n == 0:
         return (0.0, 1.0)
     p = k / n
@@ -148,12 +156,19 @@ class MonteCarloModel:
                 groups.setdefault((int(tgt[e]), str(g)), []).append(e)
         single_idx = np.array(single, dtype=np.int64)
         group_k: list[tuple[int, np.ndarray, int]] = []
+        out_at_start: set[int] = set()
         for (j, _), idx in groups.items():
             min_sources = max(1, int(getattr(edges[idx[0]], "min_sources", 1)))
-            k = max(1, len(idx) - min_sources + 1)
-            if k > len(idx):
-                continue  # min_sources > n : le groupe ne peut pas faire tomber la cible
+            k = len(idx) - min_sources + 1
+            if k <= 0:
+                # Moins de sources que θ : hors service dès le départ, avant toute
+                # panne du scénario (Mühlhofer et al. 2023, annexe A).
+                out_at_start.add(j)
+                continue
             group_k.append((j, np.array(idx, dtype=np.int64), k))
+        for j in out_at_start:
+            t0[:, j] = np.minimum(t0[:, j], 0.0)
+            initial[j] = True
 
         # 3. temps de panne : point fixe t = min(t0, f(t)), décroissant, ≤ n_nodes + 1 tours
         t = t0.copy()
@@ -217,5 +232,6 @@ class MonteCarloModel:
             time_to_failure_min=ttf,
             risk_paths=[p.as_dict() for p in paths[: self.top_paths]],
             n_runs=n_runs,
+            out_of_service_at_start=sorted(ids[j] for j in out_at_start),
             seed=seed,
         )
