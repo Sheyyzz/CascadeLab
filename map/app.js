@@ -76,6 +76,28 @@ function showError(...parts) {
   box.hidden = false;
 }
 
+// MapLibre dessine la carte avec WebGL 2. Sans lui (accélération graphique coupée,
+// pilote bloqué), on explique quoi faire au lieu d'afficher une carte vide.
+function hasWebGL2() {
+  try {
+    return !!document.createElement("canvas").getContext("webgl2");
+  } catch {
+    return false;
+  }
+}
+
+function showWebGLHelp() {
+  showError(
+    "La carte a besoin de WebGL 2, qui est désactivé dans ce navigateur. ",
+    "Dans Chrome ou Edge : Paramètres › Système › activer « Utiliser l'accélération graphique si disponible », puis Relancer. ",
+    "Pour vérifier, ouvrir ",
+    el("code", null, "chrome://gpu"),
+    " (ligne WebGL2) ou ",
+    el("code", null, "edge://gpu"),
+    ".",
+  );
+}
+
 function circlePolygon([lon, lat], radiusM, steps = 96) {
   const ring = [];
   for (let i = 0; i <= steps; i++) {
@@ -231,15 +253,34 @@ async function main() {
   $("totals").textContent = `${features.length} sites`;
   renderStates(features);
 
+  // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
+  const markers = [];
+  let afterToggle = () => {};
+  renderLayers(features, (groupId, on) => {
+    for (const m of markers) if (m.group === groupId) m.root.classList.toggle("hidden", !on);
+    afterToggle(groupId, on);
+  });
+
+  if (!hasWebGL2()) {
+    showWebGLHelp();
+    return;
+  }
   const circle = z.center && z.radius_m ? circlePolygon(z.center, z.radius_m) : null;
   const coords = circle ? circle.geometry.coordinates[0] : features.map((f) => f.geometry.coordinates);
-  const map = new maplibregl.Map({
-    container: "map",
-    style: STYLE_URL,
-    attributionControl: false,
-    bounds: coords.length ? boundsOf(coords) : undefined,
-    fitBoundsOptions: { padding: PADDING },
-  });
+  let map;
+  try {
+    map = new maplibregl.Map({
+      container: "map",
+      style: STYLE_URL,
+      attributionControl: false,
+      bounds: coords.length ? boundsOf(coords) : undefined,
+      fitBoundsOptions: { padding: PADDING },
+    });
+  } catch (err) {
+    if (/webgl/i.test(String(err?.message))) showWebGLHelp();
+    else showError(`La carte n'a pas pu démarrer : ${err?.message ?? err}`);
+    return;
+  }
   map.on("style.load", () => tintBasemap(map));
   map.on("load", () => {
     if (!circle) return;
@@ -277,7 +318,6 @@ async function main() {
     selected = null;
     placeLabels();
   });
-  const markers = [];
   for (const f of features) {
     const group = groupOf(f.properties.kind);
     const state = stateOf(f);
@@ -317,14 +357,10 @@ async function main() {
   map.on("zoomend", placeLabels);
   map.once("idle", placeLabels);
 
-  renderLayers(features, (groupId, on) => {
-    for (const m of markers) {
-      if (m.group !== groupId) continue;
-      m.root.classList.toggle("hidden", !on);
-      if (!on && m.pin === selected) popup.remove();
-    }
+  afterToggle = (groupId, on) => {
+    if (!on && markers.some((m) => m.pin === selected && m.group === groupId)) popup.remove();
     placeLabels();
-  });
+  };
 }
 
-main();
+main().catch((err) => showError(`Erreur inattendue : ${err?.message ?? err}`));
