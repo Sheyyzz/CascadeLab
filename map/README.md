@@ -147,8 +147,11 @@ briefing (sous la colonne dans Figma) viendra avec le LLM.
   impacte (aval) ».
 - Population : les hectares OFS alimentés par un même poste sont fusionnés en une
   seule zone (union exacte sur la grille de 100 m, puis coins arrondis par
-  l'algorithme de Chaikin, 1974 : `population.js`). Les bords arrondis et le léger
-  flou du contour sont un choix d'affichage, sans effet sur les chiffres. Les
+  l'algorithme de Chaikin, 1974 : `population.js`). Avant le lissage, une fermeture
+  morphologique (dilatation puis érosion de 150 m, Serra 1982) et la suppression des
+  trous évitent les trous et couloirs des hectares sans habitants (parcs, voies
+  ferrées). Fermeture, bords arrondis et bord en dégradé sont un choix d'affichage :
+  les chiffres restent calculés sur les hectares habités. Les
   hectares ne sont pas cliquables ; un clic sur une zone sélectionne son poste. Un
   clic sur une ligne « Population » de la chronologie allume la couche, cadre et
   surligne les zones ; dans la fiche d'un poste, « Population desservie » surligne
@@ -158,7 +161,9 @@ briefing (sous la colonne dans Figma) viendra avec le LLM.
 - Pendant une simulation, les repères non touchés sont atténués ; le chiffre « sites
   touchés » dit combien sont dans des couches masquées. Le compteur de la couche
   Liens compte les liens toujours tracés (« À la sélection » si tous ne le sont qu'à
-  la sélection d'un site).
+  la sélection d'un site) ; avec une simulation, elle se déplie en « Liens de la
+  panne » et « Autres liens ». Repères plus petits (29 px) ; pendant une simulation,
+  ceux qui ne sont pas en panne sont plus petits et transparents dès l'ouverture.
 
 
 ## Onglet Données

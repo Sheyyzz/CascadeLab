@@ -562,11 +562,38 @@ function renderLayers(features, hectares, links, onToggle) {
             ? `${n} liens · tous estimés`
             : `${n} liens · ${est} estimés`,
       enabled: n > 0,
-      onChange: (on) => onToggle(["liens"], on),
+      onChange: (on) => {
+        for (const sub of subs) sub.setOn(on);
+        onToggle(["liens-panne", "liens-autres"], on);
+      },
     });
   if (atSelection)
     linksRow.title += ` · ${fmt(atSelection)} tracés seulement à la sélection d'un site (${always ? "antennes" : "tous"})`;
   list.append(linksRow);
+  // Sous-couches (avec une simulation) : liens de la panne seulement, ou les autres
+  const subs = [];
+  if (SIM && n) {
+    for (const [key, label, count] of [
+      ["liens-panne", "Liens de la panne", fmt((SIM.links ?? []).filter((lid) => !hectareOf.has(lid.split("->").pop())).length)],
+      ["liens-autres", "Autres liens", ""],
+    ]) {
+      const sub = layerRow({
+        label,
+        count,
+        sub: true,
+        onChange: (on) => {
+          linksRow.setOn(subs.some((x) => x.on));
+          onToggle([key], on);
+        },
+      });
+      sub.hidden = true;
+      subs.push(sub);
+    }
+    linksRow.after(...subs);
+    linksRow.setFoldable((open) => {
+      for (const sub of subs) sub.hidden = !open;
+    });
+  }
   hidden.push("population", "batiments");
   return hidden;
 }
@@ -1425,9 +1452,13 @@ async function main() {
         ["!", ["in", ["get", "target_key"], ["literal", [...hiddenKeys]]]],
       ]);
   };
-  const setLinksVisible = (on) => {
-    for (const id of ["liens-estimes", "liens-donnees", "liens-cascade"])
-      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+  // sous-couches de Liens : ceux de la panne (orange) et les autres
+  let linksPanne = true;
+  const setLinksVisible = () => {
+    for (const id of ["liens-estimes", "liens-donnees"])
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", linksOn ? "visible" : "none");
+    const panne = linksPanne && !document.body.classList.contains("mode-donnees");
+    if (map.getLayer("liens-cascade")) map.setLayoutProperty("liens-cascade", "visibility", panne ? "visible" : "none");
   };
   map.on("load", () => {
     // La zone d'abord : une erreur sur les liens ne doit pas la faire disparaître
@@ -1459,17 +1490,18 @@ async function main() {
         layout: { visibility: vis },
         paint: {
           "fill-color": ["case", ["get", "touche"], "#d7a252", "#93b1c2"],
-          "fill-opacity": ["case", ["get", "touche"], 0.45, SIM ? 0.08 : 0.14],
+          "fill-opacity": ["case", ["get", "touche"], 0.4, SIM ? 0.08 : 0.14],
+          "fill-antialias": false, // pas de liseré au bord
         },
       });
-      // bord doux (flou de trait : rendu seulement)
+      // bord en dégradé doux, sans trait marqué (flou de trait : rendu seulement)
       map.addLayer({
         id: "population-contour",
         type: "line",
         source: "population",
         filter: ["get", "touche"],
-        layout: { visibility: vis },
-        paint: { "line-color": "#d7a252", "line-opacity": 0.6, "line-width": 6, "line-blur": 6 },
+        layout: { visibility: vis, "line-join": "round" },
+        paint: { "line-color": "#d7a252", "line-opacity": 0.3, "line-width": 16, "line-blur": 16 },
       });
       // zones mises en avant (chronologie, fiche d'un poste)
       map.addLayer({
@@ -1531,7 +1563,7 @@ async function main() {
           filter: ["in", ["get", "lid"], ["literal", []]],
           paint: { "line-color": "#424242", "line-width": 4 },
         });
-        setLinksVisible(linksOn);
+        setLinksVisible();
       } catch (err) {
         console.error("CascadeLab : liens non affichés", err);
       }
@@ -1570,7 +1602,7 @@ async function main() {
   const popup = new maplibregl.Popup({
     className: "fiche",
     anchor: "left",
-    offset: [36, 0],
+    offset: [24, 0],
     maxWidth: "none",
     closeButton: false, // on ferme en cliquant sur la carte ou avec Échap
     closeOnClick: false, // clic sur la carte : voir map.on("click") plus bas
@@ -1810,7 +1842,7 @@ async function main() {
 
   // Onglet Données : carte sans état de panne (repères neutres en CSS)
   afterMode = (donnees) => {
-    if (map.getLayer("liens-cascade")) map.setLayoutProperty("liens-cascade", "visibility", donnees || !linksOn ? "none" : "visible");
+    setLinksVisible();
     if (map.getLayer("population")) map.setPaintProperty("population", "fill-color", donnees ? "#93b1c2" : ["case", ["get", "touche"], "#d7a252", "#93b1c2"]);
     if (map.getLayer("population-contour"))
       map.setLayoutProperty("population-contour", "visibility", donnees || hiddenKeys.has("population") ? "none" : "visible");
@@ -1835,11 +1867,13 @@ async function main() {
     }
   };
 
+  if (SIM) afterTime(); // état de départ (instant 0) : repères hors panne atténués dès l'ouverture
   afterToggle = (keys, on) => {
     const [groupId] = keys;
-    if (groupId === "liens") {
-      linksOn = on;
-      setLinksVisible(on);
+    if (groupId === "liens-panne" || groupId === "liens-autres") {
+      if (keys.includes("liens-panne")) linksPanne = on;
+      if (keys.includes("liens-autres")) linksOn = on;
+      setLinksVisible();
       return;
     }
     if (groupId === "population") {
