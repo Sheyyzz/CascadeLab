@@ -40,6 +40,13 @@ class Zone:
         assert self.lat is not None and self.lon is not None and self.radius_m is not None
         return distance_m(self.lon, self.lat, lon, lat) <= self.radius_m
 
+    def expanded(self, buffer_m: float) -> Zone:
+        """Le même cercle, agrandi de `buffer_m` (une zone OSM reste inchangée)."""
+        if not self.is_circle or buffer_m <= 0:
+            return self
+        assert self.radius_m is not None
+        return Zone(self.name, self.lat, self.lon, self.radius_m + buffer_m)
+
     @property
     def slug(self) -> str:
         return "demo" if self.is_circle else "ville"

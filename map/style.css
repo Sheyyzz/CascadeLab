@@ -136,6 +136,7 @@ a { color: inherit; }
   display: grid; place-items: center; color: var(--graphite);
 }
 .pin .dot svg { width: 12px; height: 12px; }
+.pin.hors-zone { opacity: 0.6; }
 .pin.crise .halo { background: rgba(215, 162, 82, 0.35); }
 .pin.crise .dot { background: var(--crise); color: var(--blanc); }
 .pin.reparation .halo { background: rgba(162, 194, 231, 0.35); }

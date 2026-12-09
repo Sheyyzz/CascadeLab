@@ -37,6 +37,9 @@ les informations de zone, sans retélécharger.
   « estimé » ou « donnée » ; le survol (ou le focus au clavier) donne la règle, la
   distance et la source.
 
+- les postes cherchés autour de la zone (pour relier les sites proches du bord) :
+  repères plus pâles, comptés à part (« 1 hors zone »), la vue les inclut.
+
 Le scénario, la frise et la chronologie arrivent avec le moteur de propagation.
 
 ## Confidentialité

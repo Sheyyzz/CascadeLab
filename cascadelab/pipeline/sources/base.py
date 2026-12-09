@@ -16,7 +16,7 @@ Sources prévues (étapes 1 et 2 du plan) :
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -32,6 +32,13 @@ class SourceRequest:
     zone: Zone
     layers: tuple[Layer, ...]
     raw_dir: Path  # dossier des données brutes de cette source, pour cette ville et zone
+    # Marge de recherche par couche autour de la zone (m). Les sites qui en alimentent
+    # d'autres (ex. postes électriques) sont cherchés plus loin que la zone, sinon un
+    # site près du bord serait relié au mauvais poste. Ils sont marqués `hors_zone`.
+    buffers: dict[Layer, float] = field(default_factory=dict)
+
+    def zone_for(self, layer: Layer) -> Zone:
+        return self.zone.expanded(self.buffers.get(layer, 0.0))
 
 
 class Source(Protocol):

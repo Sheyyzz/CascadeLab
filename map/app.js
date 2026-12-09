@@ -69,6 +69,7 @@ const formatVoltage = (v) => {
 };
 const groupOf = (kind) => GROUPS.find((g) => g.kinds.includes(kind)) ?? OTHER;
 const kindLabel = (kind, n = 1) => (KINDS[kind] ?? [kind, kind])[n > 1 ? 1 : 0];
+const outside = (f) => f.properties.hors_zone === true; // source cherchée autour de la zone
 const stateOf = (f) => (STATES.some((s) => s.id === f.properties.state) ? f.properties.state : "normal");
 
 function showError(...parts) {
@@ -211,6 +212,7 @@ function buildFiche(f, links) {
   if (p.voltage) add("Tension", formatVoltage(p.voltage));
   if (p.beds) add("Lits", String(p.beds));
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
+  if (p.hors_zone) add("Hors de la zone", "cherché autour du quartier pour relier les sites proches du bord");
   add("Source", `${p.source === "osm" ? "OpenStreetMap" : p.source ?? "?"} · ${p.id}`);
   root.append(dl);
   return root;
@@ -222,10 +224,12 @@ function renderLayers(features, links, onToggle) {
     const items = features.filter((f) => groupOf(f.properties.kind) === group);
     if (group === OTHER && items.length === 0) continue;
     const counts = {};
-    for (const f of items) counts[f.properties.kind] = (counts[f.properties.kind] ?? 0) + 1;
-    const desc = Object.entries(counts)
-      .map(([k, n]) => `${n} ${kindLabel(k, n)}`)
-      .join(" · ");
+    for (const f of items) if (!outside(f)) counts[f.properties.kind] = (counts[f.properties.kind] ?? 0) + 1;
+    const nOut = items.filter(outside).length;
+    const desc = [
+      ...Object.entries(counts).map(([k, n]) => `${n} ${kindLabel(k, n)}`),
+      ...(nOut ? [`${nOut} hors zone`] : []),
+    ].join(" · ");
     list.append(layerRow(group.label, desc || "aucun site dans la zone", items.length > 0, (on) =>
       onToggle(group.id, on),
     ));
@@ -327,8 +331,9 @@ async function main() {
     $("zone").textContent = z.radius_m ? `${z.name} · ${fmt(z.radius_m)} m` : z.name;
     $("zone").hidden = false;
   }
-  $("totals").textContent = `${features.length} sites`;
-  renderStates(features);
+  const inside = features.filter((f) => !outside(f));
+  $("totals").textContent = `${inside.length} sites`;
+  renderStates(inside);
 
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
@@ -343,7 +348,8 @@ async function main() {
     return;
   }
   const circle = z.center && z.radius_m ? circlePolygon(z.center, z.radius_m) : null;
-  const coords = circle ? circle.geometry.coordinates[0] : features.map((f) => f.geometry.coordinates);
+  // cadrer la zone et les postes cherchés autour (hors zone)
+  const coords = [...(circle ? circle.geometry.coordinates[0] : []), ...features.map((f) => f.geometry.coordinates)];
   let map;
   try {
     map = new maplibregl.Map({
@@ -437,7 +443,7 @@ async function main() {
     const state = stateOf(f);
     const name = f.properties.name || capitalize(kindLabel(f.properties.kind));
     const root = el("div", "site");
-    const pin = el("button", `pin ${state === "normal" ? "" : state}`.trim());
+    const pin = el("button", `pin ${state === "normal" ? "" : state} ${outside(f) ? "hors-zone" : ""}`.trim());
     pin.setAttribute("aria-label", `${name}, ${kindLabel(f.properties.kind)}`);
     pin.innerHTML = `<span class="halo"></span><span class="dot">${group.icon}</span>`;
     const label = el("span", "pin-label", name);

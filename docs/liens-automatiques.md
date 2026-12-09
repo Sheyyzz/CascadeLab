@@ -84,14 +84,23 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
 
 ## Écart avec l'article et limites connues
 
-- [M23] annexe C, Table C.3 : la dépendance électricité → hôpitaux y est
-  **redondante**, avec un seuil de 0,6 pour l'électricité et de 1 pour les
-  dépendances logiques. Nos règles commencent avec « la plus proche » ; les deux
-  options sont prévues par [M23] et seront comparées.
+- Hôpitaux et cliniques : double raccordement N-1, `n_links: 2` et `min_sources: 1`
+  (le site tombe seulement si ses deux postes tombent). C'est l'option « redondante »
+  de [M23] (règle III), retenue aussi dans leur Table C.3 pour électricité → hôpitaux.
+  Le raccordement réel des hôpitaux lausannois n'est pas public : c'est une hypothèse
+  de travail. Variante de comparaison : `n_links: 1` (le poste le plus proche).
+  [M23] utilise un seuil de 0,6 pour l'électricité (part de la demande couverte) ;
+  avec des sources comptées une à une, nous gardons θ = 1 source.
 - [M23] §3.3 : ces règles « can […] propagate errors and over-estimate disruptions ».
   Prévoir des tests de sensibilité sur D_max, k et θ.
-- Effet de bord : la zone de démo est un cercle. Un site près du bord peut dépendre
-  d'une source située hors de la zone, que les données ne contiennent pas.
+- Effet de bord : la zone de démo est un cercle. Pour qu'un site près du bord puisse
+  être relié à une source située juste hors de la zone, `cascadelab fetch` cherche les
+  sources d'une couche jusqu'à D_max au-delà du bord (le plus grand D_max des règles
+  actives dont elle est la source). C'est la condition pour calculer S(j) exactement
+  pour toute cible j de la zone. Ces sources sont marquées `hors_zone` et ne comptent
+  pas dans les sites du quartier. Pour une zone OSM (ville entière), pas encore de marge.
+- Exception de puissance (un poste saturé fait raccorder le site à un poste plus
+  éloigné) : non modélisée, la capacité et la charge des postes ne sont pas publiques.
 - La proximité ne dit pas quel poste dessert vraiment un bâtiment : le réseau de
   distribution n'est pas public.
 - `distance_route` attend la couche routes (étape 2) ; la règle est ignorée d'ici là.

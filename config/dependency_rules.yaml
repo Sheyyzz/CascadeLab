@@ -32,12 +32,16 @@
 # the case study at hand. » Leurs valeurs (Floride) sont dans leur Table C.3.
 
 rules:
+  # Double raccordement (N-1) : hôpitaux et cliniques reliés aux 2 postes les plus
+  # proches, en panne seulement si les deux tombent (k = 2, θ = 1, Mühlhofer et al.
+  # règle III « redondant »). Hypothèse de travail : le raccordement réel n'est pas public.
+  # Variante de comparaison : n_links: 1 (le poste le plus proche seulement).
   - id: sante-depend-poste-proche
     target: {layer: sante_secours, kind: [hospital, clinic]}
     source: {layer: energie, kind: [substation]}
     link_condition: distance
     max_distance_m: 3000
-    n_links: 1
+    n_links: 2
     min_sources: 1
     type: physique
     effect: panne
