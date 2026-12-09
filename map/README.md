@@ -57,6 +57,10 @@ les informations de zone, sans retélécharger.
 
 ## Étape 2 : ville entière et 3D
 
+- Au lancement, seules les couches **Énergie**, **Santé** et **Liens** sont affichées ;
+  les autres (eau, télécoms, transports, population, bâtiments 3D, hors zone…)
+  s'allument avec l'œil du panneau Couches (`SHOWN_AT_START` dans `app.js`).
+
 - Boutons **2D / 3D** sous le zoom, et **N** pour remettre le nord en haut. En 3D, la
   carte s'incline, le relief apparaît (Mapterhorn) et les bâtiments de swisstopo
   (couche « Bâtiments 3D », qu'on peut couper). Les repères se lèvent sur une tige
