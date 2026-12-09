@@ -829,6 +829,157 @@ function renderCascade(features, inside, deps) {
   document.body.classList.add("avec-cascade");
 }
 
+// Onglet Données : d'où vient chaque couche et chaque lien (maquette Figma « Écran ·
+// Données »). Licences recopiées de docs/sources.md, qui les cite.
+const SOURCES_LICENCES = {
+  osm: ["OpenStreetMap", "ODbL 1.0"],
+  ofen: ["OFEN · installations > 36 kV", "citation de la source"],
+  ofcom: ["OFCOM · téléphonie mobile", "citation de la source"],
+  ofs: ["OFS · STATPOP", "OPEN-BY-ASK"],
+  gtfs: ["opentransportdata.swiss · GTFS", "citation de la source"],
+};
+const dateFr = (d) =>
+  d && !Number.isNaN(d.getTime())
+    ? d.toLocaleString("fr-CH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : "–";
+// run_id du moteur : « 20261209T082353Z-… » (heure UTC)
+const runDate = (id) => {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(id ?? "");
+  return m ? new Date(Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6])) : null;
+};
+
+function donneesRow(list, { title, value, detail, puce, micro }) {
+  const li = el("li");
+  const head = el("div", "row");
+  head.append(el("span", "fort", title), el("span", "petit muted", value));
+  li.append(head);
+  if (detail || puce) {
+    const d = el("div", "donnees-detail petit muted");
+    if (detail) d.append(el("span", null, detail));
+    if (puce) d.append(el("span", "chip micro", puce));
+    li.append(d);
+  }
+  if (micro) li.append(el("span", "micro muted", micro));
+  list.append(li);
+}
+
+function renderDonnees({ points, deps, meta, dates, version }) {
+  // Sources des sites
+  const bySource = new Map();
+  for (const f of points) {
+    const src = f.properties.source ?? "inconnue";
+    if (!bySource.has(src)) bySource.set(src, []);
+    bySource.get(src).push(f);
+  }
+  const ul = $("donnees-sources");
+  const order = [...Object.keys(SOURCES_LICENCES), ...[...bySource.keys()].filter((k) => !(k in SOURCES_LICENCES))];
+  let nSources = 0;
+  for (const src of order) {
+    const fs = bySource.get(src);
+    if (!fs) continue;
+    nSources++;
+    const [title, licence] = SOURCES_LICENCES[src] ?? [src, null];
+    const cells = fs.filter((f) => f.properties.kind === HECTARE).length;
+    const sites = fs.length - cells;
+    const out = fs.filter(outside).length;
+    const groups = [...new Set(fs.filter((f) => f.properties.kind !== HECTARE).map((f) => groupOf(f.properties).label.toLowerCase()))];
+    if (cells) groups.push("population par hectare");
+    donneesRow(ul, {
+      title,
+      value: [sites && `${fmt(sites)} sites`, cells && `${fmt(cells)} hectares`].filter(Boolean).join(" · "),
+      detail: capitalize(groups.join(", ")),
+      puce: licence,
+      micro: out ? `dont ${fmt(out)} hors zone (cherchés autour)` : null,
+    });
+  }
+  // Vérification des hôpitaux OSM par la liste OFSP (attributs ofsp_*)
+  const ofsp = points.filter((f) => f.properties.ofsp_statut);
+  if (ofsp.length) {
+    nSources++;
+    const ok = ofsp.filter((f) => f.properties.ofsp_statut === "confirme").length;
+    donneesRow(ul, {
+      title: "OFSP · chiffres-clés des hôpitaux",
+      value: `${fmt(ofsp.length)} vérifiés`,
+      detail: `${fmt(ok)} hôpitaux confirmés, ${fmt(ofsp.length - ok)} reclassés en clinique`,
+      puce: "BY-ASK",
+    });
+  }
+  // Durées de panne du scénario (CAIDI ElCom)
+  const durees = [...new Set(Object.values(SIM?.durations ?? {}).map((d) => d.source).filter(Boolean))];
+  for (const src of durees) {
+    nSources++;
+    donneesRow(ul, { title: src.split(",")[0], value: "durée de panne", detail: src });
+  }
+  $("donnees-sources-total").textContent = `${nSources} source${nSources > 1 ? "s" : ""}`;
+
+  // Liens par règle
+  const all = [...deps.values()];
+  const kindsOf = new Map(points.map((f) => [f.properties.id, f.properties.kind]));
+  const rules = new Map();
+  for (const d of all) {
+    if (!rules.has(d.rule)) rules.set(d.rule, []);
+    rules.get(d.rule).push(d);
+  }
+  const estimes = all.filter((d) => d.origin !== "donnee").length;
+  const stats = $("donnees-stats");
+  for (const [v, l] of [[fmt(all.length), "liens"], [fmt(estimes), "estimés"], [fmt(all.length - estimes), "données"]]) {
+    const d = el("div");
+    d.append(el("span", "chiffre", v), el("span", "micro muted", l));
+    stats.append(d);
+  }
+  $("donnees-liens-total").textContent = `${fmt(rules.size)} règle${rules.size > 1 ? "s" : ""}`;
+  const lu = $("donnees-liens");
+  const mostCommon = (xs) => {
+    const c = new Map();
+    for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
+    return [...c].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  for (const [rule, ds] of [...rules].sort((a, b) => b[1].length - a[1].length)) {
+    const sk = mostCommon(ds.map((d) => kindsOf.get(d.source)));
+    const tk = mostCommon(ds.map((d) => kindsOf.get(d.target)));
+    const first = ds[0];
+    donneesRow(lu, {
+      title: sk && tk ? `${capitalize(kindLabel(sk))} → ${kindLabel(tk)}` : rule,
+      value: fmt(ds.length),
+      detail: `${first.origin === "donnee" ? "donnée" : "estimé"}${first.method ? ` · ${first.method}` : ""}`,
+      micro: [first.reference, `règle ${rule}`].filter(Boolean).join(" · "),
+    });
+  }
+  if (!rules.size) lu.append(el("li", "micro muted", "Pas encore de liens : lancer cascadelab liens."));
+
+  // Version des données
+  const z = meta.zone ?? {};
+  const rows = [
+    ["Zone", z.name ? (z.radius_m ? `${z.name} · ${fmt(z.radius_m)} m` : z.name) : "–"],
+    ["Sites", `cascadelab fetch · ${dateFr(dates.nodes)}`],
+    ["Liens", rules.size ? `cascadelab liens · ${dateFr(dates.liens)}` : "–"],
+    ["Simulation", SIM ? `${SIM.scenario} · ${dateFr(runDate(SIM.run_id))}` : "–"],
+  ];
+  $("donnees-version-id").textContent = version ?? "";
+  const dl = $("donnees-version");
+  for (const [k, v] of rows) {
+    const r = el("div", "row petit");
+    r.append(el("span", "muted", k), el("span", null, v));
+    dl.append(r);
+  }
+}
+
+// Modes de l'en-tête : Simulation / Données (Cyber range à venir)
+function setupModes(onChange) {
+  const modes = [...document.querySelectorAll(".topbar .seg[data-mode]")];
+  for (const b of modes)
+    b.addEventListener("click", () => {
+      for (const o of modes) {
+        o.classList.toggle("active", o === b);
+        if (o === b) o.setAttribute("aria-current", "page");
+        else o.removeAttribute("aria-current");
+      }
+      const donnees = b.dataset.mode === "donnees";
+      document.body.classList.toggle("mode-donnees", donnees);
+      onChange(donnees);
+    });
+}
+
 function renderScenario(features, city, zone) {
   const panel = $("panel-scenario");
   panel.replaceChildren();
@@ -884,9 +1035,11 @@ async function main() {
   }
 
   let data;
+  const dates = {}; // dates des fichiers (en-tête Last-Modified du serveur local)
   try {
     const res = await fetch(`/data/processed/${city}/${zone}/nodes.geojson`);
     if (!res.ok) throw new Error(String(res.status));
+    dates.nodes = new Date(res.headers.get("Last-Modified"));
     data = await res.json();
   } catch {
     const cmd = el("code", null, `cascadelab fetch --city ${city} --zone ${zone}`);
@@ -905,6 +1058,7 @@ async function main() {
   try {
     const res = await fetch(`/data/processed/${city}/${zone}/dependencies.geojson`);
     if (res.ok) {
+      dates.liens = new Date(res.headers.get("Last-Modified"));
       const ld = await res.json();
       const all = (ld.features ?? []).filter((l) => l.geometry?.type === "LineString");
       const toCell = (l) => hectareOf.has(l.properties.target);
@@ -941,11 +1095,21 @@ async function main() {
   renderStates(inside);
   setupTabs();
   renderScenario(features, city, zone);
+  const deps = new Map([...(links?.list ?? []), ...(links?.served ?? [])].map((l) => [l.id, l.properties]));
   if (SIM) {
     PADDING.right = 24 + 400 + 16 + 44 + 40; // colonne Cascade à droite
-    const deps = new Map([...(links?.list ?? []), ...(links?.served ?? [])].map((l) => [l.id, l.properties]));
     renderCascade(features, inside, deps);
   }
+  let version = null;
+  try {
+    const res = await fetch(`/data/processed/${city}/${zone}/graph/version.txt`);
+    if (res.ok) version = (await res.text()).trim();
+  } catch {
+    /* graphe pas encore construit */
+  }
+  renderDonnees({ points, deps, meta, dates, version });
+  let afterMode = () => {};
+  setupModes((donnees) => afterMode(donnees));
   // Frise : à chaque instant, l'état des sites (et la carte, branchée plus bas)
   let afterTime = () => {};
   if (SIM) {
@@ -1276,6 +1440,12 @@ async function main() {
   }
   map.on("zoomend", placeLabels);
   map.once("idle", placeLabels);
+
+  // Onglet Données : carte sans état de panne (repères neutres en CSS)
+  afterMode = (donnees) => {
+    if (map.getLayer("liens-cascade")) map.setLayoutProperty("liens-cascade", "visibility", donnees || !linksOn ? "none" : "visible");
+    if (map.getLayer("population")) map.setPaintProperty("population", "fill-color", donnees ? "#93b1c2" : ["case", ["get", "touche"], "#d7a252", "#93b1c2"]);
+  };
 
   // Frise : repères, antennes, hectares et liens de la cascade suivent l'instant choisi
   let downNow = null; // sites en panne au dernier rafraîchissement

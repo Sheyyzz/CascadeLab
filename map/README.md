@@ -127,3 +127,17 @@ touchées OFS, liens activés) et deux vues :
 L'onglet Scénario à gauche garde le nom du scénario, les tirages et le run. Le
 briefing (sous la colonne dans Figma) viendra avec le LLM.
 
+
+## Onglet Données
+
+Le mode « Données » de l'en-tête (maquette Figma « Écran · Données ») montre d'où
+vient ce qui est sur la carte, sans état de panne :
+
+- Sources : une ligne par source des sites (`source` des nœuds : OSM, OFEN, OFCOM,
+  OFS STATPOP, GTFS), avec ses couches, son nombre de sites et sa licence (recopiée de
+  `docs/sources.md`) ; la vérification OFSP des hôpitaux (attributs `ofsp_*`) et la
+  source des durées de panne du scénario (CAIDI ElCom) ;
+- Liens : nombre de liens, estimés ou issus d'une donnée, puis une ligne par règle
+  avec sa méthode et sa référence (champs de `dependencies.geojson`) ;
+- Version des données : zone, version du graphe (`graph/version.txt`), dates des
+  fichiers des sites et des liens (date du fichier sur le disque) et de la simulation.

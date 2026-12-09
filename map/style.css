@@ -374,3 +374,29 @@ a { color: inherit; }
 .frise-graduations { display: flex; justify-content: space-between; padding: 0 2px; }
 /* les mentions passent au-dessus de la frise */
 .avec-frise .credits { bottom: calc(var(--marge) + 151px + var(--gouttiere)); }
+
+/* Onglet Données (Figma « Écran · Données ») */
+.donnees-gauche, .donnees-droite {
+  position: absolute; top: calc(var(--marge) + 50px + var(--gouttiere)); bottom: var(--marge); display: none;
+}
+.donnees-gauche { left: var(--marge); width: 360px; flex-direction: column; gap: 12px; }
+.donnees-droite { right: var(--marge); width: 400px; flex-direction: column; gap: var(--gouttiere); }
+.donnees-droite > .card { display: flex; flex-direction: column; gap: 12px; }
+.donnees-droite > .card:first-child { flex: 1; min-height: 0; }
+.mode-donnees .donnees-gauche, .mode-donnees .donnees-droite { display: flex; }
+.mode-donnees .col-left, .mode-donnees #cascade, .mode-donnees #frise { display: none; }
+.mode-donnees .controles, .mode-donnees .credits { right: calc(var(--marge) + 400px + var(--gouttiere)); }
+.mode-donnees .credits { bottom: var(--marge); }
+.donnees-gauche p, .donnees-droite p { margin: 0; }
+.donnees-liste {
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 14px;
+}
+.donnees-liste::-webkit-scrollbar { display: none; }
+.donnees-liste li { display: flex; flex-direction: column; gap: 3px; }
+.donnees-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.donnees-detail .chip { color: var(--texte); padding: 2px 8px; }
+.donnees-version { display: flex; flex-direction: column; gap: 6px; }
+.donnees-version .row > span:last-child { text-align: right; }
+/* la carte sans état de panne */
+.mode-donnees .pin.panne .halo { background: rgba(255, 255, 255, 0.5); }
+.mode-donnees .pin.panne .dot { background: var(--blanc); color: var(--graphite); }
