@@ -49,3 +49,9 @@ keep_tags:
   # eau : ce que pompe une station (water, sewage…), quand OSM le dit
   - substance
   - pumping_station
+
+# Réseau routier, pour la distance par la route (`link_condition: distance_route`,
+# cascadelab/pipeline/sources/routes.py). Classes `highway=*` retenues par
+# Mühlhofer et al. 2023, Table C.1 : « motorway | motorway_link | trunk |
+# trunk_link | primary | primary_link ».
+routes_highway: [motorway, motorway_link, trunk, trunk_link, primary, primary_link]

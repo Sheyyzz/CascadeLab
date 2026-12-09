@@ -97,9 +97,9 @@ def test_resultat_deterministe():
     assert apply_rule(regle(), nodes) == apply_rule(regle(), list(reversed(nodes)))
 
 
-def test_distance_route_ignoree_avant_etape_2():
+def test_distance_route_ignoree_sans_routes():
     links, report = apply_rule(regle(link_condition="distance_route"), [poste("p", 6.6)])
-    assert links == [] and report.skipped
+    assert links == [] and "routes absentes" in report.skipped
 
 
 @pytest.mark.parametrize(

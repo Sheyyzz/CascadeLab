@@ -2,7 +2,9 @@
 
 Formules (détail et sources dans `docs/liens-automatiques.md`) :
 
-- distance d(i, j) : haversine, `cascadelab.core.geo.distance_m` ;
+- distance d(i, j) : haversine, `cascadelab.core.geo.distance_m` ; ou, pour
+                    `distance_route`, plus court chemin par les routes (Dijkstra,
+                    `cascadelab.core.routes`) ;
 - candidats   S(j) = { i : d(i, j) ≤ D_max }, triés par distance croissante ;
 - liens       j est relié à ses k premiers candidats (k = `n_links`, « all » = tous) ;
 - redondance  les liens d'une même cible et d'une même règle forment un groupe,
@@ -27,11 +29,12 @@ from cascadelab.core.model import (
     Node,
     OperatingState,
 )
+from cascadelab.core.routes import RoadGraph
 
 ALL = "all"
 REFERENCES = {
     "distance": "Mühlhofer et al. 2023, Table 1",
-    "distance_route": "Mühlhofer et al. 2023, Table 1",
+    "distance_route": "Mühlhofer et al. 2023, Table 1 et annexe C.1.3 (Dijkstra)",
 }
 
 
@@ -126,8 +129,32 @@ def check_rule(rule: dict[str, Any]) -> None:
         raise ValueError(f"Règle {rid} : min_sources doit être entre 1 et n_links.")
 
 
-def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedLink], RuleReport]:
-    """Liens d'une règle. Déterministe : mêmes sites, mêmes liens."""
+def _road_distances(
+    targets: list[Node], sources: list[Node], roads: RoadGraph, d_max: float
+) -> dict[str, list[tuple[float, str]]]:
+    """Distance par la route de chaque cible à chaque source joignable en moins de D_max.
+
+    Chaque site est rattaché au nœud routier le plus proche ; un Dijkstra part de
+    chaque source (elles sont moins nombreuses que les cibles), arrêté à D_max.
+    """
+    snap_t = roads.nearest([(t.lon, t.lat) for t in targets])
+    snap_s = roads.nearest([(s.lon, s.lat) for s in sources])
+    out: dict[str, list[tuple[float, str]]] = {t.id: [] for t in targets}
+    for s, (s_node, _) in zip(sources, snap_s, strict=True):
+        lengths = roads.lengths_from(s_node, d_max)
+        for t, (t_node, _) in zip(targets, snap_t, strict=True):
+            if t_node in lengths and s.id != t.id:
+                out[t.id].append((lengths[t_node], s.id))
+    return out
+
+
+def apply_rule(
+    rule: dict[str, Any], nodes: list[Node], roads: RoadGraph | None = None
+) -> tuple[list[EstimatedLink], RuleReport]:
+    """Liens d'une règle. Déterministe : mêmes sites, mêmes liens.
+
+    `roads` : réseau routier, nécessaire aux règles `link_condition: distance_route`.
+    """
     check_rule(rule)
     rid = rule["id"]
     # Les sites de la marge de recherche (`hors_zone`) ne servent que de sources :
@@ -135,8 +162,9 @@ def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedL
     targets = [n for n in nodes if _matches(n, rule["target"]) and not n.attrs.get("hors_zone")]
     sources = [n for n in nodes if _matches(n, rule["source"])]
 
-    if rule.get("link_condition", "distance") == "distance_route":
-        reason = "distance par la route pas encore disponible (couche transports, étape 2)"
+    by_road = rule.get("link_condition", "distance") == "distance_route"
+    if by_road and not roads:
+        reason = "routes absentes : relancer `cascadelab fetch` pour les télécharger"
         return [], RuleReport(rid, 0, len(targets), (), skipped=reason)
 
     for found, sel in ((targets, rule["target"]), (sources, rule["source"])):
@@ -150,13 +178,17 @@ def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedL
     method = describe(rule)
     ref = REFERENCES[rule.get("link_condition", "distance")]
 
+    on_road = _road_distances(targets, sources, roads, d_max) if by_road and roads else {}
     links: list[EstimatedLink] = []
     unlinked: list[str] = []
     for t in targets:
         # toutes les sources, triées par distance (égalités départagées par l'id)
-        ranked = sorted(
-            ((distance_m(s.lon, s.lat, t.lon, t.lat), s.id) for s in sources if s.id != t.id),
-        )
+        if by_road:
+            ranked = sorted(on_road[t.id])
+        else:
+            ranked = sorted(
+                (distance_m(s.lon, s.lat, t.lon, t.lat), s.id) for s in sources if s.id != t.id
+            )
         within = [(d, sid) for d, sid in ranked if d <= d_max]
         if not within:
             unlinked.append(t.id)
@@ -183,7 +215,7 @@ def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedL
 
 
 def estimate_dependencies(
-    nodes: list[Node], rules: list[dict[str, Any]]
+    nodes: list[Node], rules: list[dict[str, Any]], roads: RoadGraph | None = None
 ) -> tuple[list[EstimatedLink], list[RuleReport]]:
     """Applique toutes les règles actives (`enabled` absent ou vrai)."""
     links: list[EstimatedLink] = []
@@ -191,7 +223,7 @@ def estimate_dependencies(
     for rule in rules:
         if rule.get("enabled", True) is False:
             continue
-        rule_links, report = apply_rule(rule, nodes)
+        rule_links, report = apply_rule(rule, nodes, roads)
         links.extend(rule_links)
         reports.append(report)
     return links, reports
