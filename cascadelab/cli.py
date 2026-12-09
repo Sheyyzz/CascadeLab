@@ -45,13 +45,26 @@ def config(city: CityOpt = None) -> None:
     typer.echo(yaml.safe_dump(load_city(city), allow_unicode=True, sort_keys=False))
 
 
-ZoneOpt = Annotated[str, typer.Option(help="demo (quartier de démo) ou ville (ville entière).")]
+ZoneOpt = Annotated[
+    str | None,
+    typer.Option(
+        help="demo (quartier de démo) ou ville (ville entière). "
+        "Par défaut : la zone du dernier fetch de la ville."
+    ),
+]
+
+
+def _zone(conf: dict, zone: str | None) -> str:
+    """La zone demandée, sinon celle du dernier `fetch` de la ville (demo si aucun)."""
+    from cascadelab.pipeline.run import active_zone, city_slug
+
+    return zone or active_zone(city_slug(conf))
 
 
 @app.command()
 def fetch(
     city: CityOpt = None,
-    zone: ZoneOpt = "demo",
+    zone: ZoneOpt = None,
     offline: Annotated[
         bool, typer.Option(help="Relire les données déjà téléchargées sans réseau.")
     ] = False,
@@ -65,7 +78,8 @@ def fetch(
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     try:
-        report = fetch_city(load_city(city), zone, offline=offline)
+        conf = load_city(city)
+        report = fetch_city(conf, _zone(conf, zone), offline=offline)
     except urllib.error.URLError as e:
         typer.echo(f"Source injoignable ({e.reason}). Réessayer plus tard.", err=True)
         raise typer.Exit(code=1) from e
@@ -105,12 +119,14 @@ def fetch(
 
 
 @app.command()
-def liens(city: CityOpt = None, zone: ZoneOpt = "demo") -> None:
+def liens(city: CityOpt = None, zone: ZoneOpt = None) -> None:
     """Estime automatiquement les liens entre sites (règles de config/dependency_rules.yaml)."""
     from cascadelab.pipeline.run import link_city
 
+    conf = load_city(city)
+    zone = _zone(conf, zone)
     try:
-        report = link_city(load_city(city), zone)
+        report = link_city(conf, zone)
     except FileNotFoundError as e:
         typer.echo(
             f"Pas encore de sites : {e.filename}. Lancer d'abord : cascadelab fetch --zone {zone}",
@@ -133,7 +149,7 @@ def liens(city: CityOpt = None, zone: ZoneOpt = "demo") -> None:
 @app.command("map")
 def carte(
     city: CityOpt = None,
-    zone: ZoneOpt = "demo",
+    zone: ZoneOpt = None,
     port: Annotated[int, typer.Option(help="Port local (127.0.0.1).")] = 8000,
     ouvrir: Annotated[
         bool, typer.Option("--ouvrir/--sans-ouvrir", help="Ouvrir le navigateur.")
@@ -148,6 +164,7 @@ def carte(
     from cascadelab.pipeline.run import city_slug, data_dir
 
     conf = load_city(city)
+    zone = _zone(conf, zone)
     slug, zone_slug = city_slug(conf), resolve_zone(conf, zone).slug
     nodes = data_dir() / "processed" / slug / zone_slug / "nodes.geojson"
     if not nodes.exists():
@@ -202,9 +219,10 @@ def _graph_or_exit(conf: dict, zone: str, rebuild: bool = False):
 
 
 @app.command()
-def build(city: CityOpt = None, zone: ZoneOpt = "demo") -> None:
+def build(city: CityOpt = None, zone: ZoneOpt = None) -> None:
     """Assemble le graphe (sites + liens estimés) et l'exporte en Parquet."""
-    g = _graph_or_exit(load_city(city), zone, rebuild=True)
+    conf = load_city(city)
+    g = _graph_or_exit(conf, _zone(conf, zone), rebuild=True)
     typer.echo(f"{len(g.nodes)} sites, {len(g.dependencies)} liens · version {g.version}")
     typer.echo(f"Écrit : {g.directory}")
 
@@ -214,7 +232,7 @@ def simulate(
     scenario: Annotated[Path, typer.Argument(exists=True, help="Fichier scenarios/*.yaml.")],
     model: Annotated[str, typer.Option(help="monte_carlo (gnn à l'étape 3).")] = "monte_carlo",
     city: CityOpt = None,
-    zone: ZoneOpt = "demo",
+    zone: ZoneOpt = None,
     runs: Annotated[int | None, typer.Option(help="Nombre de tirages (remplace n_runs).")] = None,
     seed: Annotated[int | None, typer.Option(help="Graine (remplace celle du scénario).")] = None,
     top: Annotated[int, typer.Option(help="Nombre de lignes affichées.")] = 15,
@@ -231,6 +249,7 @@ def simulate(
         _a_venir("étape 3 : GNN")
     raw = load_scenario_file(scenario)
     conf = load_city(city or raw.get("city"))
+    zone = _zone(conf, zone)
     g = _graph_or_exit(conf, zone)
     try:
         repair = load_repair_defaults(load_repair_conf(), str(conf.get("country", "")))
