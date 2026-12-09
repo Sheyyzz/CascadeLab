@@ -177,3 +177,13 @@ vient ce qui est sur la carte, sans état de panne :
   avec sa méthode et sa référence (champs de `dependencies.geojson`) ;
 - Version des données : zone, version du graphe (`graph/version.txt`), dates des
   fichiers des sites et des liens (date du fichier sur le disque) et de la simulation.
+
+## Onglet Cyber range (étape 4)
+
+Lit `data/processed/<ville>/<zone>/cyber.json`, écrit par `cascadelab cyber pont`
+(voir `cyber-range/`). À gauche, les cibles du lab (compromise ou saine, preuve,
+nœuds du graphe touchés) et l'état des automates ; à droite, les étapes ATT&CK de
+l'attaque, les alertes et le résumé du copilote SOC. La carte et la frise montrent
+la cascade déclenchée par l'attaque (dernière simulation). L'adresse garde le mode
+(`#cyber`) et, tant que l'onglet est ouvert, la page relit `cyber.json` toutes les
+5 s et se recharge quand le pont lance une nouvelle cascade.

@@ -5,6 +5,7 @@
 
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.mjs";
 import { setView3d, setBuildings } from "./ville3d.js";
+import { initCyber } from "./cyber.js";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const SLUG = /^[a-z0-9-]+$/;
@@ -1202,7 +1203,7 @@ function renderDonnees({ points, deps, meta, dates, version }) {
   }
 }
 
-// Modes de l'en-tête : Simulation / Données (Cyber range à venir)
+// Modes de l'en-tête : Simulation / Données / Cyber range (#cyber dans l'adresse)
 function setupModes(onChange) {
   const modes = [...document.querySelectorAll(".topbar .seg[data-mode]")];
   for (const b of modes)
@@ -1212,9 +1213,11 @@ function setupModes(onChange) {
         if (o === b) o.setAttribute("aria-current", "page");
         else o.removeAttribute("aria-current");
       }
-      const donnees = b.dataset.mode === "donnees";
-      document.body.classList.toggle("mode-donnees", donnees);
-      onChange(donnees);
+      const mode = b.dataset.mode;
+      document.body.classList.toggle("mode-donnees", mode === "donnees");
+      document.body.classList.toggle("mode-cyber", mode === "cyber");
+      history.replaceState(null, "", mode === "simulation" ? location.pathname + location.search : `#${mode}`);
+      onChange(mode === "donnees", mode);
     });
 }
 
@@ -1343,7 +1346,11 @@ async function main() {
   }
   renderDonnees({ points, deps, meta, dates, version });
   let afterMode = () => {};
-  setupModes((donnees) => afterMode(donnees));
+  const cyberMode = await initCyber(city, zone, SIM?.run_id);
+  setupModes((donnees, mode) => {
+    cyberMode(mode);
+    afterMode(donnees);
+  });
   // Frise : à chaque instant, l'état des sites (et la carte, branchée plus bas)
   let afterTime = () => {};
   if (SIM) {
@@ -1848,6 +1855,8 @@ async function main() {
       map.setFilter("population", donnees || !SIM ? ["==", 1, 1] : ["get", "touche"]);
     }
   };
+  // mode demandé par l'adresse (#donnees, #cyber) : gardé quand la page se recharge
+  document.querySelector(`.topbar .seg[data-mode="${location.hash.slice(1)}"]`)?.click();
 
   // Frise : repères, antennes, hectares et liens de la cascade suivent l'instant choisi
   let downNow = null; // sites en panne au dernier rafraîchissement

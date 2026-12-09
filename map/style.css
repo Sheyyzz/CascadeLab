@@ -447,3 +447,26 @@ a { color: inherit; }
 .pin { transition: opacity 0.2s, transform 0.2s; }
 .attenue:not(.mode-donnees) .pin:not(.panne):not(.selected) { opacity: 0.45; transform: scale(0.8); }
 .attenue:not(.mode-donnees) .site:has(.pin:not(.panne):not(.selected)) .pin-label { opacity: 0.6; }
+
+/* Onglet Cyber range : la carte et la frise gardent la cascade de l'attaque */
+.cyber-gauche, .cyber-droite {
+  position: absolute; top: calc(var(--marge) + var(--haut) + var(--gouttiere)); display: none;
+}
+.cyber-gauche { left: var(--marge); bottom: var(--marge); width: var(--gauche); flex-direction: column; gap: var(--gouttiere); }
+.cyber-gauche > .card { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.cyber-gauche > .card:first-child { flex: 1; }
+.cyber-droite {
+  right: var(--marge); bottom: var(--marge); width: var(--droite); flex-direction: column; gap: 10px;
+}
+.mode-cyber .cyber-gauche, .mode-cyber .cyber-droite { display: flex; }
+.mode-cyber .col-left, .mode-cyber #cascade { display: none; }
+.mode-cyber .controles, .mode-cyber .credits { right: calc(var(--marge) + var(--droite) + var(--gouttiere)); }
+.mode-cyber .frise { left: calc(var(--marge) + var(--gauche) + var(--gouttiere)); }
+.cyber-gauche p, .cyber-droite p { margin: 0; }
+.cyber-gauche .chrono, .cyber-droite .chrono { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: 0; padding: 0; list-style: none; }
+.cyber-droite .chrono[hidden] { display: none; }
+.chrono-point.sain { background: var(--normal); }
+.chrono-point.moyen { background: var(--acier); }
+.cyber-copilote { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(66, 66, 66, 0.1); padding-top: 10px; max-height: 40%; overflow-y: auto; scrollbar-width: none; }
+.chrono > li.vide { display: block; padding: 0; }
+.chrono > li.vide::before { display: none; }
