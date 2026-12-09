@@ -8,8 +8,9 @@ const DECK_URL = "https://unpkg.com/deck.gl@9.4.2/dist.min.js";
 const BUILDINGS_URL = "https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json";
 // Relief : tuiles libres Mapterhorn (swissALTI3D en Suisse), TileJSON officiel
 const TERRAIN_URL = "https://tiles.mapterhorn.com/tilejson.json";
-// Service de transformation de swisstopo (REFRAME, rapport de géodésie 16-03)
-const REFRAME = "https://geodesy.geo.admin.ch/reframe";
+// Couleur unie des bâtiments : #D5DEE3 de la charte (au lieu des toits et façades
+// colorés de swisstopo), mat et non métallique (matériau PBR de glTF 2.0)
+const BUILDING_MATERIAL = { baseColorFactor: [0xd5 / 255, 0xde / 255, 0xe3 / 255, 1], metallicFactor: 0, roughnessFactor: 1 };
 const PITCH_3D = 60; // inclinaison de la caméra en 3D (limite par défaut de MapLibre : 60°)
 
 let overlay = null;
@@ -34,32 +35,12 @@ async function getJSON(url) {
   return res.json();
 }
 
-// Les bâtiments sont en hauteur ellipsoïdale (WGS84), le relief en altitude au-dessus
-// du géoïde. On demande à swisstopo l'altitude (LHN95) d'un point situé à 0 m sur
-// l'ellipsoïde au centre de la vue : c'est le décalage à appliquer aux bâtiments
-// (environ −50 m en Suisse). WGS84 → LV95 + hauteur Bessel, puis Bessel → LHN95.
-async function geoidOffset([lon, lat]) {
-  const a = await getJSON(`${REFRAME}/wgs84tolv95?easting=${lon}&northing=${lat}&altitude=0&format=json`);
-  const b = await getJSON(
-    `${REFRAME}/besseltolhn95?easting=${a.easting}&northing=${a.northing}&altitude=${a.altitude}&format=json`,
-  );
-  const dz = Number(b.altitude);
-  if (!Number.isFinite(dz)) throw new Error("réponse REFRAME sans altitude");
-  return dz;
-}
-
 async function createBuildings(map, onError) {
   const deck = await loadDeck();
   // deck.gl ne signale pas un tileset.json injoignable : on le vérifie avant
   await getJSON(BUILDINGS_URL).catch((err) => {
     throw new Error(`bâtiments swisstopo injoignables (${err.message})`);
   });
-  let dz = 0;
-  try {
-    dz = await geoidOffset(map.getCenter().toArray());
-  } catch (err) {
-    console.warn("CascadeLab : décalage du géoïde non obtenu, bâtiments sans correction d'altitude", err);
-  }
   // erreur de deck.gl (jeu de bâtiments injoignable, réseau bloqué…) : message à l'écran
   overlay = new deck.MapLibreOverlay({
     interleaved: true,
@@ -70,9 +51,9 @@ async function createBuildings(map, onError) {
   buildingsProps = {
     id: "batiments",
     data: BUILDINGS_URL,
-    // recale chaque tuile sur le relief (voir geoidOffset)
+    // même matériau pour toute la tuile, avant que deck.gl ne la dessine
     onTileLoad: (tile) => {
-      if (tile.content?.cartographicOrigin) tile.content.cartographicOrigin[2] += dz;
+      for (const m of tile.content?.gltf?.materials ?? []) m.pbrMetallicRoughness = { ...BUILDING_MATERIAL };
     },
     onTileError: (tile, url, msg) => console.warn("CascadeLab : tuile 3D non chargée", url, msg),
   };

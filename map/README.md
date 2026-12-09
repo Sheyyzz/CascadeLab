@@ -57,13 +57,15 @@ les informations de zone, sans retélécharger.
 
 ## Étape 2 : ville entière et 3D
 
+- Chronologie du Scénario : les sites du même type tombés au même moment et de
+  la même façon tiennent sur une ligne (« 120 antennes ») qui se déplie au clic.
 - Au lancement, seules les couches **Énergie**, **Santé** et **Liens** sont affichées ;
   les autres (eau, télécoms, transports, population, bâtiments 3D, hors zone…)
   s'allument avec l'œil du panneau Couches (`SHOWN_AT_START` dans `app.js`).
 
 - Boutons **2D / 3D** sous le zoom, et **N** pour remettre le nord en haut. En 3D, la
   carte s'incline, le relief apparaît (Mapterhorn) et les bâtiments de swisstopo
-  (couche « Bâtiments 3D », qu'on peut couper). Les repères se lèvent sur une tige
+  (couche « Bâtiments 3D », qu'on peut couper), en gris clair uni de la charte (`BUILDING_MATERIAL` dans `ville3d.js`). Les repères se lèvent sur une tige
   dont le pied marque la position du site. Clic droit + glisser pour tourner.
 - Nouveaux groupes dans Couches : **Eau**, **Télécoms** et **Transports** (sites
   rangés par leur couche `layer`), **Population** (une case de 100 m par hectare
@@ -73,9 +75,16 @@ les informations de zone, sans retélécharger.
   Scénario les personnes touchées (`people_affected` de `simulation.json`).
 - Les liens poste → hectare ne sont pas tracés (trop nombreux) : ils servent aux
   totaux d'habitants.
+- **Antennes regroupées** (groupe Télécoms, `GROUPED` dans `app.js`) : plusieurs
+  antennes sont souvent sur le même toit. Les repères proches à l'écran
+  (`CLUSTER_RADIUS_PX`) fusionnent en un seul qui affiche leur nombre, orange si
+  l'une est en panne ; un clic zoome pour les séparer (regroupement de points de
+  MapLibre, jusqu'au zoom `CLUSTER_MAX_ZOOM`). Leurs liens ne sont tracés que pour
+  le site sélectionné, la fiche les résume (« 120 antennes »).  Seul l'affichage
+  change : le graphe et les règles restent les mêmes.
 
-La 3D a besoin d'accéder à `3d.geo.admin.ch`, `tiles.mapterhorn.com`,
-`geodesy.geo.admin.ch` et `unpkg.com`. Si les bâtiments ne chargent pas, la page
+La 3D a besoin d'accéder à `3d.geo.admin.ch`, `tiles.mapterhorn.com`
+et `unpkg.com`. Si les bâtiments ne chargent pas, la page
 le dit ; la 2D marche sans eux.
 
 La frise temporelle et le lancement d'un scénario depuis la page arrivent ensuite.
