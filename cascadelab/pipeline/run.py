@@ -263,6 +263,16 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
     if hospitals is not None:
         nodes = hospitals[0]
     nodes = strip_outlines(nodes)
+    # Sites sans nom : rue OSM la plus proche, pour l'affichage (pipeline/sources/rues.py).
+    # Rues de la zone et de la marge des postes électriques (les sites sans nom sont
+    # surtout des postes) ; au-delà, la carte numérote les sites.
+    from cascadelab.pipeline.sources.rues import fetch_streets, name_by_street
+
+    streets_dir = data_dir() / "raw" / slug / zone.slug / "rues"
+    if not offline:
+        margin = buffers.get(Layer.ENERGIE, 0.0)
+        fetch_streets(zone.expanded(margin), streets_dir, settings.get("osm"))
+    nodes = name_by_street(nodes, streets_dir)
 
     out = data_dir() / "processed" / slug / zone.slug / "nodes.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)

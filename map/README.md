@@ -127,6 +127,35 @@ touchées OFS, liens activés) et deux vues :
 L'onglet Scénario à gauche garde le nom du scénario, les tirages et le run. Le
 briefing (sous la colonne dans Figma) viendra avec le LLM.
 
+## Noms, clics et lisibilité
+
+- Noms des sites : nom OSM (ou désignation OFEN), sinon nom OSM du poste fusionné,
+  sinon « Poste — rue OSM la plus proche » (`rue_proche`, écrit par `cascadelab
+  fetch`, voir `cascadelab/pipeline/sources/rues.py`), sinon « Poste électrique #1 ».
+  Un nom généré est signalé dans la fiche (« nom généré », détail au survol). C'est
+  un libellé d'affichage : il n'entre dans aucun calcul.
+- Instants : « Début (0 min) », puis « +56 min », « +1 h 41 ». La chronologie est
+  rangée sous des étapes (« Début de la panne », « Propagation », « Rétablissement
+  partiel », « Retour à la normale ») qui reprennent les instants médians de
+  `simulation.json` (`t_min`, `r_min`). Chaque point de la frise ouvre la liste des
+  sites tombés ou rétablis à cet instant (survol ; clic : la frise s'y place).
+- Un clic sur un nom de site, où qu'il soit (frise, chronologie, liens activés,
+  fiche) : fiche ouverte, carte centrée (grappe d'antennes séparée), liens amont et
+  aval tracés, couche du site montrée le temps de la sélection si son œil était
+  fermé. Dans « Liens activés », un clic sur « Source → Cible » surligne l'arête et
+  cadre ses deux extrémités. La fiche sépare « Dépend de (amont) » et « Alimente /
+  impacte (aval) ».
+- Population : un clic sur une ligne « Population » de la chronologie allume la
+  couche, cadre les hectares et les surligne ; un clic sur une case ouvre sa fiche
+  (habitants, état, retour, poste qui l'alimente). Dans la fiche d'un poste,
+  « Population desservie » surligne sa zone au survol. Le chiffre affiché est le
+  milieu de la fourchette due au secret statistique de l'OFS (1 à 3 habitants
+  publiés « 3 »), arrondi (« ~6 873 ») ; la fourchette exacte est en infobulle.
+- Pendant une simulation, les repères non touchés sont atténués ; le chiffre « sites
+  touchés » dit combien sont dans des couches masquées. Le compteur de la couche
+  Liens compte les liens toujours tracés (« À la sélection » si tous ne le sont qu'à
+  la sélection d'un site).
+
 
 ## Onglet Données
 

@@ -312,16 +312,22 @@ a { color: inherit; }
 .col-right .chrono { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .col-right .chrono[hidden] { display: none; }
 .chrono::-webkit-scrollbar { display: none; }
-/* une ligne : instant · point sur un fil vertical · texte */
+/* une ligne : point sur un fil vertical · texte ; les étapes en en-têtes */
 .chrono > li {
-  position: relative; display: grid; grid-template-columns: 46px 8px 1fr; gap: 8px;
+  position: relative; display: grid; grid-template-columns: 8px 1fr; gap: 10px;
   align-items: baseline; font-size: 13px; padding-bottom: 12px;
 }
 .chrono > li::before {
-  content: ""; position: absolute; left: 57.5px; top: 10px; bottom: -4px; width: 1px;
+  content: ""; position: absolute; left: 3.5px; top: 10px; bottom: -4px; width: 1px;
   background: rgba(66, 66, 66, 0.15);
 }
-.chrono > li:last-child::before { display: none; }
+.chrono > li:last-child::before, .chrono > li:has(+ .chrono-etape)::before { display: none; }
+.chrono > li.chrono-etape { display: block; padding: 4px 0 8px; font-size: 13px; }
+.chrono > li.chrono-etape:not(:first-child) { border-top: 1px solid rgba(66, 66, 66, 0.1); padding-top: 10px; }
+.chrono > li.chrono-etape::before { display: none; }
+.chrono > li.retour .chrono-point { background: var(--normal); }
+.chrono > li.cliquable { cursor: pointer; }
+.chrono-titre { min-width: 0; }
 .chrono-point { width: 8px; height: 8px; border-radius: 50%; background: var(--crise); align-self: start; margin-top: 5px; z-index: 1; }
 .chrono-t { white-space: nowrap; }
 .chrono > li.initiale .chrono-point { background: var(--graphite); }
@@ -333,8 +339,10 @@ a { color: inherit; }
   display: flex; flex-direction: column; gap: 1px; align-items: flex-start;
   border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
 }
-.chrono-groupe > span:first-child::after { content: " ›"; color: var(--graphite); opacity: 0.5; }
-.chrono-groupe[aria-expanded="true"] > span:first-child::after { content: " ⌄"; }
+.chrono-groupe { display: inline; }
+.chrono-groupe::after { content: " ›"; color: var(--graphite); opacity: 0.5; }
+.chrono-groupe[aria-expanded="true"]::after { content: " ⌄"; }
+.chrono-groupe:hover { text-decoration: underline; text-underline-offset: 2px; }
 .chrono .chrono-noms { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 1px solid rgba(66, 66, 66, 0.15); }
 .chrono .chrono-noms[hidden] { display: none; }
 .chrono .chrono-noms li { display: block; font-size: 12px; }
@@ -359,11 +367,23 @@ a { color: inherit; }
 .frise-temps p { margin: 0; }
 .frise-piste { position: relative; height: 18px; }
 /* points des événements (pannes, retours), sous le curseur */
-.frise-marques { position: absolute; inset: 0 9px; pointer-events: none; }
+.frise-marques { position: absolute; inset: 0 9px; pointer-events: none; z-index: 1; }
 .frise-marque {
-  position: absolute; top: 5px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%;
-  background: var(--blanc); border: 1.5px solid var(--acier); z-index: 1;
+  position: absolute; top: 3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; padding: 0;
+  background: var(--blanc); border: 2px solid var(--acier); pointer-events: auto; cursor: pointer;
 }
+.frise-marque:hover, .frise-marque:focus-visible { border-color: var(--graphite); outline: none; }
+/* infobulle d'une étape : instant et sites concernés */
+.frise-pop {
+  position: fixed; z-index: 30; width: 260px; max-height: 300px; overflow-y: auto; scrollbar-width: none;
+  padding: 12px 14px; border-radius: var(--r-bouton); font-size: 13px;
+  background: var(--verre-fort); border: 1px solid rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: var(--flou); backdrop-filter: var(--flou); box-shadow: var(--ombre);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.frise-pop[hidden] { display: none; }
+.frise-pop p { margin: 0; }
+.frise-pop-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .frise-piste input {
   position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; cursor: pointer;
   -webkit-appearance: none; appearance: none;
@@ -414,3 +434,15 @@ a { color: inherit; }
 .mode-donnees .pin.panne .halo { background: rgba(255, 255, 255, 0.5); }
 .mode-donnees .pin.panne .dot { background: var(--blanc); color: var(--graphite); }
 #cascade-origine { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Nom de site (ou paire de sites) cliquable : même action partout (fiche, carte centrée) */
+.lien-site {
+  border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.lien-site:hover, .lien-site:focus-visible { text-decoration: underline; text-underline-offset: 2px; outline: none; }
+.fiche li.lien .lien-site { white-space: nowrap; }
+.liste-sites .lien-site { display: inline; }
+/* simulation en cours : les repères non touchés s'effacent un peu */
+.attenue:not(.mode-donnees) .pin:not(.panne):not(.selected) { opacity: 0.45; }
+.attenue:not(.mode-donnees) .site:has(.pin:not(.panne):not(.selected)) .pin-label { opacity: 0.6; }
