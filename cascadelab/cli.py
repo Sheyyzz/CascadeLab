@@ -260,7 +260,13 @@ def simulate(
         for p in impact.risk_paths[: min(top, 5)]:
             chemin = " → ".join(names[x] for x in p["path"])
             typer.echo(f"  DR {p['cumulative_risk']:5.2f}  L {p['likelihood']:.2f}  {chemin}")
+    from cascadelab.core.geo import resolve_zone
+    from cascadelab.engine.runs import map_summary, write_map_summary
+
+    folder = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
+    write_map_summary(folder, map_summary(record, sc, impact, g.dependencies))
     typer.echo(f"\nRun : {out} (version des données {record.data_version})")
+    typer.echo(f"Sur la carte : cascadelab map --city {city_slug(conf)} --zone {zone}")
 
 
 if __name__ == "__main__":

@@ -137,8 +137,8 @@ a { color: inherit; }
 }
 .pin .dot svg { width: 12px; height: 12px; }
 .pin.hors-zone { opacity: 0.6; }
-.pin.crise .halo { background: rgba(215, 162, 82, 0.35); }
-.pin.crise .dot { background: var(--crise); color: var(--blanc); }
+.pin.crise .halo, .pin.panne .halo { background: rgba(215, 162, 82, 0.35); }
+.pin.crise .dot, .pin.panne .dot { background: var(--crise); color: var(--blanc); }
 .pin.reparation .halo { background: rgba(162, 194, 231, 0.35); }
 .pin.reparation .dot { background: var(--reparation); }
 .pin.selected::after {
@@ -229,3 +229,19 @@ a { color: inherit; }
 .lien-info p:last-child { margin: 0; }
 /* seulement au survol : rien ne reste affiché après un clic ou en passant d'un lien à l'autre */
 .fiche li.lien:hover .lien-info { display: block; }
+
+/* Onglets du panneau gauche */
+#panel-couches, #panel-scenario { display: flex; flex-direction: column; gap: 12px; }
+#panel-couches[hidden], #panel-scenario[hidden] { display: none; }
+#panel-scenario p { margin: 0; }
+.commande {
+  font-size: 12px; background: var(--puce); border-radius: 8px; padding: 6px 8px; overflow-wrap: anywhere;
+}
+
+/* Onglet Scénario : dernière simulation */
+.scenario-head { display: flex; flex-direction: column; gap: 2px; }
+.titre-liste { margin-top: 4px !important; }
+.chrono { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; scrollbar-width: none; }
+.chrono::-webkit-scrollbar { display: none; }
+.chrono li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: baseline; font-size: 13px; }
+.chrono-txt { display: flex; flex-direction: column; gap: 1px; }
