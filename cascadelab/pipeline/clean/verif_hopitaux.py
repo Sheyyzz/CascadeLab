@@ -120,8 +120,6 @@ def verify_hospitals(
                 ofsp_etablissement=s.establishment,
                 ofsp_type=f"{s.type_code} · {s.type_label}".strip(" ·"),
             )
-        elif osm_address(n) is None and OUTLINE_KEY not in n.attrs:
-            reason = f"Absent de la liste OFSP{year} (ni adresse ni contour dans OSM)"
         else:
             reason = f"Absent de la liste OFSP{year}"
         attrs.update(ofsp_statut="reclasse", ofsp_raison=reason)

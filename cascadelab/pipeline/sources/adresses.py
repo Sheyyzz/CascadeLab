@@ -80,12 +80,12 @@ class Address:
         number = a["number"].replace(" ", "").lower()
         return cls(a["street"], number, loc["npa"], loc["town"])
 
-    def same_building(self, other: Address, compare_npa: bool = False) -> bool:
+    def same_building(self, other: Address) -> bool:
+        """Même rue, même numéro, même localité (le NPA n'est pas comparé)."""
         return (
             same_text(self.street, other.street)
             and self.number == other.number
             and same_text(self.town, other.town)
-            and (not compare_npa or self.npa == other.npa)
         )
 
     def text(self) -> str:
