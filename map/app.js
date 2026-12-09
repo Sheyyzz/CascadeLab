@@ -76,7 +76,7 @@ let T_NOW = null; // instant choisi sur la frise, en minutes depuis T0 (null : p
 let hectareOf = new Map(); // id → propriétés des hectares de population
 
 // Espace occupé par les panneaux, pour cadrer la carte à côté
-const PADDING = { top: 100, bottom: 70, left: 24 + 360 + 40, right: 24 + 44 + 40 };
+const PADDING = { top: 80, bottom: 60, left: 20 + 320 + 40, right: 20 + 44 + 40 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -724,6 +724,7 @@ function renderCascade(features, inside, deps) {
   const links = (SIM.links ?? []).map(linkParts);
 
   const initial = SIM.initial ?? [];
+  $("cascade-origine").title = initial.map(nameOf).join(", ");
   $("cascade-origine").textContent = initial.length
     ? `${initial.slice(0, 2).map(nameOf).join(", ")}${initial.length > 2 ? ` +${initial.length - 2}` : ""} · panne de départ`
     : SIM.scenario;
@@ -736,7 +737,7 @@ function renderCascade(features, inside, deps) {
   const stats = $("cascade-stats");
   for (const [value, label] of [
     [`${fmt(nSites)} / ${fmt(inside.length)}`, "sites touchés"],
-    [people, "personnes touchées"],
+    [people, "personnes"],
     [fmt(links.length), "liens activés"],
   ]) {
     const d = el("div");
@@ -767,7 +768,7 @@ function renderCascade(features, inside, deps) {
   for (const { kind, s, ids } of rows) {
     const n = ids.length;
     const suite = s.p < 1 ? ` · ${pct(s.p)}` : ""; // le retour se lit sur la frise
-    const t = s.t_min != null ? instant(s.t_min) : "–";
+    const t = s.t_min == null ? "–" : Math.round(s.t_min) === 0 ? "T0" : ecart(s.t_min);
     if (kind === HECTARE) {
       chrono.append(cascadeRow({ t, title: `Population · ${habitants(ids.map((i) => hectareOf.get(i)))}`, detail: `zones desservies (OFS)${suite}`, puce: "population" }));
       continue;
@@ -778,13 +779,16 @@ function renderCascade(features, inside, deps) {
     const types = [...new Set(into.map((l) => l.props.type).filter(Boolean))];
     const what = n === 1 ? nameOf(ids[0]) : `${fmt(n)} ${kindLabel(kind, n)}`;
     const from = sources.length === 1 ? nameOf(sources[0]) : `${fmt(sources.length)} sources`;
+    // « initiale » : panne du scénario, ou site hors service dès le départ (moins de
+    // sources que son seuil θ), que le moteur classe aussi en panne initiale
     const initiale = s.mode === "initiale";
+    const horsService = initiale && !initial.includes(ids[0]);
     chrono.append(
       cascadeRow({
         t,
         initiale,
-        title: `${what} · ${MODES[s.mode] ?? s.mode}`,
-        detail: (initiale || !sources.length ? `scénario ${SIM.scenario}` : `${from} → ${n === 1 ? nameOf(ids[0]) : kindLabel(kind, n)}`) + suite,
+        title: `${what} · ${horsService ? "hors service dès le départ" : (MODES[s.mode] ?? s.mode)}`,
+        detail: (horsService ? "moins de sources que son seuil θ" : initiale || !sources.length ? `scénario ${SIM.scenario}` : `${from} → ${n === 1 ? nameOf(ids[0]) : kindLabel(kind, n)}`) + suite,
         puce: initiale ? groupOf(byId.get(ids[0])?.properties ?? {}).label.toLowerCase() : types.join(", "),
         names: ids.map(nameOf),
       }),
@@ -805,7 +809,7 @@ function renderCascade(features, inside, deps) {
     const n = ls.length;
     ul.append(
       cascadeRow({
-        t: SIM.sites[target]?.t_min != null ? instant(SIM.sites[target].t_min) : "–",
+        t: SIM.sites[target]?.t_min == null ? "–" : Math.round(SIM.sites[target].t_min) === 0 ? "T0" : ecart(SIM.sites[target].t_min),
         title: `${nameOf(source)} → ${n === 1 ? nameOf(target) : `${fmt(n)} ${kindLabel(kindOf(target), n)}`}`,
         detail: `${props.origin === "donnee" ? "donnée" : "estimé"}${props.method ? ` · ${props.method}` : ""}`,
         puce: props.type,
@@ -1097,7 +1101,7 @@ async function main() {
   renderScenario(features, city, zone);
   const deps = new Map([...(links?.list ?? []), ...(links?.served ?? [])].map((l) => [l.id, l.properties]));
   if (SIM) {
-    PADDING.right = 24 + 400 + 16 + 44 + 40; // colonne Cascade à droite
+    PADDING.right = 20 + 320 + 16 + 44 + 40; // colonne Cascade à droite
     renderCascade(features, inside, deps);
   }
   let version = null;
@@ -1113,7 +1117,7 @@ async function main() {
   // Frise : à chaque instant, l'état des sites (et la carte, branchée plus bas)
   let afterTime = () => {};
   if (SIM) {
-    PADDING.bottom = 24 + 151 + 40; // la frise occupe le bas de l'écran
+    PADDING.bottom = 20 + 112 + 40; // la frise occupe le bas de l'écran
     renderFrise(() => {
       renderStates(inside);
       afterTime();
