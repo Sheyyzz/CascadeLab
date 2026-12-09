@@ -39,12 +39,16 @@ const KINDS = {
   ambulance_station: ["base d'ambulances", "bases d'ambulances"],
 };
 
-// États de Rinaldi et al. (2001). Étape 1 : tout est « normal ».
+// États affichés. Étape 1 : un site est normal ou en panne dans la dernière simulation
+// (`cascadelab simulate`) ; la réparation arrive à l'étape 2.
 const STATES = [
   { id: "normal", label: "Normal", color: "var(--normal)" },
-  { id: "crise", label: "En crise", color: "var(--crise)" },
+  { id: "panne", label: "En panne", color: "var(--crise)" },
   { id: "reparation", label: "En réparation", color: "var(--reparation)" },
 ];
+// Modes de panne du moteur (Rinaldi et al. 2001)
+const MODES = { initiale: "panne de départ", cascade: "par cascade", cause_commune: "événement local" };
+let SIM = null; // dernière simulation (simulation.json), ou null
 
 // Espace occupé par les panneaux, pour cadrer la carte à côté
 const PADDING = { top: 100, bottom: 70, left: 24 + 360 + 40, right: 24 + 44 + 40 };
@@ -70,7 +74,10 @@ const formatVoltage = (v) => {
 const groupOf = (kind) => GROUPS.find((g) => g.kinds.includes(kind)) ?? OTHER;
 const kindLabel = (kind, n = 1) => (KINDS[kind] ?? [kind, kind])[n > 1 ? 1 : 0];
 const outside = (f) => f.properties.hors_zone === true; // source cherchée autour de la zone
-const stateOf = (f) => (STATES.some((s) => s.id === f.properties.state) ? f.properties.state : "normal");
+const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
+const stateOf = (f) => ((simOf(f)?.p ?? 0) > 0 ? "panne" : "normal");
+const pct = (x) => `${Math.round(x * 1000) / 10} %`.replace(".", ",");
+const duree = (min) => (min < 60 ? `${fmt(Math.round(min))} min` : `${fmt(Math.round((min / 60) * 10) / 10)} h`);
 
 function showError(...parts) {
   const box = $("error");
@@ -197,6 +204,17 @@ function buildFiche(f, links) {
     wrap.append(el("dt", null, term), el("dd", muted ? "muted" : null, value));
     dl.append(wrap);
   };
+  const sim = simOf(f);
+  if (sim && sim.p > 0) {
+    const ci = sim.p < 1 ? ` (IC 95 % ${pct(sim.ci95[0])} – ${pct(sim.ci95[1])})` : "";
+    const quand = sim.t_min != null ? ` · après ${duree(sim.t_min)}` : "";
+    add(
+      "Simulation",
+      `En panne dans ${pct(sim.p)} des ${fmt(SIM.n_runs)} tirages${ci}${quand} · ${MODES[sim.mode] ?? sim.mode}`,
+    );
+  } else if (SIM) {
+    add("Simulation", "reste en marche", true);
+  }
   if (!links) {
     add("Dépendances", "pas encore estimées : lancer cascadelab liens", true);
   } else {
@@ -263,7 +281,9 @@ function layerRow(label, desc, enabled, onChange) {
 function renderStates(features) {
   const counts = Object.fromEntries(STATES.map((s) => [s.id, 0]));
   for (const f of features) counts[stateOf(f)]++;
-  $("states-total").textContent = `${features.length} sites · état initial`;
+  $("states-total").textContent = SIM
+    ? `${features.length} sites · simulation`
+    : `${features.length} sites · état initial`;
   const bar = $("states-bar");
   bar.setAttribute(
     "aria-label",
@@ -284,6 +304,68 @@ function renderStates(features) {
     li.append(name, el("span", "muted", String(counts[s.id])));
     $("states-legend").append(li);
   }
+}
+
+function renderScenario(features, city, zone) {
+  const panel = $("panel-scenario");
+  panel.replaceChildren();
+  if (!SIM) {
+    panel.append(
+      el("p", "micro muted", "Pas encore de simulation pour cette zone. Lancer :"),
+      el("code", "commande", "cascadelab simulate scenarios/exemple-panne-poste.yaml"),
+      el("p", "micro muted", "puis recharger la page."),
+    );
+    return;
+  }
+  const byId = new Map(features.map((f) => [f.properties.id, f]));
+  const nameOf = (id) => {
+    const f = byId.get(id);
+    return f ? f.properties.name || capitalize(kindLabel(f.properties.kind)) : id;
+  };
+  const head = el("div", "scenario-head");
+  head.append(el("span", "fort", SIM.scenario));
+  head.append(
+    el("span", "micro muted", `${fmt(SIM.n_runs)} tirages · graine ${SIM.seed} · horizon ${duree(SIM.horizon_min)}`),
+  );
+  panel.append(head);
+
+  const fallen = Object.entries(SIM.sites)
+    .filter(([, s]) => s.p > 0)
+    .sort(([a, x], [b, y]) => (x.t_min ?? 0) - (y.t_min ?? 0) || y.p - x.p || nameOf(a).localeCompare(nameOf(b)));
+  panel.append(el("p", "micro muted titre-liste", `Chronologie · ${fallen.length} site${fallen.length > 1 ? "s" : ""} en panne`));
+  const ul = el("ul", "chrono");
+  for (const [id, s] of fallen) {
+    const li = el("li");
+    li.append(el("span", "chrono-t micro muted", s.t_min != null ? duree(s.t_min) : "–"));
+    const txt = el("span", "chrono-txt");
+    txt.append(el("span", null, nameOf(id)));
+    const detail = `${MODES[s.mode] ?? s.mode}${s.p < 1 ? ` · ${pct(s.p)}` : ""}`;
+    txt.append(el("span", "micro muted", detail));
+    li.append(txt);
+    ul.append(li);
+  }
+  panel.append(ul);
+  if (SIM.out_of_service_at_start?.length)
+    panel.append(
+      el("p", "micro muted", `Hors service dès le départ (pas assez de sources) : ${SIM.out_of_service_at_start.map(nameOf).join(", ")}`),
+    );
+  panel.append(el("p", "micro muted", `Run ${SIM.run_id}`));
+}
+
+function setupTabs() {
+  const tabs = [
+    [$("tab-scenario"), $("panel-scenario")],
+    [$("tab-couches"), $("panel-couches")],
+  ];
+  for (const [tab] of tabs)
+    tab.addEventListener("click", () => {
+      for (const [t, panel] of tabs) {
+        const on = t === tab;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", String(on));
+        panel.hidden = !on;
+      }
+    });
 }
 
 async function main() {
@@ -326,6 +408,13 @@ async function main() {
   } catch {
     /* pas de liens : la fiche indique la commande à lancer */
   }
+  // Dernière simulation (`cascadelab simulate`) : facultative
+  try {
+    const res = await fetch(`/data/processed/${city}/${zone}/simulation.json`);
+    if (res.ok) SIM = await res.json();
+  } catch {
+    /* pas de simulation : état initial */
+  }
   const meta = data.metadata ?? {};
   const z = meta.zone ?? {};
   $("city").textContent = meta.city_name ?? capitalize(city);
@@ -336,6 +425,9 @@ async function main() {
   const inside = features.filter((f) => !outside(f));
   $("totals").textContent = `${inside.length} sites`;
   renderStates(inside);
+  setupTabs();
+  renderScenario(features, city, zone);
+  if (SIM) $("tab-scenario").click();
 
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
@@ -370,21 +462,27 @@ async function main() {
   let linksOn = true;
   // Un lien est masqué dès qu'un de ses deux sites l'est (couche décochée)
   const hiddenGroups = new Set();
-  const linkFilter = (fromData) => {
+  const cascadeIds = ["literal", SIM?.links ?? []];
+  const linkFilter = (kind) => {
     const hidden = ["literal", [...hiddenGroups]];
+    const which =
+      kind === "cascade"
+        ? ["in", ["get", "lid"], cascadeIds]
+        : [kind === "donnee" ? "==" : "!=", ["get", "origin"], "donnee"];
     return [
       "all",
-      [fromData ? "==" : "!=", ["get", "origin"], "donnee"],
+      which,
       ["!", ["in", ["get", "source_group"], hidden]],
       ["!", ["in", ["get", "target_group"], hidden]],
     ];
   };
   const updateLinkFilters = () => {
-    if (map.getLayer("liens-estimes")) map.setFilter("liens-estimes", linkFilter(false));
-    if (map.getLayer("liens-donnees")) map.setFilter("liens-donnees", linkFilter(true));
+    if (map.getLayer("liens-estimes")) map.setFilter("liens-estimes", linkFilter("estime"));
+    if (map.getLayer("liens-donnees")) map.setFilter("liens-donnees", linkFilter("donnee"));
+    if (map.getLayer("liens-cascade")) map.setFilter("liens-cascade", linkFilter("cascade"));
   };
   const setLinksVisible = (on) => {
-    for (const id of ["liens-estimes", "liens-donnees"])
+    for (const id of ["liens-estimes", "liens-donnees", "liens-cascade"])
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   };
   map.on("load", () => {
@@ -411,6 +509,7 @@ async function main() {
         ...l,
         properties: {
           ...l.properties,
+          lid: l.id,
           source_group: links.groups.get(l.properties.source) ?? OTHER.id,
           target_group: links.groups.get(l.properties.target) ?? OTHER.id,
         },
@@ -421,15 +520,23 @@ async function main() {
           id: "liens-estimes",
           type: "line",
           source: "liens",
-          filter: linkFilter(false),
+          filter: linkFilter("estime"),
           paint: { "line-color": "#424242", "line-opacity": 0.45, "line-width": 1.2, "line-dasharray": [2, 2] },
         });
         map.addLayer({
           id: "liens-donnees",
           type: "line",
           source: "liens",
-          filter: linkFilter(true),
+          filter: linkFilter("donnee"),
           paint: { "line-color": "#424242", "line-opacity": 0.6, "line-width": 1.5 },
+        });
+        // liens qui ont transmis la panne dans la dernière simulation
+        map.addLayer({
+          id: "liens-cascade",
+          type: "line",
+          source: "liens",
+          filter: linkFilter("cascade"),
+          paint: { "line-color": "#d7a252", "line-opacity": 0.9, "line-width": 2.5 },
         });
         setLinksVisible(linksOn);
       } catch (err) {

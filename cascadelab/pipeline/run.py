@@ -24,6 +24,11 @@ from cascadelab.pipeline.clean import deduplicate
 from cascadelab.pipeline.sources import REGISTRY, SourceRequest
 
 
+def _forget_simulation(folder: Path) -> None:
+    """Les sites ou les liens changent : la simulation affichée sur la carte est périmée."""
+    (folder / "simulation.json").unlink(missing_ok=True)
+
+
 def data_dir() -> Path:
     return Path(os.environ.get("CASCADELAB_DATA_DIR", ROOT / "data"))
 
@@ -135,6 +140,7 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
 
     out = data_dir() / "processed" / slug / zone.slug / "nodes.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)
+    _forget_simulation(out.parent)
     geojson = to_geojson(nodes, zone_metadata(slug, zone, city.get("name")))
     out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -232,6 +238,7 @@ def link_city(city: dict[str, Any], zone_name: str = "demo") -> LinkReport:
     nodes, _, meta = read_nodes(folder / "nodes.geojson")
     links, reports = estimate_dependencies(nodes, load_dependency_rules())
     out = folder / "dependencies.geojson"
+    _forget_simulation(folder)
     geojson = links_to_geojson(links, nodes, meta)
     out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
     return LinkReport(slug, zone_slug, links, reports, out)

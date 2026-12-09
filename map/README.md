@@ -13,6 +13,7 @@ La maquette de référence est sur Figma (fichier « CascadeLab · Interface »,
 ```bash
 uv run cascadelab fetch --city lausanne   # une fois : sites du quartier → data/processed/
 uv run cascadelab liens --city lausanne   # liens estimés entre les sites (facultatif)
+uv run cascadelab simulate scenarios/exemple-panne-poste.yaml   # une panne à afficher (facultatif)
 uv run cascadelab map --city lausanne     # ouvre http://127.0.0.1:8000/map/?city=lausanne&zone=demo
 ```
 
@@ -40,7 +41,14 @@ les informations de zone, sans retélécharger.
 - les postes cherchés autour de la zone (pour relier les sites proches du bord) :
   repères plus pâles, comptés à part (« 1 hors zone »), la vue les inclut.
 
-Le scénario, la frise et la chronologie arrivent avec le moteur de propagation.
+- la dernière simulation (`cascadelab simulate`, écrite dans
+  `data/processed/<ville>/<zone>/simulation.json`) : sites en panne en orange,
+  liens qui ont transmis la panne en trait plein orange, onglet « Scénario » avec la
+  chronologie (instant médian, mode de panne, probabilité si elle est < 100 %), et
+  la ligne « Simulation » dans la fiche. `fetch` et `liens` effacent ce fichier,
+  car il ne correspond plus aux sites ou aux liens.
+
+La frise temporelle et le lancement d'un scénario depuis la page arrivent ensuite.
 
 ## Confidentialité
 

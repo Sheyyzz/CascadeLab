@@ -39,17 +39,21 @@
   </header>
 
   <aside class="col-left">
-    <section class="glass card" aria-labelledby="tab-couches">
+    <section class="glass card panneau" aria-labelledby="tab-couches">
       <div class="segmented track" role="tablist">
-        <button class="seg" role="tab" disabled
-                title="Arrive avec le moteur de propagation">Scénario</button>
-        <button class="seg active" role="tab" id="tab-couches" aria-selected="true">Couches</button>
+        <button class="seg" role="tab" id="tab-scenario" aria-selected="false"
+                aria-controls="panel-scenario">Scénario</button>
+        <button class="seg active" role="tab" id="tab-couches" aria-selected="true"
+                aria-controls="panel-couches">Couches</button>
       </div>
-      <div class="row micro muted">
-        <span>Afficher sur la carte</span>
-        <span id="totals"></span>
+      <div id="panel-scenario" role="tabpanel" aria-labelledby="tab-scenario" hidden></div>
+      <div id="panel-couches" role="tabpanel" aria-labelledby="tab-couches">
+        <div class="row micro muted">
+          <span>Afficher sur la carte</span>
+          <span id="totals"></span>
+        </div>
+        <ul id="layers" class="layers"></ul>
       </div>
-      <ul id="layers" class="layers"></ul>
     </section>
 
     <section class="glass card states" aria-labelledby="states-title">
