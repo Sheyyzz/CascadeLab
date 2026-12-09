@@ -168,3 +168,11 @@ def test_rapprochement_osm_dans_le_contour(req):
     assert a.attrs["merged_ids"] == ["osm/node/1"] and a.attrs["osm_name"] == "Poste du Bugnon"
     assert all("_surface" not in n.attrs for n in out.values())
     assert report.merged == 1 and report.without_surface == 1
+
+
+def test_dedoublonnage_ne_melange_pas_les_sources():
+    from cascadelab.pipeline.clean import deduplicate
+
+    ofen = Node("ofen/X", Layer.ENERGIE, "substation", LON0, LAT0, None, "ofen")
+    osm = Node("osm/node/9", Layer.ENERGIE, "substation", LON0, LAT0 + 0.0003, "Poste", "osm")
+    assert len(deduplicate([ofen, osm])) == 2

@@ -41,6 +41,11 @@ Limites :
   `imprecise`, gardée dans `precision_position`). Seules les lignes
   (`ligne_electrique`) portent une tension. Le nœud reçoit `tension: "> 36 kV"`,
   qui est le périmètre du jeu, pas une mesure.
+- Types de postes (`type_de_station`, décembre 2026) : `sousStation` 606,
+  `stationTransformatrice` 273, `stationAeroSouterraine` 7, `centraleElectrique` 5,
+  `stationDeCouplage` 2. Seuls les deux premiers deviennent des postes (`substation`).
+- 192 des 606 sous-stations ont une position `imprecise`.
+- Les 18 sous-stations des SI Lausanne n'ont pas de nom (`designation` vide).
 - Le contour du poste (`station_surface`) manque pour une partie des postes.
 - Le nom du modèle de géodonnées (MGDM) n'est pas indiqué sur la fiche ; on ne le cite pas.
 

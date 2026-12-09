@@ -43,8 +43,11 @@ DEFAULTS: dict[str, Any] = {
     "points_table": "station_point",
     "surfaces_table": "station_surface",
     # type_de_station (modèle de l'OFEN) -> type de site du modèle commun.
-    # Un type absent de cette liste est ignoré, et signalé dans le journal.
-    "station_kinds": {"sousStation": "substation"},
+    # Valeurs du jeu (déc. 2026) : sousStation (606), stationTransformatrice (273),
+    # stationAeroSouterraine (7, passage ligne aérienne -> câble), centraleElectrique (5),
+    # stationDeCouplage (2). On garde les postes qui transforment la tension vers le
+    # réseau aval ; les autres types sont ignorés et signalés dans le journal.
+    "station_kinds": {"sousStation": "substation", "stationTransformatrice": "substation"},
 }
 
 SQLITE_MAGIC = b"SQLite format 3\x00"
