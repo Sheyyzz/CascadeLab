@@ -1,0 +1,18 @@
+# Démo de fin d'étape 2 (plan : « Cascade à l'échelle de Lausanne, avec le nombre
+# de personnes touchées »). Script pas à pas : docs/demo-etape2.md.
+#
+# Panne du poste électrique le plus relié de la ville (sélecteur, aucun identifiant
+# écrit à la main : le même fichier marche pour une autre ville).
+# Durée de la panne : pas de `duration_min`, donc la valeur publiée par l'ElCom
+# (CAIDI 2024 des coupures non planifiées, config/reparation.yaml).
+# Graine fixe : relancer le fichier redonne le même résultat.
+name: demo-etape2-panne-poste
+city: lausanne
+state: normal
+failures:
+  - select: {layer: energie, kind: substation, pick: most_connected}
+    at_min: 0
+    cause: panne
+n_runs: 1000
+horizon_min: 1440
+seed: 42
