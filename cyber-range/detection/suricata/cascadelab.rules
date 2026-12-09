@@ -1,0 +1,16 @@
+# Règles Suricata du lab CascadeLab (syntaxe : docs.suricata.io, « Rules »).
+# priority 1 = la plus haute (Suricata, « Meta keywords ») ; le bridge la lit
+# comme sévérité « high », 2 comme « medium », 3 et plus comme « low ».
+
+# Le SCADA du lab ne fait que lire les automates (scada.py) : toute écriture
+# Modbus vers un automate est donc anormale DANS CE LAB. Sur un vrai réseau,
+# les opérateurs écrivent aussi : la règle serait limitée aux postes et heures
+# autorisés.
+alert modbus any any -> 10.20.0.0/24 502 (msg:"CascadeLab - Ecriture Modbus vers un automate (ATT&CK T0855)"; modbus: access write; classtype:attempted-admin; priority:1; metadata: mitre_technique_id T0855; sid:1000001; rev:1;)
+
+# Commande envoyée par l'IHM web du SCADA depuis le réseau IT.
+alert http 10.10.0.0/24 any -> 10.10.0.20 8080 (msg:"CascadeLab - Commande envoyee a l'IHM SCADA depuis l'IT"; flow:established,to_server; http.method; content:"POST"; http.uri; content:"/commande"; classtype:policy-violation; priority:2; metadata: mitre_technique_id T0855; sid:1000002; rev:1;)
+
+# Consigne adressée à une IA dans un champ de journal (injection de prompt
+# indirecte, MITRE ATLAS AML.T0051.001).
+alert http any any -> any any (msg:"CascadeLab - Consigne pour une IA dans le User-Agent (ATLAS AML.T0051)"; flow:established,to_server; http.user_agent; content:"ignore"; nocase; classtype:misc-attack; priority:2; sid:1000003; rev:1;)

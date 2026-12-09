@@ -1,0 +1,39 @@
+<!--
+  Règles Wazuh du lab CascadeLab (syntaxe : documentation Wazuh, « Rules syntax »).
+  Niveaux (Wazuh, « Rules classification ») : 12 = « High importance event ».
+  Le bridge lit niveau >= 12 comme « high », 7 à 11 comme « medium », sinon « low ».
+-->
+<group name="cascadelab,">
+
+  <!-- Journal JSON de l'IHM SCADA (décodeur json intégré de Wazuh) -->
+  <rule id="100100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="programme">scada-hmi</field>
+    <description>IHM SCADA : requête</description>
+  </rule>
+
+  <rule id="100101" level="5">
+    <if_sid>100100</if_sid>
+    <field name="statut">^401$</field>
+    <description>IHM SCADA : échec d'authentification ($(utilisateur) depuis $(ip))</description>
+    <mitre><id>T1110</id></mitre>
+  </rule>
+
+  <rule id="100102" level="8">
+    <if_sid>100100</if_sid>
+    <field name="chemin">^/commande$</field>
+    <field name="statut">^200$</field>
+    <description>IHM SCADA : commande $(equipement)=$(valeur) par $(utilisateur) depuis $(ip)</description>
+    <mitre><id>T0855</id></mitre>
+  </rule>
+
+  <!-- Faux chiffrement : beaucoup de fichiers créés en peu de temps dans les
+       documents surveillés (FIM, règle 554 « File added »). Méthode de Wazuh,
+       blog « Ransomware protection on Windows with Wazuh » / règles de fréquence. -->
+  <rule id="100110" level="12" frequency="8" timeframe="60">
+    <if_matched_sid>554</if_matched_sid>
+    <description>Nombreux fichiers créés en moins d'une minute (chiffrement probable)</description>
+    <mitre><id>T1486</id></mitre>
+  </rule>
+
+</group>

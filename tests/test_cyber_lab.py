@@ -63,7 +63,7 @@ def test_reseaux_du_lab_internes():
         if nom == "caldera":  # seul service sur `admin`, port limité à la machine
             assert all(p.startswith("127.0.0.1:") for p in s["ports"])
         else:
-            assert "ports" not in s and "admin" not in s["networks"], nom
+            assert "ports" not in s and "admin" not in s.get("networks", {}), nom
 
 
 def test_chaine_d_attaque():
