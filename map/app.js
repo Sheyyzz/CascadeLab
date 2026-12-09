@@ -144,7 +144,37 @@ const ORIGINS = {
   estime: { label: "estimé", desc: "Déduit par une règle : le vrai réseau n'est pas public." },
   donnee: { label: "donnée", desc: "Décrit tel quel par un jeu de données publié." },
 };
-const SOURCES = { osm: "OpenStreetMap" };
+const SOURCES = { osm: "OpenStreetMap", ofen: "OFEN" };
+const MAX_LIENS = 4; // au-delà, la liste est repliée derrière un résumé par type
+
+// Adresse depuis les tags OSM addr:* (aucun service de géocodage)
+function formatAddress(p) {
+  const rue = [p["addr:street"] ?? p["addr:place"], p["addr:housenumber"]].filter(Boolean).join(" ");
+  const ville = [p["addr:postcode"], p["addr:city"]].filter(Boolean).join(" ");
+  return [rue, ville].filter(Boolean).join(", ");
+}
+
+// Une seule info-bulle pour tous les liens, placée à gauche de la fiche (position fixe :
+// elle n'est pas coupée quand la liste défile)
+let tip = null;
+function showTip(li, build) {
+  if (!tip) {
+    tip = el("div", "lien-info");
+    tip.setAttribute("role", "tooltip");
+    document.body.append(tip);
+  }
+  tip.replaceChildren(...build());
+  tip.hidden = false;
+  const fiche = li.closest(".maplibregl-popup-content") ?? li;
+  const r = li.getBoundingClientRect();
+  const f = fiche.getBoundingClientRect();
+  const top = Math.max(8, Math.min(r.top - 6, window.innerHeight - tip.offsetHeight - 8));
+  tip.style.top = `${top}px`;
+  tip.style.left = `${Math.max(8, f.left - tip.offsetWidth - 12)}px`;
+}
+const hideTip = () => {
+  if (tip) tip.hidden = true;
+};
 
 function linkItem(link, otherId, names, sources) {
   const p = link.properties;
@@ -152,32 +182,53 @@ function linkItem(link, otherId, names, sources) {
   const li = el("li", "lien");
   li.append(el("span", "lien-nom", names.get(otherId) ?? otherId), el("span", "tag", origin.label));
 
-  const info = el("div", "lien-info");
-  info.setAttribute("role", "tooltip");
-  const line = (term, value) => {
-    const row = el("p");
-    row.append(el("span", "muted", `${term} : `), value);
-    info.append(row);
+  const build = () => {
+    const rows = [el("p", "lien-titre", origin.desc)];
+    const line = (term, value) => {
+      const row = el("p");
+      row.append(el("span", "muted", `${term} : `), value);
+      rows.push(row);
+    };
+    if (p.method) line("Règle", p.method);
+    if (p.distance_m != null) line("Distance", `${fmt(Math.round(p.distance_m))} m à vol d'oiseau`);
+    const src = [...new Set([sources.get(p.source), sources.get(p.target)])]
+      .map((s) => SOURCES[s] ?? s ?? "?")
+      .join(", ");
+    line("Source", p.reference ? `sites ${src} · méthode ${p.reference}` : `sites ${src}`);
+    rows.push(el("p", "micro muted", p.rule ?? ""));
+    return rows;
   };
-  info.append(el("p", "lien-titre", origin.desc));
-  if (p.method) line("Règle", p.method);
-  if (p.distance_m != null) line("Distance", `${fmt(Math.round(p.distance_m))} m à vol d'oiseau`);
-  const src = [...new Set([sources.get(p.source), sources.get(p.target)])]
-    .map((s) => SOURCES[s] ?? s ?? "?")
-    .join(", ");
-  line("Source", p.reference ? `sites ${src} · méthode ${p.reference}` : `sites ${src}`);
-  info.append(el("p", "micro muted", p.rule ?? ""));
-  li.append(info);
+  li.addEventListener("mouseenter", () => showTip(li, build));
+  li.addEventListener("mouseleave", hideTip);
   return li;
 }
 
-function linkList(title, items) {
+// Longue liste : résumé par type (« 5 hôpitaux · 3 postes de police »), liste repliée
+function linkList(title, items, kinds) {
   const wrap = el("div");
-  wrap.append(el("dt", null, title));
+  wrap.append(el("dt", null, `${title} · ${items.length} site${items.length > 1 ? "s" : ""}`));
   const ul = el("ul", "liens");
   ul.append(...items);
+  ul.addEventListener("scroll", hideTip);
   const dd = el("dd");
-  dd.append(ul);
+  if (items.length <= MAX_LIENS) {
+    dd.append(ul);
+  } else {
+    const counts = {};
+    for (const k of kinds) counts[k] = (counts[k] ?? 0) + 1;
+    const details = el("details", "liens-replies");
+    const summary = el("summary");
+    summary.append(
+      el("span", null, Object.entries(counts).map(([k, n]) => `${n} ${kindLabel(k, n)}`).join(" · ")),
+      el("span", "micro muted voir", "voir la liste"),
+    );
+    details.addEventListener("toggle", () => {
+      summary.lastChild.textContent = details.open ? "masquer" : "voir la liste";
+      hideTip();
+    });
+    details.append(summary, ul);
+    dd.append(details);
+  }
   wrap.append(dd);
   return wrap;
 }
@@ -204,6 +255,8 @@ function buildFiche(f, links) {
     wrap.append(el("dt", null, term), el("dd", muted ? "muted" : null, value));
     dl.append(wrap);
   };
+  const adresse = formatAddress(p);
+  add("Adresse", adresse || "pas renseignée dans les données", !adresse);
   const sim = simOf(f);
   if (sim && sim.p > 0) {
     const ci = sim.p < 1 ? ` (IC 95 % ${pct(sim.ci95[0])} – ${pct(sim.ci95[1])})` : "";
@@ -221,17 +274,26 @@ function buildFiche(f, links) {
     const id = p.id;
     const up = links.list.filter((l) => l.properties.target === id);
     const down = links.list.filter((l) => l.properties.source === id);
-    if (up.length) dl.append(linkList("Dépend de", up.map((l) => linkItem(l, l.properties.source, links.names, links.sources))));
+    const item = (l, other) => linkItem(l, other, links.names, links.sources);
+    const kindsOf = (ids) => ids.map((i) => links.kinds.get(i) ?? "?");
+    if (up.length)
+      dl.append(linkList("Dépend de", up.map((l) => item(l, l.properties.source)), kindsOf(up.map((l) => l.properties.source))));
     if (down.length)
-      dl.append(linkList("Alimente", down.map((l) => linkItem(l, l.properties.target, links.names, links.sources))));
+      dl.append(linkList("Alimente", down.map((l) => item(l, l.properties.target)), kindsOf(down.map((l) => l.properties.target))));
     if (!up.length && !down.length) add("Dépendances", "aucun lien trouvé par les règles", true);
   }
   if (p.operator) add("Exploitant", p.operator);
-  if (p.voltage) add("Tension", formatVoltage(p.voltage));
+  if (p.kind === "substation") {
+    // OSM : tag voltage en volts ; OFEN : tout poste du jeu est > 36 kV (périmètre du jeu)
+    const parts = [];
+    if (p.voltage) parts.push(`${formatVoltage(p.voltage)} (OSM)`);
+    if (p.tension) parts.push(`${p.tension} (OFEN)`);
+    add("Tension", parts.join(" · ") || "non publiée dans les données", !parts.length);
+  } else if (p.voltage) add("Tension", formatVoltage(p.voltage));
   if (p.beds) add("Lits", String(p.beds));
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
   if (p.hors_zone) add("Hors de la zone", "cherché autour du quartier pour relier les sites proches du bord");
-  add("Source", `${p.source === "osm" ? "OpenStreetMap" : p.source ?? "?"} · ${p.id}`);
+  add("Source", `${SOURCES[p.source] ?? p.source ?? "?"} · ${p.id}`);
   root.append(dl);
   return root;
 }
@@ -403,6 +465,7 @@ async function main() {
         groups: new Map(features.map((f) => [f.properties.id, groupOf(f.properties.kind).id])),
         names: new Map(features.map((f) => [f.properties.id, f.properties.name || capitalize(kindLabel(f.properties.kind))])),
         sources: new Map(features.map((f) => [f.properties.id, f.properties.source])),
+        kinds: new Map(features.map((f) => [f.properties.id, f.properties.kind])),
       };
     }
   } catch {
@@ -566,6 +629,7 @@ async function main() {
     if (ev.key === "Escape") popup.remove();
   });
   popup.on("close", () => {
+    hideTip();
     selected?.classList.remove("selected");
     selected = null;
     placeLabels();
