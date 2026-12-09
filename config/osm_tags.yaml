@@ -1,0 +1,36 @@
+# Correspondance entre les types de sites du modèle et les tags OpenStreetMap.
+# Utilisé par la source "osm" (cascadelab/pipeline/sources/osm.py).
+#
+# Format : couche -> type de site -> liste de filtres "clé=valeur".
+# Un élément OSM est retenu s'il correspond à au moins un filtre.
+# Ajouter un type de site ou une couche se fait ici, sans toucher au code.
+#
+# Référence des tags : https://wiki.openstreetmap.org/wiki/Map_features
+
+energie:
+  substation: ["power=substation"]
+
+sante_secours:
+  hospital: ["amenity=hospital", "healthcare=hospital"]
+  clinic: ["amenity=clinic", "healthcare=clinic"]
+  fire_station: ["amenity=fire_station"]
+  police: ["amenity=police"]
+  ambulance_station: ["emergency=ambulance_station"]
+
+# Étape 2
+eau:
+  water_pumping: ["man_made=pumping_station"]
+  water_treatment: ["man_made=water_works", "man_made=wastewater_plant"]
+  water_reservoir: ["man_made=reservoir_covered", "man_made=water_tower"]
+
+# Tags OSM conservés dans les attributs des nœuds (le reste est ignoré)
+keep_tags:
+  - name
+  - operator
+  - voltage
+  - substation
+  - healthcare
+  - healthcare:speciality
+  - emergency
+  - beds
+  - building

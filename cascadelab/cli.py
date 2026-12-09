@@ -2,6 +2,7 @@
 
     cascadelab villes                        liste les villes configurées
     cascadelab config --city geneve          affiche la configuration d'une ville
+    cascadelab fetch --city lausanne         sources → nettoyage → nodes.geojson
     cascadelab build --city lausanne         sources → nettoyage → dépendances → graphe
     cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo ou GNN)
 
@@ -39,6 +40,41 @@ def villes() -> None:
 def config(city: CityOpt = None) -> None:
     """Affiche la configuration complète d'une ville."""
     typer.echo(yaml.safe_dump(load_city(city), allow_unicode=True, sort_keys=False))
+
+
+ZoneOpt = Annotated[str, typer.Option(help="demo (quartier de démo) ou ville (ville entière).")]
+
+
+@app.command()
+def fetch(
+    city: CityOpt = None,
+    zone: ZoneOpt = "demo",
+    offline: Annotated[
+        bool, typer.Option(help="Relire les données déjà téléchargées sans réseau.")
+    ] = False,
+) -> None:
+    """Télécharge et nettoie les sites d'une ville (couches actives de sa config)."""
+    import logging
+    import urllib.error
+
+    from cascadelab.pipeline.run import fetch_city
+
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+
+    try:
+        report = fetch_city(load_city(city), zone, offline=offline)
+    except urllib.error.URLError as e:
+        typer.echo(f"Source injoignable ({e.reason}). Réessayer plus tard.", err=True)
+        raise typer.Exit(code=1) from e
+    except FileNotFoundError as e:
+        typer.echo(f"Données brutes absentes : {e.filename}. Lancer sans --offline.", err=True)
+        raise typer.Exit(code=1) from e
+    typer.echo(f"{report.city} · {report.zone.name} : {len(report.nodes)} sites")
+    for (layer, kind), n in sorted(report.counts.items()):
+        typer.echo(f"  {layer:<14} {kind:<18} {n}")
+    for w in report.warnings:
+        typer.echo(f"Attention : {w}", err=True)
+    typer.echo(f"Écrit : {report.output}")
 
 
 @app.command()

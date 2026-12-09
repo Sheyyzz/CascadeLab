@@ -6,7 +6,7 @@ utiliser pour une ville sont choisies dans `cities/<ville>.yaml`, donc ajouter
 une couche ou une source ne demande aucun changement ailleurs.
 
 Sources prévues (étapes 1 et 2 du plan) :
-- `osm`        électricité, eau, santé et secours (OpenStreetMap)
+- `osm`        électricité, eau, santé et secours (OpenStreetMap)   → osm.py
 - `geoadmin`   antennes (map.geo.admin.ch)
 - `gtfs`       métro m1/m2, bus (horaires GTFS suisses)
 - `ofs`        population par hectare (OFS)
@@ -16,21 +16,32 @@ Sources prévues (étapes 1 et 2 du plan) :
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from cascadelab.core.geo import Zone
 from cascadelab.core.model import Layer, Node
+
+
+@dataclass(frozen=True)
+class SourceRequest:
+    """Ce qu'on demande à une source : quelle ville, quelle zone, quelles couches."""
+
+    city: dict[str, Any]
+    zone: Zone
+    layers: tuple[Layer, ...]
+    raw_dir: Path  # dossier des données brutes de cette source, pour cette ville et zone
 
 
 class Source(Protocol):
     name: str
-    layers: tuple[Layer, ...]
 
-    def fetch(self, city: dict[str, Any], raw_dir: Path) -> None:
-        """Télécharge les données brutes de la ville dans `raw_dir`."""
+    def fetch(self, req: SourceRequest) -> None:
+        """Télécharge les données brutes dans `req.raw_dir`."""
         ...
 
-    def parse(self, city: dict[str, Any], raw_dir: Path) -> Iterable[Node]:
+    def parse(self, req: SourceRequest) -> Iterable[Node]:
         """Transforme les données brutes en nœuds du modèle commun."""
         ...
 

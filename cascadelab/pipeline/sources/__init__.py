@@ -1,5 +1,6 @@
 """Sources de données en plugins. Voir `base.py` pour le contrat."""
 
-from cascadelab.pipeline.sources.base import REGISTRY, Source, register
+from cascadelab.pipeline.sources import osm  # noqa: F401  (enregistre la source "osm")
+from cascadelab.pipeline.sources.base import REGISTRY, Source, SourceRequest, register
 
-__all__ = ["REGISTRY", "Source", "register"]
+__all__ = ["REGISTRY", "Source", "SourceRequest", "register"]
