@@ -93,13 +93,16 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
   Hypothèse de travail : chaque hôpital dépasse 1'000 kVA (sa puissance n'est pas
   publiée). Le jeu OFEN étant incomplet, un hôpital sans poste OFEN à moins de D_max
   reste sans lien (signalé par `cascadelab liens`).
-- Hôpitaux et cliniques : double raccordement N-1, `n_links: 2` et `min_sources: 1`
-  (le site tombe seulement si ses deux postes tombent). C'est l'option « redondante »
+- Hôpitaux : double raccordement N-1, `n_links: 2` et `min_sources: 1`
+  (l'hôpital tombe seulement si ses deux postes tombent). C'est l'option « redondante »
   de [M23] (règle III), retenue aussi dans leur Table C.3 pour électricité → hôpitaux.
   C-MT art. 9.3.3 prévoit ces raccordements supplémentaires « en vue d'améliorer la
   sécurité d'approvisionnement ». Le raccordement réel des hôpitaux lausannois n'est
   pas public : c'est une hypothèse de travail. Variante de comparaison : `n_links: 1`.
-  Cliniques : puissance non publiée, donc reliées à tous les postes.
+- Cliniques : puissance non publiée, donc reliées à tous les postes, en simple
+  raccordement (N) : `n_links: 1`, le poste le plus proche (zone de Voronoï). Aucune
+  source ne justifie un double raccordement pour une clinique (choix du 9 déc. 2026).
+  Variante de comparaison : `n_links: 2` (N-1).
   [M23] utilise un seuil de 0,6 pour l'électricité (part de la demande couverte) ;
   avec des sources comptées une à une, nous gardons θ = 1 source.
 - [M23] §3.3 : ces règles « can […] propagate errors and over-estimate disruptions ».

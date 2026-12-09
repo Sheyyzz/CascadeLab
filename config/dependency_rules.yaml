@@ -54,13 +54,15 @@ rules:
     delay_min: 0
     states: [normal]
 
-  # Cliniques : puissance non publiée, donc tous les postes. Même N-1 (hypothèse de travail).
+  # Cliniques : puissance non publiée, donc tous les postes. Simple raccordement (N) :
+  # le poste le plus proche (zone de Voronoï), choix du 9 déc. 2026 ; aucune source
+  # ne justifie un double raccordement. Variante de comparaison : n_links: 2 (N-1).
   - id: clinique-depend-poste-proche
     target: {layer: sante_secours, kind: [clinic]}
     source: {layer: energie, kind: [substation]}
     link_condition: distance
     max_distance_m: 3000
-    n_links: 2
+    n_links: 1
     min_sources: 1
     type: physique
     effect: panne

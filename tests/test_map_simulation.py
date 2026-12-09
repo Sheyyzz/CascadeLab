@@ -55,12 +55,13 @@ def test_simulate_exporte_le_run_pour_la_carte(tmp_path, monkeypatch):
     assert all(not lid.endswith("->osm:node/1") for lid in sim["links"])  # panne de départ
 
 
-def test_un_seul_poste_ne_fait_pas_tomber_une_clinique_en_n1(tmp_path, monkeypatch):
+def test_une_clinique_en_n_tombe_avec_son_poste_le_plus_proche(tmp_path, monkeypatch):
     runner, folder = _prepare(tmp_path, monkeypatch)
     sc = _scenario(tmp_path, {"id": "osm:node/1"})
     assert runner.invoke(app, ["simulate", str(sc)]).exit_code == 0
     sim = json.loads((folder / "simulation.json").read_text(encoding="utf-8"))
-    assert "osm:node/12" not in sim["sites"]  # la clinique tient grâce à son second poste
+    # simple raccordement (N) : un seul poste, pas de secours
+    assert sim["sites"]["osm:node/12"]["mode"] == "cascade"
 
 
 def test_simulation_perimee_effacee_par_fetch_et_liens(tmp_path, monkeypatch):
