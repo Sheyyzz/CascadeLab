@@ -42,7 +42,7 @@ def test_modbus_aller_retour():
 def test_cibles_et_compose_coherents():
     compose = yaml.safe_load((ROOT / "cyber-range" / "docker-compose.yml").read_text("utf-8"))
     ips = {
-        nom: {r["ipv4_address"] for r in s["networks"].values()}
+        nom: {r.get("ipv4_address") for r in s["networks"].values()}
         for nom, s in compose["services"].items()
         if isinstance(s.get("networks"), dict)
     }
@@ -58,6 +58,20 @@ def test_cibles_et_compose_coherents():
 def test_reseaux_du_lab_internes():
     compose = yaml.safe_load((ROOT / "cyber-range" / "docker-compose.yml").read_text("utf-8"))
     for nom, reseau in compose["networks"].items():
-        assert reseau.get("internal") is True, nom
+        assert reseau.get("internal") is True or nom == "admin", nom
     for nom, s in compose["services"].items():
-        assert "ports" not in s, f"{nom} ne doit exposer aucun port"
+        if nom == "caldera":  # seul service sur `admin`, port limité à la machine
+            assert all(p.startswith("127.0.0.1:") for p in s["ports"])
+        else:
+            assert "ports" not in s and "admin" not in s["networks"], nom
+
+
+def test_chaine_d_attaque():
+    from cascadelab.bridge.attaque import chaine
+
+    etapes = chaine()
+    assert len(etapes) == 8
+    for e in etapes:
+        assert e["technique"]["attack_id"].startswith("T"), e["name"]
+        commande = e["platforms"]["linux"]["sh"]["command"]
+        assert "\n" not in commande.strip(), f"{e['name']} : Caldera recolle les lignes"

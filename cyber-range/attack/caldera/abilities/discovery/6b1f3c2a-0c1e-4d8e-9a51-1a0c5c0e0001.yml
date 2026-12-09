@@ -1,0 +1,12 @@
+# Étape de la chaîne d'attaque CascadeLab (format Caldera 5, voir ../../README.md).
+- id: 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0001
+  name: 1 · Découverte du poste
+  description: Qui suis-je, sur quelle machine.
+  tactic: discovery
+  technique:
+    attack_id: T1082
+    name: System Information Discovery
+  platforms:
+    linux:
+      sh:
+        command: uname -a; id; hostname
