@@ -72,6 +72,9 @@ def fetch(
     except FileNotFoundError as e:
         typer.echo(f"Données brutes absentes : {e.filename}. Lancer sans --offline.", err=True)
         raise typer.Exit(code=1) from e
+    except ValueError as e:  # ex. contour de la commune introuvable ou ambigu dans OSM
+        typer.echo(str(e), err=True)
+        raise typer.Exit(code=1) from e
     typer.echo(f"{report.city} · {report.zone.name} : {sum(report.counts.values())} sites")
     for (layer, kind), n in sorted(report.counts.items()):
         typer.echo(f"  {layer:<14} {kind:<18} {n}")

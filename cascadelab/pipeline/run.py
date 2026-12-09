@@ -80,6 +80,12 @@ def zone_metadata(city: str, zone: Zone, city_name: str | None = None) -> dict[s
     }
     if zone.is_circle:
         meta["zone"].update(center=[zone.lon, zone.lat], radius_m=zone.radius_m)
+    elif zone.outline:
+        # Contour de la commune (OSM), en GeoJSON : dessiné par la carte
+        meta["zone"]["outline"] = {
+            "type": "MultiPolygon",
+            "coordinates": [[[list(p) for p in ring] for ring in poly] for poly in zone.outline],
+        }
     return meta
 
 
@@ -123,23 +129,18 @@ def search_buffers(rules: list[dict[str, Any]], city: dict[str, Any]) -> dict[La
     return out
 
 
-def clip_national(nodes: list[Node], national: set[str]) -> list[Node]:
-    """Zone « ville » : garde les nœuds d'un jeu national dans l'emprise des autres sources.
+def with_boundary(zone: Zone, settings: dict[str, Any], raw_dir: Path, offline: bool) -> Zone:
+    """Zone « ville » avec le contour officiel de la commune dans OSM.
 
-    Une zone administrative est filtrée par la source OSM elle-même (`Zone.contains`
-    renvoie toujours vrai). Un jeu national (OFEN) couvrirait alors toute la Suisse :
-    on le limite au rectangle englobant des nœuds des autres sources.
+    Le contour sert à trier les sites (dans la commune, ou dans la marge de recherche
+    autour du bord, marqués `hors_zone`) et à le dessiner sur la carte.
     """
-    local = [n for n in nodes if n.source not in national]
-    if not national or not local:
-        return [n for n in nodes if n.source not in national]
-    lons, lats = [n.lon for n in local], [n.lat for n in local]
-    box = (min(lons), min(lats), max(lons), max(lats))
-    return [
-        n
-        for n in nodes
-        if n.source not in national or (box[0] <= n.lon <= box[2] and box[1] <= n.lat <= box[3])
-    ]
+    from cascadelab.pipeline.sources.osm import OsmSource
+
+    osm = OsmSource(settings.get("osm"))
+    if not offline:
+        osm.fetch_boundary(zone, raw_dir)
+    return osm.load_boundary(zone, raw_dir)
 
 
 def check_hospitals(
@@ -191,11 +192,12 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
     zone = resolve_zone(city, zone_name)
     slug = city_slug(city)
     settings = city.get("sources", {})
+    if not zone.is_circle:
+        zone = with_boundary(zone, settings, data_dir() / "raw" / slug / zone.slug / "osm", offline)
     from cascadelab.core.config import load_dependency_rules
 
     buffers = search_buffers(load_dependency_rules(), city)
     nodes: list[Node] = []
-    national: set[str] = set()
     for source_name, layers in enabled_layers_by_source(city).items():
         if source_name not in REGISTRY:
             raise ValueError(f"Source inconnue : {source_name!r}")
@@ -208,14 +210,10 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
             buffers=buffers,
             shared_dir=data_dir() / "raw" / "_commun",
         )
-        if getattr(source, "national", False):
-            national.add(source_name)
         if not offline:
             source.fetch(req)
         nodes.extend(source.parse(req))
 
-    if not zone.is_circle:
-        nodes = clip_national(nodes, national)
     conflation = ConflateReport()
     nodes = conflate(nodes, conflation)
     dedup_m = float(city.get("clean", {}).get("dedup_distance_m", 100))
@@ -265,6 +263,12 @@ def read_nodes(path: Path) -> tuple[list[Node], Zone | None, dict[str, Any]]:
             lat=float(z["center"][1]),
             radius_m=float(z["radius_m"]),
         )
+    elif z.get("outline"):
+        polygons = [
+            [[(float(p[0]), float(p[1])) for p in ring] for ring in poly]
+            for poly in z["outline"]["coordinates"]
+        ]
+        zone = Zone(name=z.get("name", "ville"), outline=tuple(polygons))
     return nodes, zone, meta
 
 

@@ -1,0 +1,20 @@
+{
+ "version": 0.6,
+ "generator": "fixture CascadeLab : contour fictif (carré autour du CHUV), deux chemins outer à assembler",
+ "elements": [
+  {
+   "type": "relation",
+   "id": 100,
+   "bounds": {"minlat": 46.51, "minlon": 6.62, "maxlat": 46.54, "maxlon": 6.66},
+   "members": [
+    {"type": "way", "ref": 101, "role": "outer", "geometry": [
+     {"lat": 46.51, "lon": 6.62}, {"lat": 46.51, "lon": 6.66}, {"lat": 46.54, "lon": 6.66}
+    ]},
+    {"type": "way", "ref": 102, "role": "outer", "geometry": [
+     {"lat": 46.51, "lon": 6.62}, {"lat": 46.54, "lon": 6.62}, {"lat": 46.54, "lon": 6.66}
+    ]}
+   ],
+   "tags": {"boundary": "administrative", "admin_level": "8", "name": "Lausanne", "type": "boundary"}
+  }
+ ]
+}

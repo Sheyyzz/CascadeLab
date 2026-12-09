@@ -107,6 +107,19 @@ function showWebGLHelp() {
   );
 }
 
+// Zone de nodes.geojson en polygone GeoJSON (MultiPolygon), ou null si absente
+function zoneShape(z) {
+  if (z.center && z.radius_m) {
+    const c = circlePolygon(z.center, z.radius_m);
+    return { ...c, geometry: { type: "MultiPolygon", coordinates: [c.geometry.coordinates] } };
+  }
+  const o = z.outline;
+  if (o?.type === "MultiPolygon" && Array.isArray(o.coordinates)) {
+    return { type: "Feature", properties: {}, geometry: { type: "MultiPolygon", coordinates: o.coordinates } };
+  }
+  return null;
+}
+
 function circlePolygon([lon, lat], radiusM, steps = 96) {
   const ring = [];
   for (let i = 0; i <= steps; i++) {
@@ -303,7 +316,7 @@ function buildFiche(f, links) {
   }
   if (p.beds) add("Lits", String(p.beds));
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
-  if (p.hors_zone) add("Hors de la zone", "cherché autour du quartier pour relier les sites proches du bord");
+  if (p.hors_zone) add("Hors de la zone", "cherché autour de la zone pour relier les sites proches du bord");
   add("Source", `${SOURCES[p.source] ?? p.source ?? "?"} · ${p.id}`);
   root.append(dl);
   return root;
@@ -515,9 +528,11 @@ async function main() {
     showWebGLHelp();
     return;
   }
-  const circle = z.center && z.radius_m ? circlePolygon(z.center, z.radius_m) : null;
+  // Forme de la zone : cercle du quartier de démo, ou contour de la commune (OSM)
+  const shape = zoneShape(z);
+  const outlineCoords = shape ? shape.geometry.coordinates.flat(2) : [];
   // cadrer la zone et les postes cherchés autour (hors zone)
-  const coords = [...(circle ? circle.geometry.coordinates[0] : []), ...features.map((f) => f.geometry.coordinates)];
+  const coords = [...outlineCoords, ...features.map((f) => f.geometry.coordinates)];
   let map;
   try {
     map = new maplibregl.Map({
@@ -561,9 +576,9 @@ async function main() {
   };
   map.on("load", () => {
     // La zone d'abord : une erreur sur les liens ne doit pas la faire disparaître
-    if (circle) {
+    if (shape) {
       try {
-        map.addSource("zone", { type: "geojson", data: circle });
+        map.addSource("zone", { type: "geojson", data: shape });
         map.addLayer({ id: "zone-fond", type: "fill", source: "zone", paint: { "fill-color": "#ffffff", "fill-opacity": 0.12 } });
         map.addLayer({
           id: "zone-contour",
