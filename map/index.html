@@ -11,8 +11,8 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Maquette de référence : Figma « CascadeLab · Interface », écran Simulation.
-       Étape 1 : seules la carte, la zone, les sites et les couches sont branchés. -->
+  <!-- Maquette de référence : Figma « CascadeLab · Interface », écrans Simulation et
+       « Ville entière 3D ». Branchés : carte 2D/3D, zone, sites, couches, simulation. -->
   <div id="map" aria-label="Carte des sites"></div>
 
   <header class="topbar">
@@ -66,9 +66,16 @@
     </section>
   </aside>
 
-  <div class="zoom glass" role="group" aria-label="Zoom">
-    <button id="zoom-in" aria-label="Zoom avant">+</button>
-    <button id="zoom-out" aria-label="Zoom arrière">−</button>
+  <div class="controles">
+    <div class="zoom glass" role="group" aria-label="Zoom">
+      <button id="zoom-in" aria-label="Zoom avant">+</button>
+      <button id="zoom-out" aria-label="Zoom arrière">−</button>
+    </div>
+    <div class="vue glass" role="group" aria-label="Vue">
+      <button id="vue-2d" class="active" aria-pressed="true">2D</button>
+      <button id="vue-3d" aria-pressed="false" title="Relief et bâtiments 3D">3D</button>
+      <button id="boussole" aria-label="Remettre le nord en haut" title="Nord en haut"><span>N</span></button>
+    </div>
   </div>
 
   <p class="credits glass pill micro">
@@ -76,6 +83,10 @@
     <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
     © <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> ·
     données © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributeurs OpenStreetMap</a>
+    <span id="credits-3d" hidden>
+      · bâtiments © <a href="https://www.swisstopo.admin.ch" target="_blank" rel="noopener">swisstopo</a>
+      · relief © <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a>
+    </span>
   </p>
 
   <div id="error" class="glass card" role="alert" hidden></div>

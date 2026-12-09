@@ -4,6 +4,7 @@
 // Ouvrir avec `cascadelab map --city <ville>` : la carte reste sur cette machine.
 
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.mjs";
+import { setView3d, setBuildings } from "./ville3d.js";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const SLUG = /^[a-z0-9-]+$/;
@@ -13,11 +14,15 @@ const ICONS = {
   eclair: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7 .8 2 7h3.5l-.9 4.2L10 4.8H6.5Z" fill="currentColor"/></svg>',
   croix: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5Z" fill="currentColor"/></svg>',
   bouclier: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8l4.5 1.7v3.3c0 2.6-1.9 4.6-4.5 5.4-2.6-.8-4.5-2.8-4.5-5.4V2.5Z" fill="currentColor"/></svg>',
+  goutte: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8C4 3.6 2.5 5.6 2.5 7.6a3.5 3.5 0 0 0 7 0C9.5 5.6 8 3.6 6 .8Z" fill="currentColor"/></svg>',
+  antenne: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 4.5 3.2 11h1.3L6 7.4 7.5 11h1.3Z" fill="currentColor"/><circle cx="6" cy="3.4" r="1.3" fill="currentColor"/></svg>',
+  rail: '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="1.2" width="6" height="7.6" rx="1.6" fill="currentColor"/><path d="M4 11l1-2h2l1 2" stroke="currentColor" fill="none"/></svg>',
   point: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="currentColor"/></svg>',
 };
 
-// Groupes de la liste « Couches ». Les types de sites sont ceux du modèle,
-// communs à toutes les villes (config/osm_tags.yaml).
+// Groupes de la liste « Couches ». Un site entre dans un groupe par son type (kind)
+// ou par sa couche (layer) : ce sont ceux du modèle, communs à toutes les villes
+// (cascadelab/core/model.py, config/osm_tags.yaml).
 const GROUPS = [
   { id: "energie", label: "Énergie", kinds: ["substation"], icon: ICONS.eclair },
   { id: "sante", label: "Santé", kinds: ["hospital", "clinic"], icon: ICONS.croix },
@@ -27,7 +32,13 @@ const GROUPS = [
     kinds: ["police", "fire_station", "ambulance_station"],
     icon: ICONS.bouclier,
   },
+  { id: "eau", label: "Eau", layer: "eau", kinds: [], icon: ICONS.goutte },
+  { id: "telecoms", label: "Télécoms", layer: "telecoms", kinds: [], icon: ICONS.antenne },
+  { id: "transports", label: "Transports", layer: "transports", kinds: [], icon: ICONS.rail },
 ];
+// Les hectares de population (OFS STATPOP) sont dessinés en cases, pas en repères
+const HECTARE = "hectare";
+const HECTARE_M = 100; // côté d'une case de la grille STATPOP de l'OFS
 const OTHER = { id: "autres", label: "Autres", kinds: [], icon: ICONS.point };
 
 const KINDS = {
@@ -37,6 +48,11 @@ const KINDS = {
   police: ["poste de police", "postes de police"],
   fire_station: ["caserne de pompiers", "casernes de pompiers"],
   ambulance_station: ["base d'ambulances", "bases d'ambulances"],
+  water_pumping: ["station de pompage", "stations de pompage"],
+  water_treatment: ["station de traitement d'eau", "stations de traitement d'eau"],
+  water_reservoir: ["réservoir", "réservoirs"],
+  antenna: ["antenne", "antennes"],
+  hectare: ["hectare", "hectares"],
 };
 
 // États affichés. Étape 1 : un site est normal ou en panne dans la dernière simulation
@@ -49,6 +65,7 @@ const STATES = [
 // Modes de panne du moteur (Rinaldi et al. 2001)
 const MODES = { initiale: "panne de départ", cascade: "par cascade", cause_commune: "événement local" };
 let SIM = null; // dernière simulation (simulation.json), ou null
+let hectareOf = new Map(); // id → propriétés des hectares de population
 
 // Espace occupé par les panneaux, pour cadrer la carte à côté
 const PADDING = { top: 100, bottom: 70, left: 24 + 360 + 40, right: 24 + 44 + 40 };
@@ -71,7 +88,7 @@ const formatVoltage = (v) => {
   const kv = String(v).split(";").map((x) => Number(x) / 1000);
   return kv.every(Number.isFinite) ? `${kv.join(" / ")} kV` : String(v);
 };
-const groupOf = (kind) => GROUPS.find((g) => g.kinds.includes(kind)) ?? OTHER;
+const groupOf = (p) => GROUPS.find((g) => g.kinds.includes(p.kind) || (g.layer && g.layer === p.layer)) ?? OTHER;
 const kindLabel = (kind, n = 1) => (KINDS[kind] ?? [kind, kind])[n > 1 ? 1 : 0];
 const outside = (f) => f.properties.hors_zone === true; // source cherchée autour de la zone
 const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
@@ -157,7 +174,34 @@ const ORIGINS = {
   estime: { label: "estimé", desc: "Déduit par une règle : le vrai réseau n'est pas public." },
   donnee: { label: "donnée", desc: "Décrit tel quel par un jeu de données publié." },
 };
-const SOURCES = { osm: "OpenStreetMap", ofen: "OFEN" };
+const SOURCES = { osm: "OpenStreetMap", ofen: "OFEN", ofcom: "OFCOM", statpop: "OFS STATPOP" };
+
+// Habitants d'un ensemble d'hectares, en fourchette : l'OFS publie « 3 » pour 1 à 3
+// habitants (case masquée), on compte donc 1 à 3 pour ces cases.
+function habitants(cells) {
+  let max = 0;
+  let min = 0;
+  for (const c of cells) {
+    const n = Number(c.habitants) || 0;
+    max += n;
+    min += c.masque ? 1 : n;
+  }
+  const hab = min === max ? fmt(max) : `${fmt(min)} à ${fmt(max)}`;
+  return `${hab} habitants · ${fmt(cells.length)} hectare${cells.length > 1 ? "s" : ""} (OFS STATPOP)`;
+}
+
+// Case de 100 m autour du centre d'un hectare (écart à la grille LV95 négligeable à cette échelle)
+function hectareSquare(f) {
+  const [lon, lat] = f.geometry.coordinates;
+  const dy = HECTARE_M / 2 / 111_320;
+  const dx = HECTARE_M / 2 / (111_320 * Math.cos((lat * Math.PI) / 180));
+  const ring = [[lon - dx, lat - dy], [lon + dx, lat - dy], [lon + dx, lat + dy], [lon - dx, lat + dy], [lon - dx, lat - dy]];
+  return {
+    type: "Feature",
+    geometry: { type: "Polygon", coordinates: [ring] },
+    properties: { touche: (simOf(f)?.p ?? 0) > 0 },
+  };
+}
 const MAX_LIENS = 4; // au-delà, la liste est repliée derrière un résumé par type
 
 // Adresse depuis les tags OSM addr:* (aucun service de géocodage)
@@ -248,7 +292,7 @@ function linkList(title, items, kinds) {
 
 function buildFiche(f, links) {
   const p = f.properties;
-  const group = groupOf(p.kind);
+  const group = groupOf(p);
   const state = STATES.find((s) => s.id === stateOf(f));
   const root = el("div");
 
@@ -291,6 +335,8 @@ function buildFiche(f, links) {
     const id = p.id;
     const up = links.list.filter((l) => l.properties.target === id);
     const down = links.list.filter((l) => l.properties.source === id);
+    const served = links.served.filter((l) => l.properties.source === id).map((l) => hectareOf.get(l.properties.target));
+    if (served.length) add("Habitants desservis", habitants(served));
     const item = (l, other) => linkItem(l, other, links.names, links.sources);
     const kindsOf = (ids) => ids.map((i) => links.kinds.get(i) ?? "?");
     if (up.length)
@@ -314,6 +360,11 @@ function buildFiche(f, links) {
     if (p.ofsp_etablissement) add("Établissement", p.ofsp_etablissement);
     if (p.ofsp_type) add("Type OFS", p.ofsp_type);
   }
+  // antennes (OFCOM)
+  if (p.operateur) add("Opérateur", p.operateur);
+  if (p.technologies) add("Technologies", String(p.technologies).replaceAll(",", ", "));
+  if (p.puissance) add("Puissance", p.puissance);
+  if (p.type_station) add("Type de station", p.type_station);
   if (p.beds) add("Lits", String(p.beds));
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
   if (p.hors_zone) add("Hors de la zone", "cherché autour de la zone pour relier les sites proches du bord");
@@ -322,10 +373,10 @@ function buildFiche(f, links) {
   return root;
 }
 
-function renderLayers(features, links, onToggle) {
+function renderLayers(features, hectares, links, onToggle) {
   const list = $("layers");
   for (const group of [...GROUPS, OTHER]) {
-    const items = features.filter((f) => groupOf(f.properties.kind) === group);
+    const items = features.filter((f) => groupOf(f.properties) === group);
     if (group === OTHER && items.length === 0) continue;
     const counts = {};
     for (const f of items) if (!outside(f)) counts[f.properties.kind] = (counts[f.properties.kind] ?? 0) + 1;
@@ -338,6 +389,13 @@ function renderLayers(features, links, onToggle) {
       onToggle(group.id, on),
     ));
   }
+  const cells = hectares.map((f) => f.properties);
+  list.append(
+    layerRow("Population", cells.length ? habitants(cells) : "pas encore de données de population", cells.length > 0, (on) =>
+      onToggle("population", on),
+    ),
+  );
+  list.append(layerRow("Bâtiments 3D", "swissBUILDINGS3D (swisstopo) · en vue 3D", true, (on) => onToggle("batiments", on)));
   if (!links) {
     list.append(layerRow("Liens", "pas encore estimés : lancer cascadelab liens", false));
   } else {
@@ -414,6 +472,12 @@ function renderScenario(features, city, zone) {
     el("span", "micro muted", `${fmt(SIM.n_runs)} tirages · graine ${SIM.seed} · horizon ${duree(SIM.horizon_min)}`),
   );
   panel.append(head);
+  // personnes touchées (hectares en panne), en fourchette : voir habitants()
+  const pa = SIM.people_affected;
+  if (pa) {
+    const n = pa.min === pa.max ? fmt(Math.round(pa.max)) : `${fmt(Math.round(pa.min))} à ${fmt(Math.round(pa.max))}`;
+    panel.append(el("p", "micro muted", `Personnes touchées : ${n} (OFS STATPOP)`));
+  }
 
   const fallen = Object.entries(SIM.sites)
     .filter(([, s]) => s.p > 0)
@@ -475,7 +539,10 @@ async function main() {
     return;
   }
 
-  const features = (data.features ?? []).filter((f) => f.geometry?.type === "Point");
+  const points = (data.features ?? []).filter((f) => f.geometry?.type === "Point");
+  const features = points.filter((f) => f.properties.kind !== HECTARE);
+  const hectares = points.filter((f) => f.properties.kind === HECTARE);
+  hectareOf = new Map(hectares.map((f) => [f.properties.id, f.properties]));
 
   // Liens estimés : facultatifs, la carte marche sans
   let links = null;
@@ -483,10 +550,14 @@ async function main() {
     const res = await fetch(`/data/processed/${city}/${zone}/dependencies.geojson`);
     if (res.ok) {
       const ld = await res.json();
+      const all = (ld.features ?? []).filter((l) => l.geometry?.type === "LineString");
+      const toCell = (l) => hectareOf.has(l.properties.target);
       links = {
-        list: (ld.features ?? []).filter((l) => l.geometry?.type === "LineString"),
+        list: all.filter((l) => !toCell(l)),
+        // liens poste → hectare : pas dessinés, résumés en habitants dans la fiche
+        served: all.filter(toCell),
         // groupe (Énergie, Santé, Secours…) de chaque site, pour masquer ses liens avec lui
-        groups: new Map(features.map((f) => [f.properties.id, groupOf(f.properties.kind).id])),
+        groups: new Map(features.map((f) => [f.properties.id, groupOf(f.properties).id])),
         names: new Map(features.map((f) => [f.properties.id, f.properties.name || capitalize(kindLabel(f.properties.kind))])),
         sources: new Map(features.map((f) => [f.properties.id, f.properties.source])),
         kinds: new Map(features.map((f) => [f.properties.id, f.properties.kind])),
@@ -519,7 +590,7 @@ async function main() {
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
   let afterToggle = () => {};
-  renderLayers(features, links, (groupId, on) => {
+  renderLayers(features, hectares, links, (groupId, on) => {
     for (const m of markers) if (m.group === groupId) m.root.classList.toggle("hidden", !on);
     afterToggle(groupId, on);
   });
@@ -592,6 +663,22 @@ async function main() {
     } else {
       console.warn("CascadeLab : pas d'infos de zone dans nodes.geojson (relancer cascadelab fetch --offline)");
     }
+    // Population : une case par hectare, orange pâle si elle est touchée dans la simulation
+    if (hectares.length) {
+      map.addSource("population", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: hectares.map(hectareSquare) },
+      });
+      map.addLayer({
+        id: "population",
+        type: "fill",
+        source: "population",
+        paint: {
+          "fill-color": ["case", ["get", "touche"], "#d7a252", "#93b1c2"],
+          "fill-opacity": ["case", ["get", "touche"], 0.35, 0.12],
+        },
+      });
+    }
     if (links) {
       try {
         const withGroups = links.list.map((l) => ({
@@ -640,6 +727,27 @@ async function main() {
   $("zoom-in").addEventListener("click", () => map.zoomIn());
   $("zoom-out").addEventListener("click", () => map.zoomOut());
 
+  // Vue 2D / 3D (relief + bâtiments swissBUILDINGS3D, voir ville3d.js) et boussole
+  let is3d = false;
+  let buildingsOn = true;
+  const show3dError = (err) => showError(`La vue 3D n'a pas pu démarrer : ${err?.message ?? err}`);
+  const set3d = (on) => {
+    is3d = on;
+    $("vue-2d").classList.toggle("active", !on);
+    $("vue-3d").classList.toggle("active", on);
+    $("vue-2d").setAttribute("aria-pressed", String(!on));
+    $("vue-3d").setAttribute("aria-pressed", String(on));
+    map.getContainer().classList.toggle("vue-3d", on);
+    $("credits-3d").hidden = !on;
+    setView3d(map, on, buildingsOn, show3dError).catch(show3dError);
+  };
+  $("vue-2d").addEventListener("click", () => set3d(false));
+  $("vue-3d").addEventListener("click", () => set3d(true));
+  $("boussole").addEventListener("click", () => map.easeTo({ bearing: 0 }));
+  map.on("rotate", () => {
+    $("boussole").firstElementChild.style.transform = `rotate(${-map.getBearing()}deg)`;
+  });
+
   // Repères des sites
   let selected = null;
   const popup = new maplibregl.Popup({
@@ -661,7 +769,7 @@ async function main() {
     placeLabels();
   });
   for (const f of features) {
-    const group = groupOf(f.properties.kind);
+    const group = groupOf(f.properties);
     const state = stateOf(f);
     const name = f.properties.name || capitalize(kindLabel(f.properties.kind));
     const root = el("div", "site");
@@ -703,6 +811,15 @@ async function main() {
     if (groupId === "liens") {
       linksOn = on;
       setLinksVisible(on);
+      return;
+    }
+    if (groupId === "population") {
+      if (map.getLayer("population")) map.setLayoutProperty("population", "visibility", on ? "visible" : "none");
+      return;
+    }
+    if (groupId === "batiments") {
+      buildingsOn = on;
+      if (is3d) setBuildings(map, on, show3dError).catch(show3dError);
       return;
     }
     if (on) hiddenGroups.delete(groupId);

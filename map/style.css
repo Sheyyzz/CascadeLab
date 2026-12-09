@@ -183,12 +183,31 @@ a { color: inherit; }
 .fiche dd { margin: 2px 0 0; font-size: 13px; }
 
 /* Contrôles de carte */
-.zoom {
+.controles {
   position: absolute; top: calc(var(--marge) + 50px + var(--gouttiere)); right: var(--marge);
+  display: flex; flex-direction: column; gap: var(--gouttiere);
+}
+.zoom, .vue {
   width: 44px; border-radius: var(--r-bouton); display: flex; flex-direction: column; overflow: hidden;
 }
-.zoom button { height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; }
-.zoom button:hover { background: rgba(255, 255, 255, 0.5); }
+.zoom button, .vue button { height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; color: var(--texte); }
+.vue button { font-family: inherit; font-size: 13px; font-weight: 500; }
+.zoom button:hover, .vue button:hover { background: rgba(255, 255, 255, 0.5); }
+.vue button.active { background: var(--graphite); color: var(--blanc); border-radius: var(--r-bouton); }
+#boussole span { display: inline-block; transition: transform 0.1s linear; }
+
+/* Vue 3D : repères levés sur une tige, le pied de la tige marque la position du site */
+.vue-3d .pin { top: -40px; }
+.vue-3d .pin-label { top: 26px; }
+.vue-3d .pin.selected + .pin-label { top: 26px; }
+.vue-3d .site::before {
+  content: ""; position: absolute; left: 50%; top: 4px; width: 1.5px; height: 18px;
+  transform: translateX(-50%); background: var(--graphite); opacity: 0.6;
+}
+.vue-3d .site::after {
+  content: ""; position: absolute; left: 50%; top: 21px; width: 8px; height: 1.5px;
+  transform: translateX(-50%); background: var(--graphite); opacity: 0.6;
+}
 .credits {
   position: absolute; right: var(--marge); bottom: var(--marge); margin: 0;
   padding: 5px 12px; color: var(--texte-2);
