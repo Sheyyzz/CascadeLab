@@ -13,10 +13,9 @@ from typer.testing import CliRunner
 
 from cascadelab.cli import app
 from cascadelab.core.config import load_dependency_rules
-from cascadelab.core.geo import Zone
 from cascadelab.core.model import Dependency, DependencyType, Layer, Node
 from cascadelab.pipeline.dependencies import apply_rule, estimate_dependencies
-from cascadelab.pipeline.dependencies.rules import check_rule, knn_confidence
+from cascadelab.pipeline.dependencies.rules import check_rule
 
 LAT = 46.5
 FIXTURES = Path(__file__).parent / "fixtures" / "osm"
@@ -39,7 +38,6 @@ def regle(**kw):
         "max_distance_m": 3000,
         "n_links": 1,
         "min_sources": 1,
-        "confidence_max": 0.5,
         "type": "physique",
         "effect": "panne",
         "probability": 0.9,
@@ -80,33 +78,12 @@ def test_k_plus_proches_et_seuil_theta():
     assert all(lk.dependency.min_sources == 2 for lk in links)
 
 
-def test_theta_plafonne_au_nombre_de_sources_trouvees():
+def test_theta_garde_tel_quel_meme_si_moins_de_sources():
+    # Mühlhofer et al. : si M_jk < T_jk dès le départ, la cible est hors service ;
+    # c'est au moteur de le constater, la règle ne change pas θ.
     nodes = [poste("p1", 6.60), hopital("h", 6.61)]
     links, _ = apply_rule(regle(n_links="all", min_sources=3), nodes)
-    assert links[0].dependency.min_sources == 1
-
-
-def test_confiance_formule():
-    assert knn_confidence(0.5, 100, float("inf")) == 0.5  # une seule source
-    assert knn_confidence(0.5, 100, 400) == pytest.approx(0.375)  # 0,5 · (1 − 1/4)
-    assert knn_confidence(0.5, 100, 100) == 0.0  # deux postes à égale distance
-
-
-def test_confiance_basse_quand_deux_postes_sont_a_egale_distance():
-    nodes = [poste("p1", 6.60), poste("p2", 6.62), hopital("h", 6.61)]
-    links, _ = apply_rule(regle(), nodes)
-    assert links[0].dependency.confidence == pytest.approx(0.0, abs=0.01)
-
-
-def test_bord_de_zone_reduit_la_confiance():
-    # zone de 1,5 km centrée sur le poste ; hôpital à ~1,1 km, donc à ~400 m du bord
-    zone = Zone(name="z", lon=6.60, lat=LAT, radius_m=1500)
-    nodes = [poste("p1", 6.60), hopital("h", 6.6145)]
-    links, _ = apply_rule(regle(), nodes, zone)
-    assert links[0].near_edge
-    assert links[0].dependency.confidence == 0.0  # r_bord < d₁ : un poste hors zone peut gagner
-    links, _ = apply_rule(regle(), nodes)  # sans zone : pas d'effet de bord
-    assert not links[0].near_edge and links[0].dependency.confidence == 0.5
+    assert links[0].dependency.min_sources == 3
 
 
 def test_resultat_deterministe():
@@ -126,7 +103,6 @@ def test_distance_route_ignoree_avant_etape_2():
         {"min_sources": 3, "n_links": 2},
         {"link_condition": "voisin"},
         {"max_distance_m": -1},
-        {"confidence_max": 2},
     ],
 )
 def test_regle_invalide_refusee(bad):
@@ -143,6 +119,10 @@ def test_regles_du_projet_valides_et_sans_proximite():
 def test_nouveaux_champs_de_dependance_optionnels():
     dep = Dependency("a", "b", DependencyType.PHYSIQUE)
     assert dep.confidence is None and dep.group is None and dep.min_sources == 1
+    assert all(
+        lk.dependency.confidence is None
+        for lk in apply_rule(regle(), [poste("p", 6.6), hopital("h", 6.61)])[0]
+    )
     with pytest.raises(ValueError):
         Dependency("a", "b", DependencyType.PHYSIQUE, confidence=1.2)
     with pytest.raises(ValueError):
@@ -172,7 +152,7 @@ def test_cli_liens_de_bout_en_bout(tmp_path, monkeypatch):
     # format lu par le moteur : champs de Dependency, valeurs des enums en chaînes
     assert props["type"] == "physique" and props["effect"] == "panne"
     assert props["states"] == ["normal"] and props["estimated"] is True
-    assert 0 <= props["confidence"] <= 0.5
+    assert props["confidence"] is None and props["origin"] == "estime"
     assert geo["features"][0]["geometry"]["type"] == "LineString"
 
 

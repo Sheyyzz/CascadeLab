@@ -102,12 +102,6 @@ def liens(city: CityOpt = None, zone: ZoneOpt = "demo") -> None:
             typer.echo(
                 f"Attention : {r.rule} : sans source dans le rayon : {', '.join(r.unlinked)}"
             )
-    edge = sum(1 for link in report.links if link.near_edge)
-    if edge:
-        typer.echo(
-            f"Attention : {edge} lien(s) près du bord de la zone, un site hors zone "
-            "pourrait être plus proche (confiance réduite)."
-        )
     typer.echo(f"Écrit : {report.output}")
 
 

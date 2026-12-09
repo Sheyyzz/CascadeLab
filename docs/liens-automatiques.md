@@ -7,65 +7,66 @@ cible. Aucun lien n'est saisi à la main. Les règles sont dans
 toutes les villes ; le code dans
 [`cascadelab/pipeline/dependencies/rules.py`](../cascadelab/pipeline/dependencies/rules.py).
 
-## D'où viennent les règles
+**Règle du projet : seules des méthodes publiées sont utilisées.** Chaque élément
+ci-dessous indique sa source. Les valeurs numériques (rayons, probabilités, délais)
+sont des paramètres, pas des méthodes : ce sont des hypothèses de départ, à calibrer.
 
-Mühlhofer, Koks, Kropf, Sansavini, Bresch (2023), *A generalized natural hazard
-risk modelling framework for infrastructure failure cascades*, RESS 234:109194.
-Ils relient des données OSM sans réseau public de distribution avec une table de
-dépendances : pour chaque paire (type source, type cible), une condition de lien
-(distance à vol d'oiseau ou le long d'un réseau), un seuil, un nombre de liens
-et un seuil de fonctionnement. Les formules ci-dessous suivent leur code publié
-(module `networks` de [CLIMADA Petals](https://github.com/CLIMADA-project/climada_petals)).
-Les seuils numériques de leur annexe C.1.3 n'ont pas encore été repris : nos
-valeurs sont des hypothèses de départ.
+## Sources
 
-| Notre champ | Leur colonne | Rôle |
+- **[M23]** Mühlhofer, Koks, Kropf, Sansavini, Bresch (2023). *A generalized natural
+  hazard risk modelling framework for infrastructure failure cascades.* RESS
+  234:109194. Libre accès (CC BY 4.0) : https://doi.org/10.1016/j.ress.2023.109194
+- **[CLIMADA]** Code des mêmes auteurs : module `networks` de CLIMADA Petals,
+  [`graph_calcs.py`](https://github.com/CLIMADA-project/climada_petals/blob/f8c76fe1f359ec3545203b0c3099261fc7be9065/climada_petals/engine/networks/graph_calcs.py)
+  (PR #192, version lue le 9 déc. 2026).
+- **[R01]** Rinaldi, Peerenboom, Kelly (2001), IEEE Control Systems Magazine 21(6):11–25.
+  Voir [ADR 0005](adr/0005-typologie-rinaldi.md).
+- **[S16]** Stergiopoulos et al. (2016), IJCIP 12:46–60 (propagation avec probabilités et délais).
+- **[T11]** Thiessen (1911). *Precipitation averages for large areas.* Monthly Weather
+  Review 39(7):1082–1084.
+- **[O00]** Okabe, Boots, Sugihara, Chiu (2000). *Spatial Tessellations: Concepts and
+  Applications of Voronoi Diagrams*, 2ᵉ éd., Wiley.
+- **[S84]** Sinnott (1984). *Virtues of the Haversine.* Sky and Telescope 68(2):159.
+
+## Méthode, élément par élément
+
+| Élément | Ce que fait CascadeLab | Source |
 |---|---|---|
-| `link_condition` | `link_condition` | `distance` (vol d'oiseau) ou `distance_route` (`distance_via`, étape 2) |
-| `max_distance_m` | `link_thresh` | D_max, pas de lien au-delà |
-| `n_links` | `n_links` | k, nombre de sources reliées à chaque cible |
-| `min_sources` | `thresh_func` | θ, capacité minimale reçue pour rester en marche |
+| Distance | haversine (ci-dessous) | [S84] |
+| Seuil de distance | pas de lien au-delà de D_max = `max_distance_m` | [M23] §2.1.3 règle IV, Table 1 « Distance Threshold » |
+| Distance en cercle ou par la route | `link_condition: distance` ou `distance_route` (étape 2) | [M23] Table 1 « Distance Threshold » |
+| Source la plus proche (`n_links: 1`) | zone de desserte de Voronoï / Thiessen : chaque cible va à la source la plus proche | [M23] règle III (dépendance « unique ») ; [T11] ; [O00] |
+| Toutes les sources proches (`n_links: all`) | dépendance redondante | [M23] règle III, Table 1 « Redundancy » |
+| k plus proches (`n_links: k`) | généralisation des deux cas | [CLIMADA] `link_vertices_closest_k`, colonne `n_links` |
+| Seuil de fonctionnement θ (`min_sources`) | la cible tombe si la capacité reçue est < θ | [M23] §2.1.3 (T_jk), §2.1.4, annexe A étape 5 ; [CLIMADA] l. 1323–1358 |
+| Type et effet du lien | physique / cyber / logique ; panne / escalade | [R01] |
+| Probabilité et délai | couplage serré ou lâche | [R01], [S16] |
 
 ## Formules
 
-**Distance** (haversine, R = 6 371 km, φ latitude, λ longitude) :
+**Distance** [S84], R = 6 371 km, φ latitude, λ longitude :
 
     d(i, j) = 2R · arcsin √( sin²(Δφ/2) + cos φᵢ · cos φⱼ · sin²(Δλ/2) )
 
-**Candidats et liens.** Pour une cible j :
+**Candidats et liens** [M23, CLIMADA]. Pour une cible j :
 
-    S(j) = { sources i : d(i, j) ≤ D_max }, triées par distance croissante d₁ ≤ d₂ ≤ …
+    S(j) = { sources i : d(i, j) ≤ D_max }, triées par distance croissante
 
-j est relié à ses k premiers candidats. `n_links: 1` donne « la plus proche »,
-`n_links: all` donne « toutes les sources proches ». Égalités départagées par
-l'identifiant : mêmes données, mêmes liens.
+j est relié à ses k premiers candidats. Avec k = 1, les cibles reliées à une même
+source forment sa cellule de Voronoï (restreinte au rayon D_max) [T11, O00].
+Les égalités de distance sont départagées par l'identifiant du site : ce n'est pas
+un choix de modélisation, seulement pour que les mêmes données donnent les mêmes liens.
 
-**Redondance** (appliquée par le moteur, d'après Mühlhofer et al.). Les liens
-d'une cible créés par une même règle forment un groupe (`group`). Avec
-fᵢ ∈ {0, 1} l'état de la source (1 = en marche) et cᵢ = 1 sa capacité :
+**Redondance et seuil** [M23 §2.1.4 et annexe A, CLIMADA]. Les liens d'une cible
+créés par une même règle forment un groupe (`group`). Avec Fᵢ ∈ {0, 1} l'état de la
+source (1 = en marche), Cᵢ = 1 sa capacité et T = θ :
 
-    fⱼ(t+1) = min( fⱼ(t), 𝟙[ Σ_{i ∈ groupe} fᵢ(t) · cᵢ ≥ θⱼ ] )
+    M_j = Σ_{i ∈ groupe} Fᵢ · Cᵢ
+    Fⱼ  = min( Fⱼ, 𝟙[ M_j ≥ θ ] )          répété jusqu'à ce que F ne change plus
 
-Avec k = 2 et θ = 1, la cible tombe seulement si ses deux sources tombent.
-θ est plafonné au nombre de sources trouvées.
-
-**Confiance** (notre ajout, pas dans l'article). Un lien estimé est d'autant
-plus sûr que la source choisie est nettement plus proche que la suivante :
-
-    k plus proches :        c = c_max · max(0, 1 − d_k / d*_{k+1})
-    toutes dans le rayon :  cᵢ = c_max · (1 − dᵢ / D_max)
-
-c_max = `confidence_max` (0,5 pour un lien estimé ; 1 sera réservé aux liens
-issus d'une donnée publique, par ex. le réseau > 36 kV de l'OFEN). Deux postes à
-égale distance donnent c = 0 : on ne sait pas lequel dessert le site.
-
-**Effet de bord.** La zone de démo est un cercle de rayon r. Une source hors zone
-est au moins à r_bord = r − ‖xⱼ − centre‖ de la cible. On prend donc
-
-    d*_{k+1} = min(d_{k+1}, r_bord)
-
-et le lien est marqué `near_edge` si r_bord < d_k : un site hors zone pourrait
-être plus proche, la confiance baisse en conséquence.
+Avec k = 2 et θ = 1, la cible tombe seulement si ses deux sources tombent. Ce calcul
+est fait par le moteur ; la règle fixe seulement k et θ. Si une cible a moins de
+θ sources, elle est hors service dès le départ, comme dans [M23].
 
 ## Format de sortie
 
@@ -73,12 +74,22 @@ Propriétés de chaque ligne = champs de `Dependency` (`cascadelab/core/model.py
 lus par le moteur : `source`, `target`, `type`, `effect`, `probability`,
 `delay_min`, `states`, `rule`, `estimated`, `confidence`, `group`, `min_sources`.
 En plus, pour expliquer le lien sur la carte : `origin` (`estime` ou `donnee`),
-`distance_m`, `rank` (1 = la plus proche), `near_edge`.
+`distance_m`, `rank` (1 = la plus proche).
 
-## Limites connues
+`confidence` reste vide : aucun score de confiance n'est calculé tant qu'une
+méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimated`,
+`origin`) et la règle qui l'a créé (`rule`).
 
+## Écart avec l'article et limites connues
+
+- [M23] annexe C, Table C.3 : la dépendance électricité → hôpitaux y est
+  **redondante**, avec un seuil de 0,6 pour l'électricité et de 1 pour les
+  dépendances logiques. Nos règles commencent avec « la plus proche » ; les deux
+  options sont prévues par [M23] et seront comparées.
+- [M23] §3.3 : ces règles « can […] propagate errors and over-estimate disruptions ».
+  Prévoir des tests de sensibilité sur D_max, k et θ.
+- Effet de bord : la zone de démo est un cercle. Un site près du bord peut dépendre
+  d'une source située hors de la zone, que les données ne contiennent pas.
 - La proximité ne dit pas quel poste dessert vraiment un bâtiment : le réseau de
-  distribution n'est pas public. D'où la confiance plafonnée à 0,5.
-- Les règles peuvent surestimer les pannes (Mühlhofer et al. le notent aussi) :
-  prévoir des tests de sensibilité sur D_max, k et θ.
+  distribution n'est pas public.
 - `distance_route` attend la couche routes (étape 2) ; la règle est ignorée d'ici là.

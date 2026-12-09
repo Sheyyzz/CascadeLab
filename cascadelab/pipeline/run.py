@@ -191,7 +191,6 @@ def links_to_geojson(
                     "origin": "estime" if dep.estimated else "donnee",
                     "distance_m": link.distance_m,
                     "rank": link.rank,
-                    "near_edge": link.near_edge,
                 },
             }
         )
@@ -205,8 +204,8 @@ def link_city(city: dict[str, Any], zone_name: str = "demo") -> LinkReport:
 
     slug, zone_slug = city_slug(city), resolve_zone(city, zone_name).slug
     folder = data_dir() / "processed" / slug / zone_slug
-    nodes, zone, meta = read_nodes(folder / "nodes.geojson")
-    links, reports = estimate_dependencies(nodes, load_dependency_rules(), zone)
+    nodes, _, meta = read_nodes(folder / "nodes.geojson")
+    links, reports = estimate_dependencies(nodes, load_dependency_rules())
     out = folder / "dependencies.geojson"
     geojson = links_to_geojson(links, nodes, meta)
     out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")

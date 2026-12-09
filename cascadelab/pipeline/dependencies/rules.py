@@ -6,20 +6,19 @@ Formules (détail et sources dans `docs/liens-automatiques.md`) :
 - candidats   S(j) = { i : d(i, j) ≤ D_max }, triés par distance croissante ;
 - liens       j est relié à ses k premiers candidats (k = `n_links`, « all » = tous) ;
 - redondance  les liens d'une même cible et d'une même règle forment un groupe,
-              la cible tombe quand moins de θ = `min_sources` sources du groupe marchent ;
-- confiance   k plus proches : c = c_max · max(0, 1 − d_k / d*_{k+1})
-              tous dans le rayon : c_i = c_max · (1 − d_i / D_max)
-              où d*_{k+1} = min(d_{k+1}, r_bord) : la source suivante la plus proche,
-              ou le bord de la zone si une source inconnue peut s'y cacher.
+              la cible tombe quand moins de θ = `min_sources` sources du groupe marchent.
+
+Seules des méthodes publiées sont utilisées : chaque élément est sourcé dans
+`docs/liens-automatiques.md`. Aucun score de confiance n'est calculé tant qu'une
+méthode publiée n'a pas été retenue : chaque lien garde son origine (`estimated`).
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Any
 
-from cascadelab.core.geo import Zone, distance_m
+from cascadelab.core.geo import distance_m
 from cascadelab.core.model import (
     Dependency,
     DependencyEffect,
@@ -39,7 +38,6 @@ class EstimatedLink:
     dependency: Dependency
     distance_m: float
     rank: int  # 1 = source la plus proche de la cible
-    near_edge: bool  # une source hors de la zone pourrait être plus proche
 
 
 @dataclass(frozen=True)
@@ -74,30 +72,9 @@ def check_rule(rule: dict[str, Any]) -> None:
     theta = rule.get("min_sources", 1)
     if not (isinstance(theta, int) and theta >= 1) or (k != ALL and theta > k):
         raise ValueError(f"Règle {rid} : min_sources doit être entre 1 et n_links.")
-    if not 0 <= float(rule.get("confidence_max", 0.5)) <= 1:
-        raise ValueError(f"Règle {rid} : confidence_max doit être entre 0 et 1.")
 
 
-def distance_to_edge(zone: Zone | None, node: Node) -> float:
-    """r_bord : distance du site au bord de la zone (infinie hors d'un cercle)."""
-    if zone is None or not zone.is_circle:
-        return math.inf
-    assert zone.lon is not None and zone.lat is not None and zone.radius_m is not None
-    return max(0.0, zone.radius_m - distance_m(zone.lon, zone.lat, node.lon, node.lat))
-
-
-def knn_confidence(c_max: float, d_k: float, d_next: float) -> float:
-    """c = c_max · max(0, 1 − d_k / d_next) : marge entre la k-ième source et la suivante."""
-    if math.isinf(d_next):
-        return c_max
-    if d_next <= 0:
-        return 0.0
-    return c_max * max(0.0, 1.0 - d_k / d_next)
-
-
-def apply_rule(
-    rule: dict[str, Any], nodes: list[Node], zone: Zone | None = None
-) -> tuple[list[EstimatedLink], RuleReport]:
+def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedLink], RuleReport]:
     """Liens d'une règle. Déterministe : mêmes sites, mêmes liens."""
     check_rule(rule)
     rid = rule["id"]
@@ -118,7 +95,6 @@ def apply_rule(
     d_max = float(rule["max_distance_m"])
     k = rule.get("n_links", 1)
     theta = int(rule.get("min_sources", 1))
-    c_max = float(rule.get("confidence_max", 0.5))
 
     links: list[EstimatedLink] = []
     unlinked: list[str] = []
@@ -131,20 +107,9 @@ def apply_rule(
         if not within:
             unlinked.append(t.id)
             continue
-        r_edge = distance_to_edge(zone, t)
-        if k == ALL:
-            chosen = within
-            near_edge = r_edge < d_max
-            confs = [c_max * (1.0 - d / d_max) for d, _ in chosen]
-        else:
-            chosen = within[:k]
-            d_k = chosen[-1][0]
-            d_next = ranked[len(chosen)][0] if len(ranked) > len(chosen) else math.inf
-            near_edge = r_edge < d_k
-            c = knn_confidence(c_max, d_k, min(d_next, r_edge))
-            confs = [c] * len(chosen)
+        chosen = within if k == ALL else within[:k]
         group = f"{rid}:{t.id}"
-        for rank, ((d, sid), c) in enumerate(zip(chosen, confs, strict=True), start=1):
+        for rank, (d, sid) in enumerate(chosen, start=1):
             dep = Dependency(
                 source=sid,
                 target=t.id,
@@ -155,18 +120,16 @@ def apply_rule(
                 states=tuple(OperatingState(s) for s in rule.get("states", ["normal"])),
                 rule=rid,
                 estimated=True,
-                confidence=round(c, 3),
                 group=group,
-                # θ ne peut pas dépasser le nombre de sources trouvées
-                min_sources=min(theta, len(chosen)),
+                min_sources=theta,
             )
-            links.append(EstimatedLink(dep, round(d, 1), rank, near_edge))
+            links.append(EstimatedLink(dep, round(d, 1), rank))
 
     return links, RuleReport(rid, len(links), len(targets), tuple(unlinked))
 
 
 def estimate_dependencies(
-    nodes: list[Node], rules: list[dict[str, Any]], zone: Zone | None = None
+    nodes: list[Node], rules: list[dict[str, Any]]
 ) -> tuple[list[EstimatedLink], list[RuleReport]]:
     """Applique toutes les règles actives (`enabled` absent ou vrai)."""
     links: list[EstimatedLink] = []
@@ -174,7 +137,7 @@ def estimate_dependencies(
     for rule in rules:
         if rule.get("enabled", True) is False:
             continue
-        rule_links, report = apply_rule(rule, nodes, zone)
+        rule_links, report = apply_rule(rule, nodes)
         links.extend(rule_links)
         reports.append(report)
     return links, reports

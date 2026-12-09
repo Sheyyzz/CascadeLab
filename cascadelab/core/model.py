@@ -94,7 +94,8 @@ class Dependency:
     states: tuple[OperatingState, ...] = (OperatingState.NORMAL,)
     rule: str | None = None
     estimated: bool = True
-    # Confiance dans l'existence du lien, entre 0 et 1 (None = non évaluée).
+    # Confiance dans l'existence du lien, entre 0 et 1. None tant qu'aucune méthode
+    # publiée n'est retenue (voir docs/liens-automatiques.md).
     confidence: float | None = None
     # Redondance (Mühlhofer et al. 2023) : les arêtes vers une même cible qui partagent
     # un `group` forment un seul besoin. La cible tombe quand moins de `min_sources`
