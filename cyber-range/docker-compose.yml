@@ -1,17 +1,70 @@
 # Cyber range ISOLÉ. Ne jamais pointer vers un vrai système (voir SECURITY.md).
 #
 # - Fichier séparé du docker-compose principal : on ne le lance que volontairement.
-# - Réseau "lab" interne : pas de route vers internet ni vers ton réseau local.
-# - Seul le bridge (cascadelab/bridge) lit les alertes de détection, par un
-#   volume en lecture seule, pas par le réseau.
+# - Deux réseaux internes (`internal: true` : aucune route vers internet ni vers
+#   ton réseau local), séparés comme les zones IT et OT de la norme IEC 62443-3-2 :
+#     it  10.10.0.0/24 : poste de l'informatique communale, serveur SCADA
+#     ot  10.20.0.0/24 : automates Modbus (station de pompage, poste électrique)
+#   Le serveur SCADA est sur les deux : c'est le passage IT → OT de l'attaque.
+# - Rien n'est construit : image python:3.12-slim + scripts de lab/_commun/
+#   (bibliothèque standard seulement).
+# - Les sorties (état des automates, journaux) vont dans cyber-range/sorties/,
+#   lues par le bridge (cascadelab/bridge), jamais par le réseau.
 #
-# Lancement (étape 4) : docker compose -f cyber-range/docker-compose.yml up -d
-# Chaque cible de lab/ ajoutera son service ici.
+# Lancement : cascadelab cyber lab   (ou docker compose -f cyber-range/docker-compose.yml up -d)
 
 name: cascadelab-cyber-range
 
-services: {}
+x-lab: &lab
+  image: python:3.12-slim
+  working_dir: /lab
+  restart: unless-stopped
+  environment: &env
+    PYTHONUNBUFFERED: "1"
+    # Identifiants FACTICES, propres au lab (ils servent à l'attaque émulée).
+    SCADA_UTILISATEUR: operateur
+    SCADA_MOT_DE_PASSE: Pompage2026!
+
+services:
+  plc-pompage:
+    <<: *lab
+    command: python automate.py
+    environment: {<<: *env, ROLE: pompage, NOM: plc-pompage}
+    volumes: ["./lab/_commun:/lab:ro", "./sorties/etat:/etat"]
+    networks: {ot: {ipv4_address: 10.20.0.30}}
+
+  rtu-poste:
+    <<: *lab
+    command: python automate.py
+    environment: {<<: *env, ROLE: poste, NOM: rtu-poste}
+    volumes: ["./lab/_commun:/lab:ro", "./sorties/etat:/etat"]
+    networks: {ot: {ipv4_address: 10.20.0.40}}
+
+  scada:
+    <<: *lab
+    command: python scada.py
+    environment: {<<: *env, EQUIPEMENTS: "pompe=10.20.0.30,disjoncteur=10.20.0.40"}
+    volumes: ["./lab/_commun:/lab:ro", "./sorties/journaux:/journaux"]
+    networks:
+      it: {ipv4_address: 10.10.0.20}
+      ot: {ipv4_address: 10.20.0.20}
+
+  poste-it:
+    <<: *lab
+    hostname: poste-it
+    command: python poste_it.py
+    environment: {<<: *env, CALDERA_URL: "${CALDERA_URL:-}"}
+    volumes: ["./lab/_commun:/lab:ro", "documents:/home/employe/documents"]
+    networks: {it: {ipv4_address: 10.10.0.10}}
+    extra_hosts: ["scada:10.10.0.20"]
+
+volumes:
+  documents:
 
 networks:
-  lab:
+  it:
     internal: true
+    ipam: {config: [{subnet: 10.10.0.0/24}]}
+  ot:
+    internal: true
+    ipam: {config: [{subnet: 10.20.0.0/24}]}

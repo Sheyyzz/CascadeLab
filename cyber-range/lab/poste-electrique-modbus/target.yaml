@@ -1,0 +1,20 @@
+id: poste-electrique-modbus
+description: >-
+  Poste électrique télécommandé depuis le SCADA (ouverture du disjoncteur).
+  Précédent documenté : Ukraine, décembre 2015, disjoncteurs de postes ouverts
+  depuis le SCADA après compromission de l'IT (E-ISAC et SANS ICS, « Analysis of
+  the Cyber Attack on the Ukrainian Power Grid », 2016). Les vrais postes
+  utilisent plutôt IEC 60870-5-104 ; le lab garde Modbus/TCP pour rester simple
+  et lisible par Suricata et Zeek.
+protocol: modbus
+hosts:
+  rtu-poste: 10.20.0.40
+
+graph_nodes:
+  - select: {layer: energie, kind: substation}
+    pick: most_connected
+    effect: failure
+
+detection:
+  sources: [suricata]
+  min_severity: high

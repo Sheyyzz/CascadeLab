@@ -1,13 +1,15 @@
 id: it-communal
-description: Réseau informatique communal (annuaire, postes, serveurs de fichiers).
+description: Informatique communale (poste de travail, serveur SCADA à cheval sur IT et OT).
 protocol: it
-services: []  # étape 4
+hosts:                      # machines du lab (adresses de ../docker-compose.yml)
+  poste-it: 10.10.0.10
+  scada: 10.10.0.20
 
-graph_nodes:
-  - select: {layer: it, kind: municipal_it}
-    pick: all
-    effect: failure
+# Aucun nœud du graphe : l'emplacement et les dépendances de l'informatique
+# communale ne sont pas publics. Sa compromission s'affiche dans l'onglet
+# Cyber range ; la cascade part des cibles OT atteintes ensuite.
+graph_nodes: []
 
 detection:
-  sources: [wazuh, suricata, zeek, ml]
+  sources: [wazuh, suricata]
   min_severity: high

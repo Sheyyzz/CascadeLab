@@ -7,6 +7,7 @@
     cascadelab map --city lausanne           ouvre la carte du quartier (serveur local)
     cascadelab build --city lausanne         sites + liens estimés → graphe Parquet
     cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo, GNN à venir)
+    cascadelab cyber …                       cyber range isolé (voir cascadelab/cli_cyber.py)
 
 Les commandes marquées « à venir » seront remplies au fil des étapes du plan.
 """
@@ -20,11 +21,13 @@ from typing import Annotated
 import typer
 import yaml
 
+from cascadelab.cli_cyber import app as cyber_app
 from cascadelab.core.config import available_cities, load_city
 
 CityOpt = Annotated[str | None, typer.Option(help="Nom de la ville (cities/<nom>.yaml).")]
 
 app = typer.Typer(help="CascadeLab : jumeau numérique et cascades entre infrastructures.")
+app.add_typer(cyber_app, name="cyber")
 
 
 def _a_venir(etape: str) -> None:

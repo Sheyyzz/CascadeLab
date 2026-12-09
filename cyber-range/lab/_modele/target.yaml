@@ -2,15 +2,16 @@
 id: nom-de-la-cible
 description: Ce que représente la cible dans la ville.
 protocol: ""          # ex. modbus, iec104, dnp3, bacnet, it
-services: []          # noms des services dans cyber-range/docker-compose.yml
+hosts: {}             # nom du service : adresse IP fixe (../docker-compose.yml)
 
-# Nœuds du graphe touchés quand la cible est compromise (sélecteurs, pas d'ID)
+# Nœuds du graphe touchés quand la cible est compromise (sélecteurs, pas d'ID,
+# mêmes règles que les scénarios : cascadelab/engine/scenario.py).
 graph_nodes:
   - select: {layer: "", kind: ""}
-    pick: nearest_to_city_center   # ou most_connected, random, all
+    pick: most_connected           # ou all, first
     effect: failure                # panne du nœud
 
-# Signaux de détection qui confirment la compromission
+# Alertes qui confirment la compromission
 detection:
-  sources: []         # wazuh, suricata, zeek, ml
+  sources: []         # wazuh, suricata (zeek et ml servent d'appui, voir detection/)
   min_severity: high
