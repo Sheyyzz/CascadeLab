@@ -150,3 +150,26 @@ rules:
     probability: 0.7           # hypothèse non sourcée : à remplacer avant d'activer la règle
     delay_min: 120             # hypothèse non sourcée : à remplacer avant d'activer la règle
     states: [reparation]
+
+  # Population (hectares STATPOP de l'OFS, source `ofs`) : les « people » de
+  # Mühlhofer et al. (2023), nœuds d'usagers finaux. Leur Table C.3, ligne 14 :
+  # power line → people, Redundancy FALSE, Road access FALSE, enduser, physical,
+  # Func. Thresh 0,6, Dist. Thresh « - ». Note de la table : sans seuil de distance,
+  # « target elements are linked to the closest element of the respective source
+  # type, irrespective of its distance ». Donc : 1 lien, la source la plus proche
+  # (zone de Voronoï), pas de seuil. Écarts : nos sources sont des postes (pas de
+  # lignes moyenne tension publiques), et le moteur n'a pas de flux : le seuil 0,6
+  # (part de la demande servie) devient le seuil binaire θ = 1. Confiance faible :
+  # les postes de quartier (dernier niveau) ne sont pas publics.
+  - id: population-depend-poste-proche
+    target: {layer: population, kind: [hectare]}
+    source: {layer: energie, kind: [substation]}
+    link_condition: distance
+    max_distance_m: null       # pas de seuil : la source la plus proche
+    n_links: 1
+    min_sources: 1
+    type: physique
+    effect: panne
+    probability: 1.0
+    delay_min: 0
+    states: [normal]

@@ -240,6 +240,7 @@ def simulate(
     """Lance un scénario de cascade et enregistre un run rejouable dans data/runs/."""
     from cascadelab.core.config import load_impact_conf, load_repair_conf
     from cascadelab.engine.monte_carlo import MonteCarloModel
+    from cascadelab.engine.personnes import people_affected
     from cascadelab.engine.reparation import load_repair_defaults
     from cascadelab.engine.runs import save_run
     from cascadelab.engine.scenario import load_scenario_file, scenario_from_dict
@@ -261,6 +262,8 @@ def simulate(
         raise typer.Exit(code=1) from e
 
     impact = MonteCarloModel(g.nodes, g.dependencies, load_impact_conf()).simulate(sc)
+    people = people_affected(g.nodes, impact.failure_probability)
+    impact.people_affected = people["max"]
     record, out = save_run(
         data_dir() / "runs",
         {**raw, **({"n_runs": runs} if runs else {})},
@@ -270,6 +273,7 @@ def simulate(
     )
 
     names = {n.id: f"{n.name or n.id} ({n.kind})" for n in g.nodes}
+    hectares = {n.id for n in g.nodes if n.layer.value == "population"}  # comptés à part
     typer.echo(
         f"{sc.name} · {impact.n_runs} tirages · graine {impact.seed} · "
         f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"
@@ -294,7 +298,7 @@ def simulate(
         (
             i
             for i, p in impact.failure_probability.items()
-            if p > 0 and i not in impact.out_of_service_at_start
+            if p > 0 and i not in impact.out_of_service_at_start and i not in hectares
         ),
         key=lambda i: (-impact.failure_probability[i], impact.time_to_failure_min[i], names[i]),
     )
@@ -309,6 +313,11 @@ def simulate(
             f"  {impact.failure_probability[i]:6.1%}  [{lo:5.1%} – {hi:5.1%}]  "
             f"{impact.time_to_failure_min[i]:6.0f} min  {retour}  {mode:<13} {names[i]}"
         )
+    if hectares:
+        typer.echo(
+            f"\nPersonnes touchées (espérance, OFS STATPOP) : {people['min']:,.0f} à "
+            f"{people['max']:,.0f} (cases de 1 à 3 habitants publiées à 3)".replace(",", "'")
+        )
     if impact.risk_paths:
         typer.echo(
             "\nChemins les plus risqués (risque cumulé, Kotzanikolaou 2013, Stergiopoulos 2016) :"
@@ -320,7 +329,10 @@ def simulate(
     from cascadelab.engine.runs import map_summary, write_map_summary
 
     folder = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
-    write_map_summary(folder, map_summary(record, sc, impact, g.dependencies))
+    summary = map_summary(record, sc, impact, g.dependencies)
+    if hectares:
+        summary["people_affected"] = people
+    write_map_summary(folder, summary)
     typer.echo(f"\nRun : {out} (version des données {record.data_version})")
     typer.echo(f"Sur la carte : cascadelab map --city {city_slug(conf)} --zone {zone}")
 
