@@ -72,6 +72,7 @@ const STATES = [
 // Modes de panne du moteur (Rinaldi et al. 2001)
 const MODES = { initiale: "panne de départ", cascade: "par cascade", cause_commune: "événement local" };
 let SIM = null; // dernière simulation (simulation.json), ou null
+let T_NOW = null; // instant choisi sur la frise, en minutes depuis T0 (null : pas de frise)
 let hectareOf = new Map(); // id → propriétés des hectares de population
 
 // Espace occupé par les panneaux, pour cadrer la carte à côté
@@ -113,7 +114,11 @@ const isGrouped = (f) => GROUPED.has(groupOf(f.properties).id);
 const CLUSTER_RADIUS_PX = 40; // écart à l'écran en dessous duquel deux repères fusionnent
 const CLUSTER_MAX_ZOOM = 17; // au-delà, chaque repère est affiché seul
 const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
-const stateOf = (f) => ((simOf(f)?.p ?? 0) > 0 ? "panne" : "normal");
+// Un site est en panne à l'instant T s'il est tombé (instant médian t_min) et pas encore
+// rétabli (instant médian r_min). Sans frise, on montre toute la simulation.
+const isDown = (s) =>
+  (s?.p ?? 0) > 0 && (T_NOW == null || ((s.t_min ?? 0) <= T_NOW && (s.r_min == null || T_NOW < s.r_min)));
+const stateOf = (f) => (isDown(simOf(f)) ? "panne" : "normal");
 const pct = (x) => `${Math.round(x * 1000) / 10} %`.replace(".", ",");
 const duree = (min) => (min < 60 ? `${fmt(Math.round(min))} min` : `${fmt(Math.round((min / 60) * 10) / 10)} h`);
 
@@ -220,7 +225,7 @@ function hectareSquare(f) {
   return {
     type: "Feature",
     geometry: { type: "Polygon", coordinates: [ring] },
-    properties: { touche: (simOf(f)?.p ?? 0) > 0 },
+    properties: { touche: isDown(simOf(f)) },
   };
 }
 const MAX_LIENS = 4; // au-delà, la liste est repliée derrière un résumé par type
@@ -555,9 +560,11 @@ function renderStates(features) {
   const counts = Object.fromEntries(STATES.map((s) => [s.id, 0]));
   for (const f of features) counts[stateOf(f)]++;
   $("states-total").textContent = SIM
-    ? `${features.length} sites · simulation`
+    ? `${features.length} sites · ${T_NOW == null ? "simulation" : instant(T_NOW)}`
     : `${features.length} sites · état initial`;
   const bar = $("states-bar");
+  bar.replaceChildren();
+  $("states-legend").replaceChildren();
   bar.setAttribute(
     "aria-label",
     STATES.map((s) => `${s.label} : ${counts[s.id]}`).join(", "),
@@ -577,6 +584,400 @@ function renderStates(features) {
     li.append(name, el("span", "muted", String(counts[s.id])));
     $("states-legend").append(li);
   }
+}
+
+// Instants de la frise : « +30 min », « +1 h », « +1 h 30 »
+const ecart = (min) => {
+  const m = Math.round(min);
+  if (m < 60) return `+${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `+${h} h ${String(r).padStart(2, "0")}` : `+${h} h`;
+};
+const instant = (min) => (Math.round(min) === 0 ? "T0" : `T ${ecart(min).replace("+", "+ ")}`);
+
+// Frise temporelle : déroule la dernière simulation dans le temps. Elle ne fait que lire
+// les instants médians du moteur (t_min : panne, r_min : remise en service) ; elle
+// n'ajoute aucun délai.
+function renderFrise(onChange) {
+  const sites = Object.values(SIM.sites).filter((s) => s.p > 0);
+  const instants = sites.flatMap((s) => [s.t_min ?? 0, s.r_min]).filter((t) => t != null);
+  const dernier = Math.max(0, ...instants);
+  // échelle d'affichage : deux fois le dernier événement, arrondie à l'heure (1 h au moins)
+  const fin = Math.max(60, Math.ceil((2 * dernier) / 60) * 60);
+
+  const frise = $("frise");
+  const head = $("frise-note");
+  const notes = [];
+  if (sites.every((s) => (s.t_min ?? 0) === 0)) notes.push("propagation instantanée");
+  const sources = [...new Set(Object.values(SIM.durations ?? {}).map((d) => d.source).filter(Boolean))];
+  if (sources.length) notes.push(`remise en service : ${sources.map((x) => x.split(",")[0]).join(", ")}`);
+  head.textContent = notes.join(" · ");
+  head.title = sources.join("\n");
+
+  const range = $("frise-range");
+  range.max = String(fin);
+  // un point par instant où des sites tombent ou sont rétablis
+  const marks = $("frise-marques");
+  for (const t of new Set(instants)) {
+    const tombent = sites.filter((s) => (s.t_min ?? 0) === t).length;
+    const reviennent = sites.filter((s) => s.r_min === t).length;
+    const dot = el("span", "frise-marque");
+    dot.style.left = `${(t / fin) * 100}%`;
+    dot.title = [
+      ecart(t),
+      tombent && `${fmt(tombent)} en panne`,
+      reviennent && `${fmt(reviennent)} rétabli${reviennent > 1 ? "s" : ""}`,
+    ].filter(Boolean).join(" · ");
+    marks.append(dot);
+  }
+  const ticks = $("frise-graduations");
+  for (let i = 0; i <= 4; i++) ticks.append(el("span", null, i === 0 ? "T0" : ecart((fin * i) / 4)));
+
+  const set = (t) => {
+    T_NOW = Math.min(fin, Math.max(0, Math.round(t)));
+    range.value = String(T_NOW);
+    range.style.setProperty("--ecoule", `${(T_NOW / fin) * 100}%`);
+    const prochain = sites.map((s) => s.r_min).filter((r) => r != null && r > T_NOW);
+    const suite = prochain.length
+      ? `rétablissement prévu à ${ecart(Math.min(...prochain))}`
+      : sites.some(isDown) ? "pas de remise en service dans la simulation" : "tous les sites rétablis";
+    $("frise-instant").textContent = `${instant(T_NOW)} · ${suite}`;
+    range.setAttribute("aria-valuetext", instant(T_NOW));
+    onChange();
+  };
+  range.addEventListener("input", () => {
+    stop();
+    set(Number(range.value));
+  });
+
+  // Lecture : toute l'échelle en 10 s
+  const play = $("frise-lecture");
+  let raf = null;
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    play.classList.remove("en-lecture");
+    play.setAttribute("aria-label", "Lire");
+  };
+  play.addEventListener("click", () => {
+    if (raf) return stop();
+    if (T_NOW >= fin) set(0);
+    play.classList.add("en-lecture");
+    play.setAttribute("aria-label", "Pause");
+    let t = T_NOW;
+    let last = performance.now();
+    const step = (now) => {
+      t += ((now - last) / 10_000) * fin;
+      last = now;
+      set(t);
+      if (t >= fin) stop();
+      else raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  });
+
+  frise.hidden = false;
+  document.body.classList.add("avec-frise");
+  set(0);
+}
+
+// Une ligne de la colonne Cascade : instant, point, titre, détail et type en puce.
+// Plusieurs sites dans la ligne : elle se déplie au clic pour les nommer.
+function cascadeRow({ t, initiale, title, detail, puce, names = [] }) {
+  const li = el("li", initiale ? "initiale" : "");
+  li.append(el("span", "chrono-t micro muted", t), el("span", "chrono-point"));
+  const txt = el("div", "chrono-txt");
+  const sub = el("span", "chrono-detail micro muted", detail);
+  if (puce) sub.append(el("span", "chip micro", puce));
+  if (names.length > 1) {
+    const btn = el("button", "chrono-groupe");
+    btn.setAttribute("aria-expanded", "false");
+    btn.append(el("span", null, title));
+    const list = el("ul", "chrono-noms micro");
+    list.hidden = true;
+    for (const name of names.sort((x, y) => x.localeCompare(y, "fr", { numeric: true }))) list.append(el("li", null, name));
+    btn.addEventListener("click", () => {
+      list.hidden = !list.hidden;
+      btn.setAttribute("aria-expanded", String(!list.hidden));
+    });
+    txt.append(btn, sub, list);
+  } else txt.append(el("span", null, title), sub);
+  li.append(txt);
+  return li;
+}
+
+// Colonne droite « Cascade » (Figma) : chiffres, chronologie et liens activés de la
+// dernière simulation. `deps` : propriétés des liens par identifiant (ou vide).
+function renderCascade(features, inside, deps) {
+  const byId = new Map(features.map((f) => [f.properties.id, f]));
+  const nameOf = (id) => {
+    const f = byId.get(id);
+    return f ? f.properties.name || capitalize(kindLabel(f.properties.kind)) : id;
+  };
+  const kindOf = (id) => (hectareOf.has(id) ? HECTARE : (byId.get(id)?.properties.kind ?? id));
+  const linkParts = (lid) => {
+    const [rule, pair] = [lid.slice(0, lid.indexOf(":")), lid.slice(lid.indexOf(":") + 1)];
+    const [source, target] = pair.split("->");
+    return { rule, source, target, props: deps.get(lid) ?? {} };
+  };
+  const links = (SIM.links ?? []).map(linkParts);
+
+  const initial = SIM.initial ?? [];
+  $("cascade-origine").textContent = initial.length
+    ? `${initial.slice(0, 2).map(nameOf).join(", ")}${initial.length > 2 ? ` +${initial.length - 2}` : ""} · panne de départ`
+    : SIM.scenario;
+
+  // Chiffres sur toute la simulation
+  const fallen = Object.entries(SIM.sites).filter(([, s]) => s.p > 0);
+  const nSites = fallen.filter(([id]) => !hectareOf.has(id)).length;
+  const pa = SIM.people_affected;
+  const people = !pa ? "–" : pa.min === pa.max ? fmt(Math.round(pa.max)) : `${fmt(Math.round(pa.min))}–${fmt(Math.round(pa.max))}`;
+  const stats = $("cascade-stats");
+  for (const [value, label] of [
+    [`${fmt(nSites)} / ${fmt(inside.length)}`, "sites touchés"],
+    [people, "personnes touchées"],
+    [fmt(links.length), "liens activés"],
+  ]) {
+    const d = el("div");
+    d.append(el("span", "chiffre", value), el("span", "micro muted", label));
+    stats.append(d);
+  }
+
+  // Chronologie : sites du même type tombés au même moment et de la même façon = 1 ligne
+  fallen.sort(
+    ([a, x], [b, y]) =>
+      (x.t_min ?? 0) - (y.t_min ?? 0) ||
+      (y.mode === "initiale") - (x.mode === "initiale") || // la panne de départ d'abord
+      y.p - x.p ||
+      nameOf(a).localeCompare(nameOf(b)),
+  );
+  const rows = [];
+  const merged = new Map();
+  for (const [id, s] of fallen) {
+    const key = [kindOf(id), s.t_min, s.mode, s.p, s.r_min].join("|");
+    if (merged.has(key)) merged.get(key).ids.push(id);
+    else {
+      const r = { kind: kindOf(id), s, ids: [id] };
+      merged.set(key, r);
+      rows.push(r);
+    }
+  }
+  const chrono = $("cascade-chrono");
+  for (const { kind, s, ids } of rows) {
+    const n = ids.length;
+    const suite = s.p < 1 ? ` · ${pct(s.p)}` : ""; // le retour se lit sur la frise
+    const t = s.t_min != null ? instant(s.t_min) : "–";
+    if (kind === HECTARE) {
+      chrono.append(cascadeRow({ t, title: `Population · ${habitants(ids.map((i) => hectareOf.get(i)))}`, detail: `zones desservies (OFS)${suite}`, puce: "population" }));
+      continue;
+    }
+    // d'où vient la panne : sources des liens activés vers ces sites
+    const into = links.filter((l) => ids.includes(l.target));
+    const sources = [...new Set(into.map((l) => l.source))];
+    const types = [...new Set(into.map((l) => l.props.type).filter(Boolean))];
+    const what = n === 1 ? nameOf(ids[0]) : `${fmt(n)} ${kindLabel(kind, n)}`;
+    const from = sources.length === 1 ? nameOf(sources[0]) : `${fmt(sources.length)} sources`;
+    const initiale = s.mode === "initiale";
+    chrono.append(
+      cascadeRow({
+        t,
+        initiale,
+        title: `${what} · ${MODES[s.mode] ?? s.mode}`,
+        detail: (initiale || !sources.length ? `scénario ${SIM.scenario}` : `${from} → ${n === 1 ? nameOf(ids[0]) : kindLabel(kind, n)}`) + suite,
+        puce: initiale ? groupOf(byId.get(ids[0])?.properties ?? {}).label.toLowerCase() : types.join(", "),
+        names: ids.map(nameOf),
+      }),
+    );
+  }
+
+  // Liens activés : même source, même type de cible et même règle = 1 ligne
+  const groups = new Map();
+  for (const l of links) {
+    if (hectareOf.has(l.target)) continue; // hectares : comptés dans la chronologie
+    const key = [l.source, kindOf(l.target), l.rule].join("|");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(l);
+  }
+  const ul = $("cascade-liens");
+  for (const ls of groups.values()) {
+    const { source, target, props } = ls[0];
+    const n = ls.length;
+    ul.append(
+      cascadeRow({
+        t: SIM.sites[target]?.t_min != null ? instant(SIM.sites[target].t_min) : "–",
+        title: `${nameOf(source)} → ${n === 1 ? nameOf(target) : `${fmt(n)} ${kindLabel(kindOf(target), n)}`}`,
+        detail: `${props.origin === "donnee" ? "donnée" : "estimé"}${props.method ? ` · ${props.method}` : ""}`,
+        puce: props.type,
+        names: ls.map((l) => nameOf(l.target)),
+      }),
+    );
+  }
+  if (!groups.size) ul.append(el("li", "micro muted", "Aucun lien entre sites dans cette simulation."));
+
+  // Onglets Chronologie / Liens activés
+  const tabs = [[$("vue-chrono"), chrono], [$("vue-liens"), ul]];
+  for (const [tab] of tabs)
+    tab.addEventListener("click", () => {
+      for (const [t, panel] of tabs) {
+        t.classList.toggle("active", t === tab);
+        t.setAttribute("aria-selected", String(t === tab));
+        panel.hidden = t !== tab;
+      }
+    });
+  $("cascade").hidden = false;
+  document.body.classList.add("avec-cascade");
+}
+
+// Onglet Données : d'où vient chaque couche et chaque lien (maquette Figma « Écran ·
+// Données »). Licences recopiées de docs/sources.md, qui les cite.
+const SOURCES_LICENCES = {
+  osm: ["OpenStreetMap", "ODbL 1.0"],
+  ofen: ["OFEN · installations > 36 kV", "citation de la source"],
+  ofcom: ["OFCOM · téléphonie mobile", "citation de la source"],
+  ofs: ["OFS · STATPOP", "OPEN-BY-ASK"],
+  gtfs: ["opentransportdata.swiss · GTFS", "citation de la source"],
+};
+const dateFr = (d) =>
+  d && !Number.isNaN(d.getTime())
+    ? d.toLocaleString("fr-CH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : "–";
+// run_id du moteur : « 20261209T082353Z-… » (heure UTC)
+const runDate = (id) => {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(id ?? "");
+  return m ? new Date(Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6])) : null;
+};
+
+function donneesRow(list, { title, value, detail, puce, micro }) {
+  const li = el("li");
+  const head = el("div", "row");
+  head.append(el("span", "fort", title), el("span", "petit muted", value));
+  li.append(head);
+  if (detail || puce) {
+    const d = el("div", "donnees-detail petit muted");
+    if (detail) d.append(el("span", null, detail));
+    if (puce) d.append(el("span", "chip micro", puce));
+    li.append(d);
+  }
+  if (micro) li.append(el("span", "micro muted", micro));
+  list.append(li);
+}
+
+function renderDonnees({ points, deps, meta, dates, version }) {
+  // Sources des sites
+  const bySource = new Map();
+  for (const f of points) {
+    const src = f.properties.source ?? "inconnue";
+    if (!bySource.has(src)) bySource.set(src, []);
+    bySource.get(src).push(f);
+  }
+  const ul = $("donnees-sources");
+  const order = [...Object.keys(SOURCES_LICENCES), ...[...bySource.keys()].filter((k) => !(k in SOURCES_LICENCES))];
+  let nSources = 0;
+  for (const src of order) {
+    const fs = bySource.get(src);
+    if (!fs) continue;
+    nSources++;
+    const [title, licence] = SOURCES_LICENCES[src] ?? [src, null];
+    const cells = fs.filter((f) => f.properties.kind === HECTARE).length;
+    const sites = fs.length - cells;
+    const out = fs.filter(outside).length;
+    const groups = [...new Set(fs.filter((f) => f.properties.kind !== HECTARE).map((f) => groupOf(f.properties).label.toLowerCase()))];
+    if (cells) groups.push("population par hectare");
+    donneesRow(ul, {
+      title,
+      value: [sites && `${fmt(sites)} sites`, cells && `${fmt(cells)} hectares`].filter(Boolean).join(" · "),
+      detail: capitalize(groups.join(", ")),
+      puce: licence,
+      micro: out ? `dont ${fmt(out)} hors zone (cherchés autour)` : null,
+    });
+  }
+  // Vérification des hôpitaux OSM par la liste OFSP (attributs ofsp_*)
+  const ofsp = points.filter((f) => f.properties.ofsp_statut);
+  if (ofsp.length) {
+    nSources++;
+    const ok = ofsp.filter((f) => f.properties.ofsp_statut === "confirme").length;
+    donneesRow(ul, {
+      title: "OFSP · chiffres-clés des hôpitaux",
+      value: `${fmt(ofsp.length)} vérifiés`,
+      detail: `${fmt(ok)} hôpitaux confirmés, ${fmt(ofsp.length - ok)} reclassés en clinique`,
+      puce: "BY-ASK",
+    });
+  }
+  // Durées de panne du scénario (CAIDI ElCom)
+  const durees = [...new Set(Object.values(SIM?.durations ?? {}).map((d) => d.source).filter(Boolean))];
+  for (const src of durees) {
+    nSources++;
+    donneesRow(ul, { title: src.split(",")[0], value: "durée de panne", detail: src });
+  }
+  $("donnees-sources-total").textContent = `${nSources} source${nSources > 1 ? "s" : ""}`;
+
+  // Liens par règle
+  const all = [...deps.values()];
+  const kindsOf = new Map(points.map((f) => [f.properties.id, f.properties.kind]));
+  const rules = new Map();
+  for (const d of all) {
+    if (!rules.has(d.rule)) rules.set(d.rule, []);
+    rules.get(d.rule).push(d);
+  }
+  const estimes = all.filter((d) => d.origin !== "donnee").length;
+  const stats = $("donnees-stats");
+  for (const [v, l] of [[fmt(all.length), "liens"], [fmt(estimes), "estimés"], [fmt(all.length - estimes), "données"]]) {
+    const d = el("div");
+    d.append(el("span", "chiffre", v), el("span", "micro muted", l));
+    stats.append(d);
+  }
+  $("donnees-liens-total").textContent = `${fmt(rules.size)} règle${rules.size > 1 ? "s" : ""}`;
+  const lu = $("donnees-liens");
+  const mostCommon = (xs) => {
+    const c = new Map();
+    for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
+    return [...c].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  for (const [rule, ds] of [...rules].sort((a, b) => b[1].length - a[1].length)) {
+    const sk = mostCommon(ds.map((d) => kindsOf.get(d.source)));
+    const tk = mostCommon(ds.map((d) => kindsOf.get(d.target)));
+    const first = ds[0];
+    donneesRow(lu, {
+      title: sk && tk ? `${capitalize(kindLabel(sk))} → ${kindLabel(tk)}` : rule,
+      value: fmt(ds.length),
+      detail: `${first.origin === "donnee" ? "donnée" : "estimé"}${first.method ? ` · ${first.method}` : ""}`,
+      micro: [first.reference, `règle ${rule}`].filter(Boolean).join(" · "),
+    });
+  }
+  if (!rules.size) lu.append(el("li", "micro muted", "Pas encore de liens : lancer cascadelab liens."));
+
+  // Version des données
+  const z = meta.zone ?? {};
+  const rows = [
+    ["Zone", z.name ? (z.radius_m ? `${z.name} · ${fmt(z.radius_m)} m` : z.name) : "–"],
+    ["Sites", `cascadelab fetch · ${dateFr(dates.nodes)}`],
+    ["Liens", rules.size ? `cascadelab liens · ${dateFr(dates.liens)}` : "–"],
+    ["Simulation", SIM ? `${SIM.scenario} · ${dateFr(runDate(SIM.run_id))}` : "–"],
+  ];
+  $("donnees-version-id").textContent = version ?? "";
+  const dl = $("donnees-version");
+  for (const [k, v] of rows) {
+    const r = el("div", "row petit");
+    r.append(el("span", "muted", k), el("span", null, v));
+    dl.append(r);
+  }
+}
+
+// Modes de l'en-tête : Simulation / Données (Cyber range à venir)
+function setupModes(onChange) {
+  const modes = [...document.querySelectorAll(".topbar .seg[data-mode]")];
+  for (const b of modes)
+    b.addEventListener("click", () => {
+      for (const o of modes) {
+        o.classList.toggle("active", o === b);
+        if (o === b) o.setAttribute("aria-current", "page");
+        else o.removeAttribute("aria-current");
+      }
+      const donnees = b.dataset.mode === "donnees";
+      document.body.classList.toggle("mode-donnees", donnees);
+      onChange(donnees);
+    });
 }
 
 function renderScenario(features, city, zone) {
@@ -601,73 +1002,6 @@ function renderScenario(features, city, zone) {
     el("span", "micro muted", `${fmt(SIM.n_runs)} tirages · graine ${SIM.seed} · horizon ${duree(SIM.horizon_min)}`),
   );
   panel.append(head);
-  // personnes touchées (hectares en panne), en fourchette : voir habitants()
-  const pa = SIM.people_affected;
-  if (pa) {
-    const n = pa.min === pa.max ? fmt(Math.round(pa.max)) : `${fmt(Math.round(pa.min))} à ${fmt(Math.round(pa.max))}`;
-    panel.append(el("p", "micro muted", `Personnes touchées : ${n} (OFS STATPOP)`));
-  }
-
-  const fallen = Object.entries(SIM.sites)
-    .filter(([, s]) => s.p > 0)
-    .sort(
-      ([a, x], [b, y]) =>
-        (x.t_min ?? 0) - (y.t_min ?? 0) ||
-        (y.mode === "initiale") - (x.mode === "initiale") || // la panne de départ d'abord
-        y.p - x.p ||
-        nameOf(a).localeCompare(nameOf(b)),
-    );
-  const nSites = fallen.filter(([id]) => !hectareOf.has(id)).length; // hectares : en habitants
-  panel.append(el("p", "micro muted titre-liste", `Chronologie · ${nSites} site${nSites > 1 ? "s" : ""} en panne`));
-  // sites du même type tombés au même moment et de la même façon : une seule ligne,
-  // qui se déplie au clic pour les nommer
-  const rows = [];
-  const merged = new Map();
-  for (const [id, s] of fallen) {
-    const kind = hectareOf.has(id) ? HECTARE : (byId.get(id)?.properties.kind ?? id);
-    const key = [kind, s.t_min, s.mode, s.p, s.r_min].join("|");
-    const row = merged.get(key);
-    if (row) {
-      row.names.push(nameOf(id));
-      row.ids.push(id);
-    }
-    else {
-      const r = { kind, s, names: [nameOf(id)], ids: [id] };
-      merged.set(key, r);
-      rows.push(r);
-    }
-  }
-  const ul = el("ul", "chrono");
-  for (const { kind, s, names, ids } of rows) {
-    const n = names.length;
-    const li = el("li");
-    li.append(el("span", "chrono-t micro muted", s.t_min != null ? duree(s.t_min) : "–"));
-    const txt = el("span", "chrono-txt");
-    const detail = `${MODES[s.mode] ?? s.mode}${s.p < 1 ? ` · ${pct(s.p)}` : ""}${s.r_min != null ? ` · retour à ${duree(s.r_min)}` : ""}`;
-    if (kind === HECTARE) {
-      // hectares de population : pas de nom, on donne les habitants touchés
-      txt.append(
-        el("span", null, `Population · ${habitants(ids.map((i) => hectareOf.get(i)))}`),
-        el("span", "micro muted", detail),
-      );
-    } else if (n === 1) txt.append(el("span", null, names[0]), el("span", "micro muted", detail));
-    else {
-      const btn = el("button", "chrono-groupe");
-      btn.setAttribute("aria-expanded", "false");
-      btn.append(el("span", null, `${fmt(n)} ${kindLabel(kind, n)}`), el("span", "micro muted", detail));
-      const sub = el("ul", "chrono-noms micro");
-      sub.hidden = true;
-      for (const name of names.sort((x, y) => x.localeCompare(y, "fr", { numeric: true }))) sub.append(el("li", null, name));
-      btn.addEventListener("click", () => {
-        sub.hidden = !sub.hidden;
-        btn.setAttribute("aria-expanded", String(!sub.hidden));
-      });
-      txt.append(btn, sub);
-    }
-    li.append(txt);
-    ul.append(li);
-  }
-  panel.append(ul);
   if (SIM.out_of_service_at_start?.length)
     panel.append(
       el("p", "micro muted", `Hors service dès le départ (pas assez de sources) : ${SIM.out_of_service_at_start.map(nameOf).join(", ")}`),
@@ -701,9 +1035,11 @@ async function main() {
   }
 
   let data;
+  const dates = {}; // dates des fichiers (en-tête Last-Modified du serveur local)
   try {
     const res = await fetch(`/data/processed/${city}/${zone}/nodes.geojson`);
     if (!res.ok) throw new Error(String(res.status));
+    dates.nodes = new Date(res.headers.get("Last-Modified"));
     data = await res.json();
   } catch {
     const cmd = el("code", null, `cascadelab fetch --city ${city} --zone ${zone}`);
@@ -722,6 +1058,7 @@ async function main() {
   try {
     const res = await fetch(`/data/processed/${city}/${zone}/dependencies.geojson`);
     if (res.ok) {
+      dates.liens = new Date(res.headers.get("Last-Modified"));
       const ld = await res.json();
       const all = (ld.features ?? []).filter((l) => l.geometry?.type === "LineString");
       const toCell = (l) => hectareOf.has(l.properties.target);
@@ -758,7 +1095,30 @@ async function main() {
   renderStates(inside);
   setupTabs();
   renderScenario(features, city, zone);
-  if (SIM) $("tab-scenario").click();
+  const deps = new Map([...(links?.list ?? []), ...(links?.served ?? [])].map((l) => [l.id, l.properties]));
+  if (SIM) {
+    PADDING.right = 24 + 400 + 16 + 44 + 40; // colonne Cascade à droite
+    renderCascade(features, inside, deps);
+  }
+  let version = null;
+  try {
+    const res = await fetch(`/data/processed/${city}/${zone}/graph/version.txt`);
+    if (res.ok) version = (await res.text()).trim();
+  } catch {
+    /* graphe pas encore construit */
+  }
+  renderDonnees({ points, deps, meta, dates, version });
+  let afterMode = () => {};
+  setupModes((donnees) => afterMode(donnees));
+  // Frise : à chaque instant, l'état des sites (et la carte, branchée plus bas)
+  let afterTime = () => {};
+  if (SIM) {
+    PADDING.bottom = 24 + 151 + 40; // la frise occupe le bas de l'écran
+    renderFrise(() => {
+      renderStates(inside);
+      afterTime();
+    });
+  }
 
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
@@ -798,7 +1158,9 @@ async function main() {
   const groupedIds = new Set(grouped.map((f) => f.properties.id));
   // Un lien est masqué dès qu'un de ses deux sites l'est (sous-couche décochée)
   const hiddenKeys = new Set(hiddenAtStart);
-  const cascadeIds = ["literal", SIM?.links ?? []];
+  // liens de la cascade dont la cible est en panne à l'instant de la frise
+  const cascadeNow = () => (SIM?.links ?? []).filter((lid) => isDown(SIM.sites[lid.split("->").pop()]));
+  let cascadeIds = ["literal", cascadeNow()];
   const linkFilter = (kind) => {
     const hidden = ["literal", [...hiddenKeys]];
     const which =
@@ -984,7 +1346,7 @@ async function main() {
   for (const f of features.filter((f) => !isGrouped(f))) {
     const { root, pin, label } = makeSite(f);
     root.classList.toggle("hidden", hiddenKeys.has(siteKey(f)));
-    markers.push({ key: siteKey(f), rank: labelRank(f.properties.kind), root, pin, label });
+    markers.push({ f, key: siteKey(f), rank: labelRank(f.properties.kind), root, pin, label });
     new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(f.geometry.coordinates).addTo(map);
   }
 
@@ -1078,6 +1440,30 @@ async function main() {
   }
   map.on("zoomend", placeLabels);
   map.once("idle", placeLabels);
+
+  // Onglet Données : carte sans état de panne (repères neutres en CSS)
+  afterMode = (donnees) => {
+    if (map.getLayer("liens-cascade")) map.setLayoutProperty("liens-cascade", "visibility", donnees || !linksOn ? "none" : "visible");
+    if (map.getLayer("population")) map.setPaintProperty("population", "fill-color", donnees ? "#93b1c2" : ["case", ["get", "touche"], "#d7a252", "#93b1c2"]);
+  };
+
+  // Frise : repères, antennes, hectares et liens de la cascade suivent l'instant choisi
+  let downNow = null; // sites en panne au dernier rafraîchissement
+  afterTime = () => {
+    const sig = Object.keys(SIM.sites).filter((id) => isDown(SIM.sites[id])).join();
+    if (sig === downNow) return; // rien n'a changé à cet instant
+    downNow = sig;
+    for (const m of markers) m.pin.classList.toggle("panne", stateOf(m.f) === "panne");
+    if (map.getSource("population"))
+      map.getSource("population").setData({ type: "FeatureCollection", features: hectares.map(hectareSquare) });
+    cascadeIds = ["literal", cascadeNow()];
+    updateLinkFilters();
+    if (map.getSource("groupes")) {
+      for (const marker of shownGrouped.values()) marker.remove();
+      shownGrouped.clear();
+      map.getSource("groupes").setData(groupedData());
+    }
+  };
 
   afterToggle = (keys, on) => {
     const [groupId] = keys;

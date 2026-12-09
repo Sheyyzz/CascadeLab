@@ -99,3 +99,45 @@ locale ; la démo publique n'affichera que `data/demo/` (données floutées).
 Fichiers : `index.html` (structure), `style.css` (charte), `app.js` (carte
 MapLibre GL, chargée depuis unpkg ; fond de carte sans clé d'API), `ville3d.js`
 (vue 3D : relief, bâtiments, deck.gl).
+
+## Frise temporelle
+
+Avec une simulation, une frise en bas de l'écran déroule la panne dans le temps
+(maquette Figma « Frise temporelle »). Le curseur ou le bouton lecture (toute la
+frise en 10 s) choisit un instant T ; repères, état des sites, hectares et liens de
+la cascade montrent alors les sites en panne à T : tombés (instant médian `t_min`)
+et pas encore rétablis (instant médian `r_min`). La frise ne fait que lire ces
+instants du moteur, elle n'ajoute aucun délai. Un point marque chaque instant où
+des sites tombent ou reviennent (détail au survol). L'échelle va jusqu'à deux fois
+le dernier événement, arrondie à l'heure (1 h au moins) : c'est un choix
+d'affichage, pas une donnée.
+
+## Colonne Cascade
+
+Avec une simulation, la colonne de droite (maquette Figma « Cascade ») donne les
+chiffres de toute la simulation (sites touchés sur les sites de la zone, personnes
+touchées OFS, liens activés) et deux vues :
+
+- « Chronologie » : la panne de départ, puis les sites tombés, avec d'où vient la
+  panne (source → cible) et le type de lien. Les sites du même type tombés ensemble
+  sont regroupés sur une ligne qui se déplie ;
+- « Liens activés » : les liens qui ont transmis la panne, regroupés par source et
+  type de cible, avec leur origine (estimé ou donnée) et leur règle.
+
+L'onglet Scénario à gauche garde le nom du scénario, les tirages et le run. Le
+briefing (sous la colonne dans Figma) viendra avec le LLM.
+
+
+## Onglet Données
+
+Le mode « Données » de l'en-tête (maquette Figma « Écran · Données ») montre d'où
+vient ce qui est sur la carte, sans état de panne :
+
+- Sources : une ligne par source des sites (`source` des nœuds : OSM, OFEN, OFCOM,
+  OFS STATPOP, GTFS), avec ses couches, son nombre de sites et sa licence (recopiée de
+  `docs/sources.md`) ; la vérification OFSP des hôpitaux (attributs `ofsp_*`) et la
+  source des durées de panne du scénario (CAIDI ElCom) ;
+- Liens : nombre de liens, estimés ou issus d'une donnée, puis une ligne par règle
+  avec sa méthode et sa référence (champs de `dependencies.geojson`) ;
+- Version des données : zone, version du graphe (`graph/version.txt`), dates des
+  fichiers des sites et des liens (date du fichier sur le disque) et de la simulation.

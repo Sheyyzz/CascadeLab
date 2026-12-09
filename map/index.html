@@ -32,8 +32,8 @@
     </div>
 
     <nav class="segmented glass pill" aria-label="Modes">
-      <button class="seg active" aria-current="page">Simulation</button>
-      <button class="seg" disabled title="À venir">Données</button>
+      <button class="seg active" data-mode="simulation" aria-current="page">Simulation</button>
+      <button class="seg" data-mode="donnees">Données</button>
       <button class="seg" disabled title="À venir">Cyber range</button>
     </nav>
   </header>
@@ -66,6 +66,74 @@
       <ul id="states-legend" class="legend"></ul>
     </section>
   </aside>
+
+  <!-- Colonne droite « Cascade » : dernière simulation (affichée s'il y en a une) -->
+  <aside id="cascade" class="col-right glass card" aria-labelledby="cascade-titre" hidden>
+    <div class="segmented track" role="tablist">
+      <button class="seg active" role="tab" id="vue-chrono" aria-selected="true"
+              aria-controls="cascade-chrono">Chronologie</button>
+      <button class="seg" role="tab" id="vue-liens" aria-selected="false"
+              aria-controls="cascade-liens">Liens activés</button>
+    </div>
+    <div class="row">
+      <h2 id="cascade-titre" class="section">Cascade</h2>
+      <span id="cascade-origine" class="petit muted"></span>
+    </div>
+    <div id="cascade-stats" class="stats"></div>
+    <ul id="cascade-chrono" class="chrono" role="tabpanel" aria-labelledby="vue-chrono"></ul>
+    <ul id="cascade-liens" class="chrono" role="tabpanel" aria-labelledby="vue-liens" hidden></ul>
+  </aside>
+
+  <!-- Onglet Données : sources, liens par règle, version des données -->
+  <aside class="donnees-gauche glass card" aria-labelledby="sources-titre">
+    <div class="row">
+      <h2 id="sources-titre" class="section">Sources</h2>
+      <span id="donnees-sources-total" class="micro muted"></span>
+    </div>
+    <p class="micro muted">D'où vient chaque couche de la carte, avec sa licence</p>
+    <ul id="donnees-sources" class="donnees-liste"></ul>
+    <p class="micro muted">Détail des sources et des licences : docs/sources.md</p>
+  </aside>
+  <div class="donnees-droite">
+    <section class="glass card" aria-labelledby="liens-titre">
+      <div class="row">
+        <h2 id="liens-titre" class="section">Liens</h2>
+        <span id="donnees-liens-total" class="micro muted"></span>
+      </div>
+      <div id="donnees-stats" class="stats"></div>
+      <ul id="donnees-liens" class="donnees-liste"></ul>
+      <p class="micro muted">Chaque lien garde son origine, sa règle et sa source.</p>
+    </section>
+    <section class="glass card" aria-labelledby="version-titre">
+      <div class="row">
+        <h2 id="version-titre" class="fort">Version des données</h2>
+        <span id="donnees-version-id" class="micro muted"></span>
+      </div>
+      <div id="donnees-version" class="donnees-version"></div>
+    </section>
+  </div>
+
+  <!-- Frise temporelle : déroule la dernière simulation (affichée s'il y en a une) -->
+  <section id="frise" class="glass card frise" aria-labelledby="frise-titre" hidden>
+    <div class="row">
+      <h2 id="frise-titre" class="fort">Frise temporelle</h2>
+      <span id="frise-note" class="micro muted"></span>
+    </div>
+    <div class="frise-corps">
+      <button id="frise-lecture" class="lecture" aria-label="Lire">
+        <svg class="i-lire" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor" /></svg>
+        <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3.5h2.5v9H4.5zM9 3.5h2.5v9H9z" fill="currentColor" /></svg>
+      </button>
+      <div class="frise-temps">
+        <p id="frise-instant" class="libelle"></p>
+        <div class="frise-piste">
+          <div id="frise-marques" class="frise-marques" aria-hidden="true"></div>
+          <input id="frise-range" type="range" min="0" step="1" value="0" aria-label="Instant de la simulation" />
+        </div>
+        <div id="frise-graduations" class="frise-graduations micro muted" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
 
   <div class="controles">
     <div class="zoom glass" role="group" aria-label="Zoom">
