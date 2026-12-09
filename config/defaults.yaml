@@ -6,7 +6,7 @@ crs: EPSG:4326
 
 # Couches et sources utilisées (plugins de cascadelab/pipeline/sources)
 layers:
-  energie: {enabled: true, sources: [osm]}
+  energie: {enabled: true, sources: [ofen, osm]}  # OFEN : postes > 36 kV (donnée officielle)
   sante_secours: {enabled: true, sources: [osm]}
   eau: {enabled: false, sources: [osm]}          # étape 2
   telecoms: {enabled: false, sources: [geoadmin]} # étape 2
@@ -24,6 +24,10 @@ sources:
     user_agent: CascadeLab/0.1 (+https://github.com/Sheyyzz/CascadeLab)
     timeout_s: 90
     retries: 2
+  ofen:
+    # Jeu national, téléchargé une fois dans data/raw/_commun/ofen/ (MAJ mensuelle :
+    # refresh: true pour le reprendre). Réglages : cascadelab/pipeline/sources/ofen.py
+    refresh: false
 
 # Nettoyage
 clean:

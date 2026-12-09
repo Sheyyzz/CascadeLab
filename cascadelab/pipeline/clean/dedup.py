@@ -2,8 +2,9 @@
 
 Dans OSM, un même site est souvent dessiné plusieurs fois : un point et un
 contour, ou plusieurs bâtiments d'un même hôpital avec le même nom. Deux nœuds
-sont considérés comme le même site s'ils ont le même type, sont à moins de
-`max_distance_m`, et ont le même nom (ou si l'un des deux n'a pas de nom).
+sont considérés comme le même site s'ils viennent de la même source, ont le
+même type, sont à moins de `max_distance_m`, et ont le même nom (ou si l'un des
+deux n'a pas de nom).
 
 On garde la version la plus complète (relation > contour > point, puis le plus
 d'attributs) et on note les identifiants fusionnés dans `attrs["merged_ids"]`.
@@ -33,7 +34,9 @@ def _priority(node: Node) -> tuple[int, int]:
 
 
 def _same_site(a: Node, b: Node, max_distance_m: float) -> bool:
-    if a.kind != b.kind:
+    # Deux sources différentes (ex. OFEN et OSM) sont rapprochées par `conflate.py`,
+    # pas ici : un poste OFEN sans nom serait sinon absorbé par un poste OSM voisin.
+    if a.kind != b.kind or a.source != b.source:
         return False
     na, nb = _norm(a.name), _norm(b.name)
     if na and nb and na != nb:

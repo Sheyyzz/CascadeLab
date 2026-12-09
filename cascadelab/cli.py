@@ -13,6 +13,7 @@ Les commandes marquées « à venir » seront remplies au fil des étapes du pla
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 from typing import Annotated
 
@@ -78,6 +79,14 @@ def fetch(
         typer.echo("Autour de la zone (sources des liens, marquées hors zone) :")
         for (layer, kind), n in sorted(report.outside.items()):
             typer.echo(f"  {layer:<14} {kind:<18} {n}")
+    by_source = Counter(n.source for n in report.nodes)
+    typer.echo("Par source : " + ", ".join(f"{s} {n}" for s, n in sorted(by_source.items())))
+    c = report.conflation
+    if c.merged or c.without_surface:
+        typer.echo(
+            f"Postes OSM rapprochés d'un poste OFEN : {c.merged} · "
+            f"postes OFEN sans contour publié : {c.without_surface}"
+        )
     for w in report.warnings:
         typer.echo(f"Attention : {w}", err=True)
     typer.echo(f"Écrit : {report.output}")

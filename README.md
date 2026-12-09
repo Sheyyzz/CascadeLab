@@ -42,6 +42,7 @@ flowchart LR
 
 Schéma complet et principes : [docs/architecture.md](docs/architecture.md).
 Formules du moteur de cascade : [docs/moteur.md](docs/moteur.md).
+Sources de données par couche (licence, fiabilité, limites) : [docs/sources.md](docs/sources.md).
 
 | Bloc du schéma | Dossier |
 |---|---|

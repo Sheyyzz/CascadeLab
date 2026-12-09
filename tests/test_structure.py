@@ -18,7 +18,7 @@ def test_lausanne_configuree():
     assert "lausanne" in available_cities()
     city = load_city("lausanne")
     assert city["name"] == "Lausanne"
-    assert city["layers"]["energie"]["sources"] == ["osm"]  # hérité de config/defaults.yaml
+    assert city["layers"]["energie"]["sources"] == ["ofen", "osm"]  # hérité de config/defaults.yaml
 
 
 def test_regles_de_dependances_valides():

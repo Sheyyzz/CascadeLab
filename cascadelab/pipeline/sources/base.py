@@ -7,6 +7,7 @@ une couche ou une source ne demande aucun changement ailleurs.
 
 Sources prévues (étapes 1 et 2 du plan) :
 - `osm`        électricité, eau, santé et secours (OpenStreetMap)   → osm.py
+- `ofen`       postes électriques > 36 kV (OFEN, jeu national)    → ofen.py
 - `geoadmin`   antennes (map.geo.admin.ch)
 - `gtfs`       métro m1/m2, bus (horaires GTFS suisses)
 - `ofs`        population par hectare (OFS)
@@ -32,6 +33,9 @@ class SourceRequest:
     zone: Zone
     layers: tuple[Layer, ...]
     raw_dir: Path  # dossier des données brutes de cette source, pour cette ville et zone
+    # Dossier des jeux nationaux, communs à toutes les villes (ex. couche OFEN > 36 kV) :
+    # téléchargés une fois, puis découpés autour de chaque zone.
+    shared_dir: Path | None = None
     # Marge de recherche par couche autour de la zone (m). Les sites qui en alimentent
     # d'autres (ex. postes électriques) sont cherchés plus loin que la zone, sinon un
     # site près du bord serait relié au mauvais poste. Ils sont marqués `hors_zone`.
