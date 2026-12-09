@@ -159,3 +159,9 @@ class Impact:
     people_affected: float | None = None
     model: str = ""  # "monte_carlo" ou "gnn"
     runtime_ms: float | None = None
+    # Ajouts de l'étape 1 (optionnels : le GNN peut les laisser vides)
+    confidence_95: dict[str, tuple[float, float]] = field(default_factory=dict)  # Wilson
+    time_to_failure_min: dict[str, float] = field(default_factory=dict)  # médiane si panne
+    risk_paths: list[dict[str, object]] = field(default_factory=list)  # Stergiopoulos 2016
+    n_runs: int | None = None
+    seed: int | None = None

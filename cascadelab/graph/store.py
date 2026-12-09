@@ -1,8 +1,8 @@
 """Stockage du graphe derrière une interface unique.
 
 Deux implémentations prévues (étape 1) :
-- `file`  : export Parquet (nœuds + arêtes). Sans base de données : tests, CI,
-            moteur Monte-Carlo et entraînement du GNN.
+- `file`  : export Parquet (nœuds + arêtes), voir `files.ParquetStore`. Sans base
+            de données : tests, CI, moteur Monte-Carlo et entraînement du GNN.
 - `neo4j` : pour l'exploration (Cypher) et la démo.
 
 Le choix se fait avec `CASCADELAB_GRAPH_STORE` (voir `.env.example`).

@@ -1,0 +1,279 @@
+"""Moteur de cascade : formules de Stergiopoulos et al. (2016) et Monte-Carlo."""
+
+import json
+import math
+from dataclasses import dataclass
+
+import pytest
+from typer.testing import CliRunner
+
+from cascadelab.cli import app
+from cascadelab.core import (
+    Dependency,
+    DependencyType,
+    Failure,
+    FailureMode,
+    Layer,
+    LocalEvent,
+    Node,
+    Scenario,
+)
+from cascadelab.core.config import ROOT, load_impact_conf
+from cascadelab.engine.monte_carlo import MonteCarloModel, wilson_interval
+from cascadelab.engine.risk import (
+    Edge,
+    ImpactProfile,
+    dependency_risk_paths,
+    impact_at,
+    minutes_to_level,
+)
+from cascadelab.engine.scenario import scenario_from_dict
+from cascadelab.graph.files import ParquetStore, data_version
+
+PHY = DependencyType.PHYSIQUE
+
+
+def node(i, layer=Layer.ENERGIE, kind="substation", lon=6.64, lat=46.52):
+    return Node(i, layer, kind, lon, lat, name=i)
+
+
+def scen(*ids, n_runs=2000, horizon=1440, seed=1, events=()):
+    return Scenario(
+        "test",
+        "x",
+        failures=tuple(Failure(i) for i in ids),
+        events=events,
+        n_runs=n_runs,
+        horizon_min=horizon,
+        seed=seed,
+    )
+
+
+# --- Stergiopoulos et al. (2016) ------------------------------------------
+
+
+def test_echelle_de_temps():
+    assert minutes_to_level(15) == 1
+    assert minutes_to_level(60) == 2
+    assert minutes_to_level(120) == pytest.approx(2.5)
+    assert minutes_to_level(1440) == 5
+    assert minutes_to_level(10**6) == 10
+
+
+def test_croissance_de_l_impact():
+    # I = 9, T = 4, t = 2
+    assert impact_at(9, 4, "lent", 2) == pytest.approx(9 ** (2 / 4))  # I^(t/T) = 3
+    assert impact_at(9, 4, "lineaire", 2) == pytest.approx(9 * 2 / 4)
+    assert impact_at(9, 4, "rapide", 2) == pytest.approx(9 * math.log(2) / math.log(4))  # 4,5
+    for g in ("lent", "lineaire", "rapide"):
+        assert impact_at(9, 4, g, 4) == 9  # I(t) = I pour t ≥ T
+        assert impact_at(9, 4, g, 7) == 9
+    # croissance rapide au-dessus du linéaire, lente en dessous (t = 3)
+    assert (
+        impact_at(9, 4, "rapide", 3) > impact_at(9, 4, "lineaire", 3) > impact_at(9, 4, "lent", 3)
+    )
+
+
+def test_risque_cumule_d_un_chemin():
+    """R = (∏ L) · I_dernier et DR = Σ des R des préfixes."""
+    plein = ImpactProfile(
+        impact=8, growth="lineaire", time_to_max=1
+    )  # impact maximal tout de suite
+    profils = {"a": plein, "b": ImpactProfile(4, "lineaire", 1), "c": plein}
+    edges = [Edge("a", "b", 0.5, 0), Edge("b", "c", 0.4, 0)]
+    paths = {p.path: p for p in dependency_risk_paths({"a": 0}, edges, profils, at_min=60)}
+    ab, abc = paths[("a", "b")], paths[("a", "b", "c")]
+    assert ab.risk == pytest.approx(0.5 * 4)
+    assert abc.likelihood == pytest.approx(0.5 * 0.4)
+    assert abc.risk == pytest.approx(0.5 * 0.4 * 8)
+    assert abc.cumulative_risk == pytest.approx(0.5 * 4 + 0.5 * 0.4 * 8)
+
+
+def test_impact_nul_avant_l_arrivee_de_la_panne():
+    p = ImpactProfile(9, "lineaire", 4)
+    paths = dependency_risk_paths({"a": 0}, [Edge("a", "b", 1, 120)], {"a": p, "b": p}, 60)
+    assert paths[0].impact == 0
+
+
+def test_profils_d_impact_valides():
+    conf = load_impact_conf()
+    model = MonteCarloModel([], [], conf)
+    for kind, prof in model.profiles.items():
+        assert 1 <= prof.impact <= 9, kind
+        assert 1 <= prof.time_to_max <= 10, kind
+        impact_at(prof.impact, prof.time_to_max, prof.growth, 1)  # croissance connue
+
+
+# --- Monte-Carlo ----------------------------------------------------------
+
+
+def test_wilson():
+    lo, hi = wilson_interval(50, 100)
+    assert lo == pytest.approx(0.4038, abs=1e-3) and hi == pytest.approx(0.5962, abs=1e-3)
+    assert wilson_interval(0, 100)[0] == pytest.approx(0, abs=1e-12)
+
+
+def test_cascade_deterministe_et_delais():
+    nodes = [node("a"), node("b"), node("c")]
+    deps = [Dependency("a", "b", PHY, delay_min=30), Dependency("b", "c", PHY, delay_min=60)]
+    m = MonteCarloModel(nodes, deps)
+    imp = m.simulate(scen("a", n_runs=10))
+    assert imp.failure_probability == {"a": 1, "b": 1, "c": 1}
+    assert imp.time_to_failure_min["c"] == 90
+    assert imp.failure_mode["a"] is FailureMode.INITIALE
+    assert imp.failure_mode["c"] is FailureMode.CASCADE
+    # horizon plus court que le délai : c ne tombe pas
+    assert m.simulate(scen("a", n_runs=10, horizon=60)).failure_probability["c"] == 0
+
+
+def test_monte_carlo_retombe_sur_la_formule_exacte():
+    """Losange a→b→d, a→c→d : P(d) = 1 − (1 − 0,5·0,6)² = 0,51."""
+    nodes = [node(i) for i in "abcd"]
+    deps = [
+        Dependency("a", "b", PHY, probability=0.5),
+        Dependency("a", "c", PHY, probability=0.5),
+        Dependency("b", "d", PHY, probability=0.6),
+        Dependency("c", "d", PHY, probability=0.6),
+    ]
+    imp = MonteCarloModel(nodes, deps).simulate(scen("a", n_runs=20000, seed=7))
+    exact = 1 - (1 - 0.5 * 0.6) ** 2
+    lo, hi = imp.confidence_95["d"]
+    assert lo <= exact <= hi
+    assert imp.failure_probability["d"] == pytest.approx(exact, abs=0.015)
+
+
+def test_meme_graine_meme_resultat():
+    nodes = [node(i) for i in "abc"]
+    deps = [Dependency("a", "b", PHY, probability=0.3), Dependency("b", "c", PHY, probability=0.7)]
+    m = MonteCarloModel(nodes, deps)
+    assert m.simulate(scen("a", seed=3)).failure_probability == (
+        m.simulate(scen("a", seed=3)).failure_probability
+    )
+    assert m.simulate(scen("a", seed=None)).seed is not None  # graine tirée puis rendue
+
+
+@dataclass(frozen=True)
+class GroupedDependency(Dependency):
+    """Mêmes champs que ceux ajoutés par l'estimation des liens (tâche 3)."""
+
+    group: str | None = None
+    min_sources: int = 1
+
+
+def test_redondance_mühlhofer():
+    """c a deux sources redondantes : il tombe seulement si les deux tombent."""
+    nodes = [node("a"), node("b"), node("c", Layer.SANTE_SECOURS, "hospital")]
+    deps = [
+        GroupedDependency("a", "c", PHY, delay_min=10, group="g", min_sources=1),
+        GroupedDependency("b", "c", PHY, delay_min=40, group="g", min_sources=1),
+    ]
+    m = MonteCarloModel(nodes, deps)
+    assert m.simulate(scen("a", n_runs=10)).failure_probability["c"] == 0
+    both = m.simulate(scen("a", "b", n_runs=10))
+    assert both.failure_probability["c"] == 1
+    assert both.time_to_failure_min["c"] == 40  # quand la dernière source tombe
+
+
+def test_evenement_local_cause_commune():
+    near, far = node("p", lon=6.6400), node("q", lon=6.7000)
+    ev = LocalEvent("incendie", lon=6.6401, lat=46.52, radius_m=100, probability=1.0)
+    imp = MonteCarloModel([near, far], []).simulate(scen(n_runs=10, events=(ev,)))
+    assert imp.failure_probability == {"p": 1, "q": 0}
+    assert imp.failure_mode["p"] is FailureMode.CAUSE_COMMUNE
+
+
+def test_selecteur_most_connected():
+    nodes = [node("p1"), node("p2"), node("h", Layer.SANTE_SECOURS, "hospital")]
+    deps = [Dependency("p2", "h", PHY)]
+    raw = {
+        "name": "t",
+        "failures": [{"select": {"layer": "energie", "kind": "substation"}}],
+        "seed": 1,
+    }
+    sc = scenario_from_dict(raw, nodes, deps)
+    assert [f.node_id for f in sc.failures] == ["p2"]
+    sc_all = scenario_from_dict(
+        {**raw, "failures": [{"select": {"kind": "substation", "pick": "all"}}]}, nodes, deps
+    )
+    assert len(sc_all.failures) == 2
+
+
+# --- Graphe Parquet et commande de bout en bout ----------------------------
+
+
+def test_parquet_aller_retour(tmp_path):
+    nodes = [node("a"), Node("h", Layer.SANTE_SECOURS, "hospital", 6.6, 46.5, attrs={"beds": 1})]
+    deps = [Dependency("a", "h", PHY, probability=0.9, delay_min=30, rule="r")]
+    store = ParquetStore(tmp_path)
+    store.write(nodes, deps)
+    assert store.nodes() == nodes
+    assert store.dependencies() == deps
+    assert data_version(nodes, deps) == data_version(nodes[::-1], deps)
+    assert data_version(nodes, deps) != data_version(nodes, [])
+
+
+def _write_demo(base):
+    """Petit quartier synthétique : 2 postes, 1 hôpital, 1 clinique."""
+    sites = [
+        ("p1", "energie", "substation", 6.640, 46.525),
+        ("p2", "energie", "substation", 6.650, 46.520),
+        ("h1", "sante_secours", "hospital", 6.641, 46.526),
+        ("c1", "sante_secours", "clinic", 6.645, 46.524),
+    ]
+    feats = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {"id": i, "layer": la, "kind": k, "name": i.upper(), "source": "test"},
+        }
+        for i, la, k, lon, lat in sites
+    ]
+    base.mkdir(parents=True)
+    (base / "nodes.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": feats})
+    )
+    links = [
+        {"source": "p1", "target": "h1", "probability": 0.9, "delay_min": 30},
+        {"source": "p1", "target": "c1", "probability": 0.9, "delay_min": 30},
+    ]
+    dep_feats = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1]]},
+            "properties": {
+                **lk,
+                "type": "physique",
+                "effect": "panne",
+                "states": ["normal"],
+                "rule": "sante-depend-poste-proche",
+                "estimated": True,
+                "confidence": 0.3,  # champ que cette version ignore sans erreur
+            },
+        }
+        for lk in links
+    ]
+    (base / "dependencies.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": dep_feats})
+    )
+
+
+def test_commande_simulate_de_bout_en_bout(tmp_path, monkeypatch):
+    monkeypatch.setenv("CASCADELAB_DATA_DIR", str(tmp_path))
+    _write_demo(tmp_path / "processed" / "lausanne" / "demo")
+    runner = CliRunner()
+    res = runner.invoke(app, ["build", "--city", "lausanne"])
+    assert res.exit_code == 0, res.output
+    assert "4 sites, 2 liens" in res.output
+
+    res = runner.invoke(
+        app, ["simulate", str(ROOT / "scenarios" / "exemple-panne-poste.yaml"), "--runs", "500"]
+    )
+    assert res.exit_code == 0, res.output
+    assert "H1 (hospital)" in res.output
+    (run_dir,) = (tmp_path / "runs").iterdir()
+    impact = json.loads((run_dir / "impact.json").read_text())
+    assert impact["failure_probability"]["p1"] == 1  # p1 est le poste le plus relié
+    assert impact["failure_probability"]["p2"] == 0
+    assert 0.8 < impact["failure_probability"]["h1"] < 1
+    meta = json.loads((run_dir / "run.json").read_text())
+    assert meta["seed"] == 42 and len(meta["data_version"]) == 12

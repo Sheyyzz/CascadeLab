@@ -1,0 +1,34 @@
+# Impact d'une panne sur chaque type de site, pour le risque de dépendance
+# de Stergiopoulos et al. (2016), IJCIP 12:46–60.
+#
+# Échelles de l'article :
+#   impact       I de 1 (faible) à 9 (catastrophique)
+#   time_to_max  T, temps pour que l'impact atteigne I, sur l'échelle de temps :
+#                15min · 1h · 3h · 12h · 24h · 48h · 1sem · 2sem · 4sem · plus
+#   growth       vitesse de croissance de l'impact :
+#                lent     I(t) = I^(t/T)       (exponentielle)
+#                lineaire I(t) = I · t/T
+#                rapide   I(t) = I · log_T(t)  (logarithme en base T)
+#                et I(t) = I dès que t ≥ T.
+#
+# Ces valeurs sont des HYPOTHÈSES de départ (aucune donnée publique ne les
+# donne pour Lausanne), communes à toutes les villes, à calibrer et à tester
+# en sensibilité. Elles ne changent pas la probabilité de panne calculée par
+# le Monte-Carlo, seulement le classement des chemins de cascade par risque.
+
+default: {impact: 5, growth: lineaire, time_to_max: 24h}
+
+kinds:
+  # santé et secours
+  hospital: {impact: 9, growth: lineaire, time_to_max: 12h}   # groupes électrogènes, puis transferts
+  clinic: {impact: 6, growth: lineaire, time_to_max: 12h}
+  ambulance_station: {impact: 7, growth: rapide, time_to_max: 1h}
+  fire_station: {impact: 7, growth: rapide, time_to_max: 1h}
+  police: {impact: 6, growth: rapide, time_to_max: 3h}
+  # énergie
+  substation: {impact: 7, growth: rapide, time_to_max: 15min}
+  # eau (étape 2)
+  water_pumping: {impact: 6, growth: lent, time_to_max: 24h}  # réservoirs tampons
+  water_treatment: {impact: 6, growth: lent, time_to_max: 48h}
+  # télécoms (étape 2)
+  antenna: {impact: 5, growth: rapide, time_to_max: 1h}

@@ -5,6 +5,8 @@ description = "Jumeau numérique des infrastructures critiques d'une ville suiss
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "numpy>=1.26",   # moteur de cascade (Monte-Carlo vectorisé)
+    "pyarrow>=15",   # export Parquet du graphe
     "pyyaml>=6.0",
     "typer>=0.12",
 ]
@@ -12,8 +14,8 @@ dependencies = [
 [project.optional-dependencies]
 # Ajoutées au fil des étapes du plan, pour garder l'installation de base légère.
 pipeline = []   # étape 1 : osmnx / overpass, geopandas, gtfs-kit…
-graph = []      # étape 1 : neo4j, pyarrow
-engine = []     # étape 2 : numpy, scipy
+graph = []      # neo4j (optionnel, plus tard)
+engine = []     # étape 2 : scipy si besoin
 ai = []         # étape 3 : torch, torch-geometric, ollama
 api = []        # étape 4 : fastapi, uvicorn
 
