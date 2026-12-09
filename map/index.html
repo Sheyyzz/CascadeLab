@@ -67,6 +67,28 @@
     </section>
   </aside>
 
+  <!-- Frise temporelle : déroule la dernière simulation (affichée s'il y en a une) -->
+  <section id="frise" class="glass card frise" aria-labelledby="frise-titre" hidden>
+    <div class="row">
+      <h2 id="frise-titre" class="fort">Frise temporelle</h2>
+      <span id="frise-note" class="micro muted"></span>
+    </div>
+    <div class="frise-corps">
+      <button id="frise-lecture" class="lecture" aria-label="Lire">
+        <svg class="i-lire" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor" /></svg>
+        <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3.5h2.5v9H4.5zM9 3.5h2.5v9H9z" fill="currentColor" /></svg>
+      </button>
+      <div class="frise-temps">
+        <p id="frise-instant" class="libelle"></p>
+        <div class="frise-piste">
+          <div id="frise-marques" class="frise-marques" aria-hidden="true"></div>
+          <input id="frise-range" type="range" min="0" step="1" value="0" aria-label="Instant de la simulation" />
+        </div>
+        <div id="frise-graduations" class="frise-graduations micro muted" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
   <div class="controles">
     <div class="zoom glass" role="group" aria-label="Zoom">
       <button id="zoom-in" aria-label="Zoom avant">+</button>

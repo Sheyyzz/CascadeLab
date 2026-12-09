@@ -99,3 +99,16 @@ locale ; la démo publique n'affichera que `data/demo/` (données floutées).
 Fichiers : `index.html` (structure), `style.css` (charte), `app.js` (carte
 MapLibre GL, chargée depuis unpkg ; fond de carte sans clé d'API), `ville3d.js`
 (vue 3D : relief, bâtiments, deck.gl).
+
+## Frise temporelle
+
+Avec une simulation, une frise en bas de l'écran déroule la panne dans le temps
+(maquette Figma « Frise temporelle »). Le curseur ou le bouton lecture (toute la
+frise en 10 s) choisit un instant T ; repères, état des sites, hectares et liens de
+la cascade montrent alors les sites en panne à T : tombés (instant médian `t_min`)
+et pas encore rétablis (instant médian `r_min`). La frise ne fait que lire ces
+instants du moteur, elle n'ajoute aucun délai. Un point marque chaque instant où
+des sites tombent ou reviennent (détail au survol). L'échelle va jusqu'à deux fois
+le dernier événement, arrondie à l'heure (1 h au moins) : c'est un choix
+d'affichage, pas une donnée.
+

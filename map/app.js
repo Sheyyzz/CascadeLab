@@ -72,6 +72,7 @@ const STATES = [
 // Modes de panne du moteur (Rinaldi et al. 2001)
 const MODES = { initiale: "panne de départ", cascade: "par cascade", cause_commune: "événement local" };
 let SIM = null; // dernière simulation (simulation.json), ou null
+let T_NOW = null; // instant choisi sur la frise, en minutes depuis T0 (null : pas de frise)
 let hectareOf = new Map(); // id → propriétés des hectares de population
 
 // Espace occupé par les panneaux, pour cadrer la carte à côté
@@ -113,7 +114,11 @@ const isGrouped = (f) => GROUPED.has(groupOf(f.properties).id);
 const CLUSTER_RADIUS_PX = 40; // écart à l'écran en dessous duquel deux repères fusionnent
 const CLUSTER_MAX_ZOOM = 17; // au-delà, chaque repère est affiché seul
 const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
-const stateOf = (f) => ((simOf(f)?.p ?? 0) > 0 ? "panne" : "normal");
+// Un site est en panne à l'instant T s'il est tombé (instant médian t_min) et pas encore
+// rétabli (instant médian r_min). Sans frise, on montre toute la simulation.
+const isDown = (s) =>
+  (s?.p ?? 0) > 0 && (T_NOW == null || ((s.t_min ?? 0) <= T_NOW && (s.r_min == null || T_NOW < s.r_min)));
+const stateOf = (f) => (isDown(simOf(f)) ? "panne" : "normal");
 const pct = (x) => `${Math.round(x * 1000) / 10} %`.replace(".", ",");
 const duree = (min) => (min < 60 ? `${fmt(Math.round(min))} min` : `${fmt(Math.round((min / 60) * 10) / 10)} h`);
 
@@ -220,7 +225,7 @@ function hectareSquare(f) {
   return {
     type: "Feature",
     geometry: { type: "Polygon", coordinates: [ring] },
-    properties: { touche: (simOf(f)?.p ?? 0) > 0 },
+    properties: { touche: isDown(simOf(f)) },
   };
 }
 const MAX_LIENS = 4; // au-delà, la liste est repliée derrière un résumé par type
@@ -555,9 +560,11 @@ function renderStates(features) {
   const counts = Object.fromEntries(STATES.map((s) => [s.id, 0]));
   for (const f of features) counts[stateOf(f)]++;
   $("states-total").textContent = SIM
-    ? `${features.length} sites · simulation`
+    ? `${features.length} sites · ${T_NOW == null ? "simulation" : instant(T_NOW)}`
     : `${features.length} sites · état initial`;
   const bar = $("states-bar");
+  bar.replaceChildren();
+  $("states-legend").replaceChildren();
   bar.setAttribute(
     "aria-label",
     STATES.map((s) => `${s.label} : ${counts[s.id]}`).join(", "),
@@ -577,6 +584,102 @@ function renderStates(features) {
     li.append(name, el("span", "muted", String(counts[s.id])));
     $("states-legend").append(li);
   }
+}
+
+// Instants de la frise : « +30 min », « +1 h », « +1 h 30 »
+const ecart = (min) => {
+  const m = Math.round(min);
+  if (m < 60) return `+${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `+${h} h ${String(r).padStart(2, "0")}` : `+${h} h`;
+};
+const instant = (min) => (Math.round(min) === 0 ? "T0" : `T ${ecart(min).replace("+", "+ ")}`);
+
+// Frise temporelle : déroule la dernière simulation dans le temps. Elle ne fait que lire
+// les instants médians du moteur (t_min : panne, r_min : remise en service) ; elle
+// n'ajoute aucun délai.
+function renderFrise(onChange) {
+  const sites = Object.values(SIM.sites).filter((s) => s.p > 0);
+  const instants = sites.flatMap((s) => [s.t_min ?? 0, s.r_min]).filter((t) => t != null);
+  const dernier = Math.max(0, ...instants);
+  // échelle d'affichage : deux fois le dernier événement, arrondie à l'heure (1 h au moins)
+  const fin = Math.max(60, Math.ceil((2 * dernier) / 60) * 60);
+
+  const frise = $("frise");
+  const head = $("frise-note");
+  const notes = [];
+  if (sites.every((s) => (s.t_min ?? 0) === 0)) notes.push("propagation instantanée");
+  const sources = [...new Set(Object.values(SIM.durations ?? {}).map((d) => d.source).filter(Boolean))];
+  if (sources.length) notes.push(`remise en service : ${sources.map((x) => x.split(",")[0]).join(", ")}`);
+  head.textContent = notes.join(" · ");
+  head.title = sources.join("\n");
+
+  const range = $("frise-range");
+  range.max = String(fin);
+  // un point par instant où des sites tombent ou sont rétablis
+  const marks = $("frise-marques");
+  for (const t of new Set(instants)) {
+    const tombent = sites.filter((s) => (s.t_min ?? 0) === t).length;
+    const reviennent = sites.filter((s) => s.r_min === t).length;
+    const dot = el("span", "frise-marque");
+    dot.style.left = `${(t / fin) * 100}%`;
+    dot.title = [
+      ecart(t),
+      tombent && `${fmt(tombent)} en panne`,
+      reviennent && `${fmt(reviennent)} rétabli${reviennent > 1 ? "s" : ""}`,
+    ].filter(Boolean).join(" · ");
+    marks.append(dot);
+  }
+  const ticks = $("frise-graduations");
+  for (let i = 0; i <= 4; i++) ticks.append(el("span", null, i === 0 ? "T0" : ecart((fin * i) / 4)));
+
+  const set = (t) => {
+    T_NOW = Math.min(fin, Math.max(0, Math.round(t)));
+    range.value = String(T_NOW);
+    range.style.setProperty("--ecoule", `${(T_NOW / fin) * 100}%`);
+    const prochain = sites.map((s) => s.r_min).filter((r) => r != null && r > T_NOW);
+    const suite = prochain.length
+      ? `rétablissement prévu à ${ecart(Math.min(...prochain))}`
+      : sites.some(isDown) ? "pas de remise en service dans la simulation" : "tous les sites rétablis";
+    $("frise-instant").textContent = `${instant(T_NOW)} · ${suite}`;
+    range.setAttribute("aria-valuetext", instant(T_NOW));
+    onChange();
+  };
+  range.addEventListener("input", () => {
+    stop();
+    set(Number(range.value));
+  });
+
+  // Lecture : toute l'échelle en 10 s
+  const play = $("frise-lecture");
+  let raf = null;
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    play.classList.remove("en-lecture");
+    play.setAttribute("aria-label", "Lire");
+  };
+  play.addEventListener("click", () => {
+    if (raf) return stop();
+    if (T_NOW >= fin) set(0);
+    play.classList.add("en-lecture");
+    play.setAttribute("aria-label", "Pause");
+    let t = T_NOW;
+    let last = performance.now();
+    const step = (now) => {
+      t += ((now - last) / 10_000) * fin;
+      last = now;
+      set(t);
+      if (t >= fin) stop();
+      else raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  });
+
+  frise.hidden = false;
+  document.body.classList.add("avec-frise");
+  set(0);
 }
 
 function renderScenario(features, city, zone) {
@@ -759,6 +862,15 @@ async function main() {
   setupTabs();
   renderScenario(features, city, zone);
   if (SIM) $("tab-scenario").click();
+  // Frise : à chaque instant, l'état des sites (et la carte, branchée plus bas)
+  let afterTime = () => {};
+  if (SIM) {
+    PADDING.bottom = 24 + 151 + 40; // la frise occupe le bas de l'écran
+    renderFrise(() => {
+      renderStates(inside);
+      afterTime();
+    });
+  }
 
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
@@ -798,7 +910,9 @@ async function main() {
   const groupedIds = new Set(grouped.map((f) => f.properties.id));
   // Un lien est masqué dès qu'un de ses deux sites l'est (sous-couche décochée)
   const hiddenKeys = new Set(hiddenAtStart);
-  const cascadeIds = ["literal", SIM?.links ?? []];
+  // liens de la cascade dont la cible est en panne à l'instant de la frise
+  const cascadeNow = () => (SIM?.links ?? []).filter((lid) => isDown(SIM.sites[lid.split("->").pop()]));
+  let cascadeIds = ["literal", cascadeNow()];
   const linkFilter = (kind) => {
     const hidden = ["literal", [...hiddenKeys]];
     const which =
@@ -984,7 +1098,7 @@ async function main() {
   for (const f of features.filter((f) => !isGrouped(f))) {
     const { root, pin, label } = makeSite(f);
     root.classList.toggle("hidden", hiddenKeys.has(siteKey(f)));
-    markers.push({ key: siteKey(f), rank: labelRank(f.properties.kind), root, pin, label });
+    markers.push({ f, key: siteKey(f), rank: labelRank(f.properties.kind), root, pin, label });
     new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(f.geometry.coordinates).addTo(map);
   }
 
@@ -1078,6 +1192,24 @@ async function main() {
   }
   map.on("zoomend", placeLabels);
   map.once("idle", placeLabels);
+
+  // Frise : repères, antennes, hectares et liens de la cascade suivent l'instant choisi
+  let downNow = null; // sites en panne au dernier rafraîchissement
+  afterTime = () => {
+    const sig = Object.keys(SIM.sites).filter((id) => isDown(SIM.sites[id])).join();
+    if (sig === downNow) return; // rien n'a changé à cet instant
+    downNow = sig;
+    for (const m of markers) m.pin.classList.toggle("panne", stateOf(m.f) === "panne");
+    if (map.getSource("population"))
+      map.getSource("population").setData({ type: "FeatureCollection", features: hectares.map(hectareSquare) });
+    cascadeIds = ["literal", cascadeNow()];
+    updateLinkFilters();
+    if (map.getSource("groupes")) {
+      for (const marker of shownGrouped.values()) marker.remove();
+      shownGrouped.clear();
+      map.getSource("groupes").setData(groupedData());
+    }
+  };
 
   afterToggle = (keys, on) => {
     const [groupId] = keys;

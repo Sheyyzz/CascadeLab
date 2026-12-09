@@ -295,3 +295,52 @@ a { color: inherit; }
 .chrono .chrono-noms { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-left: 10px; border-left: 1px solid rgba(66, 66, 66, 0.15); }
 .chrono .chrono-noms[hidden] { display: none; }
 .chrono .chrono-noms li { display: block; font-size: 12px; }
+
+/* Frise temporelle (bande basse, Figma « Frise temporelle ») */
+.frise {
+  position: absolute; bottom: var(--marge); left: calc(var(--marge) + 360px + var(--gouttiere));
+  width: min(760px, calc(100% - 2 * var(--marge) - 360px - 2 * var(--gouttiere) - 44px));
+  display: flex; flex-direction: column; gap: 14px;
+}
+.frise[hidden] { display: none; }
+.frise-corps { display: flex; align-items: center; gap: 16px; }
+.lecture {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; cursor: pointer;
+  background: var(--graphite); color: var(--blanc); display: grid; place-items: center;
+}
+.lecture svg { width: 16px; height: 16px; }
+.lecture .i-pause, .lecture.en-lecture .i-lire { display: none; }
+.lecture.en-lecture .i-pause { display: block; }
+.lecture:focus-visible { outline: 2px solid var(--acier); outline-offset: 2px; }
+.frise-temps { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.frise-temps p { margin: 0; }
+.frise-piste { position: relative; height: 18px; }
+/* points des événements (pannes, retours), sous le curseur */
+.frise-marques { position: absolute; inset: 0 9px; pointer-events: none; }
+.frise-marque {
+  position: absolute; top: 5px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%;
+  background: var(--blanc); border: 1.5px solid var(--acier); z-index: 1;
+}
+.frise-piste input {
+  position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+}
+.frise-piste input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--piste); }
+.frise-piste input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--graphite); }
+.frise-piste input::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, var(--graphite) var(--ecoule, 0%), var(--piste) var(--ecoule, 0%));
+}
+.frise-piste input::-moz-range-thumb {
+  position: relative; z-index: 2; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--blanc); border: 2px solid var(--graphite); box-sizing: border-box;
+}
+.frise-piste input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%;
+  background: var(--blanc); border: 2px solid var(--graphite); box-sizing: border-box;
+}
+.frise-piste input:focus-visible { outline: none; }
+.frise-piste input:focus-visible::-moz-range-thumb { outline: 2px solid var(--acier); }
+.frise-graduations { display: flex; justify-content: space-between; padding: 0 2px; }
+/* les mentions passent au-dessus de la frise */
+.avec-frise .credits { bottom: calc(var(--marge) + 151px + var(--gouttiere)); }
