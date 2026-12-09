@@ -123,12 +123,16 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
 - Eau : stations de pompage et de traitement reliées au poste le plus proche
   (`pompage-depend-poste-proche`, `n_links: 1`). La dépendance elle-même est
   décrite dans [R01] (fig. 1 : l'électricité alimente les pompes et la commande des
-  réseaux d'eau). Le code de la suite globale de [M23] (Mühlhofer et al. 2024, One
-  Earth, dépôt Evelyn-M/global-service-disruptions, `networks.py`) n'a pas de couche
-  eau, et aucune valeur publiée de D_max pour l'eau n'a été trouvée : la règle n'a
-  pas de seuil (`max_distance_m: null`). Chaque station va au poste le plus proche
-  parmi ceux que `fetch` a cherchés (la zone et sa marge, fixée par les autres
-  règles). Réservoirs : aucune règle, aucune source ne les fait
+  réseaux d'eau). Paramètres : [M23] Table C.3 (annexe), dépendance 10
+  « power line → wastewater » : pas de redondance, pas de seuil de distance ; texte
+  sous la table : « For dependencies where no distance thresholds are set, target
+  elements are linked to the closest element of the respective source type,
+  irrespective of its distance. » D'où `n_links: 1` et `max_distance_m: null`.
+  Chaque station va au poste le plus proche parmi ceux que `fetch` a cherchés (la
+  zone et sa marge, fixée par les autres règles). La table ne traite que les eaux
+  usées : l'appliquer aussi à l'eau potable (pompage, traitement) est notre choix.
+  Leur seuil de fonctionnement 0,6 (part de la demande couverte) n'est pas repris :
+  avec une seule source comptée, θ = 1. Réservoirs : aucune règle, aucune source ne les fait
   dépendre directement de l'électricité.
 - Exception de puissance (un poste saturé fait raccorder le site à un poste plus
   éloigné) : non modélisée, la capacité et la charge des postes ne sont pas publiques.

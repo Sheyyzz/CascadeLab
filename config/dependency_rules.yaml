@@ -86,10 +86,13 @@ rules:
   # Eau : une station de pompage ou de traitement a besoin d'électricité pour ses
   # pompes et sa commande (Rinaldi et al. 2001, fig. 1 : électricité → eau). Le poste
   # qui l'alimente n'est pas public : le plus proche (zone de Voronoï), comme les
-  # cliniques. Pas de couche eau dans le code de Mühlhofer et al. 2024 (suite de
-  # leur article de 2023) et aucune valeur publiée de D_max : pas de seuil
-  # (max_distance_m: null), le poste le plus proche parmi ceux cherchés pour les
-  # autres règles. Les réservoirs n'ont pas de règle : aucune source ne dit qu'un
+  # cliniques. Mühlhofer et al. 2023, Table C.3 (annexe), dépendance 10 « power line
+  # → wastewater » : pas de redondance, pas de seuil de distance ; sous la table :
+  # « For dependencies where no distance thresholds are set, target elements are
+  # linked to the closest element of the respective source type, irrespective of its
+  # distance. » Donc pas de seuil ici (max_distance_m: null) : le poste le plus
+  # proche parmi ceux cherchés pour les autres règles. Leur table ne couvre que les
+  # eaux usées ; on applique la même règle au pompage et au traitement d'eau potable. Les réservoirs n'ont pas de règle : aucune source ne dit qu'un
   # réservoir dépend directement de l'électricité.
   - id: pompage-depend-poste-proche
     target: {layer: eau, kind: [water_pumping, water_treatment]}
