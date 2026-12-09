@@ -170,6 +170,9 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
   CHUV, dont 271 dans le quartier), chaque établissement de santé reçoit environ
   3 000 liens, et il ne perd le réseau qu'en cas de panne de toutes ces stations.
   À tester en sensibilité (Table C.8 de [M23] ne fait pas varier ce seuil).
+  **Désactivée par défaut** (`enabled: false`, choix du 9 déc. 2026) tant qu'aucune
+  valeur suisse n'est publiée ; activable pour le test de sensibilité. Désactivée, elle
+  ne fixe plus la marge de recherche : seules les stations de la zone sont lues.
   Pompiers, police et ambulances : pas dans la table de [M23], donc pas de règle.
 - Sites de la marge (`hors_zone`) : ils servent seulement de sources. Leurs propres
   sources ne sont pas cherchées (les postes ne sont connus que jusqu'à D_max autour de
