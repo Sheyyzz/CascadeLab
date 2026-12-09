@@ -317,6 +317,8 @@ async function main() {
       const ld = await res.json();
       links = {
         list: (ld.features ?? []).filter((l) => l.geometry?.type === "LineString"),
+        // groupe (Énergie, Santé, Secours…) de chaque site, pour masquer ses liens avec lui
+        groups: new Map(features.map((f) => [f.properties.id, groupOf(f.properties.kind).id])),
         names: new Map(features.map((f) => [f.properties.id, f.properties.name || capitalize(kindLabel(f.properties.kind))])),
         sources: new Map(features.map((f) => [f.properties.id, f.properties.source])),
       };
@@ -366,6 +368,21 @@ async function main() {
   }
   map.on("style.load", () => tintBasemap(map));
   let linksOn = true;
+  // Un lien est masqué dès qu'un de ses deux sites l'est (couche décochée)
+  const hiddenGroups = new Set();
+  const linkFilter = (fromData) => {
+    const hidden = ["literal", [...hiddenGroups]];
+    return [
+      "all",
+      [fromData ? "==" : "!=", ["get", "origin"], "donnee"],
+      ["!", ["in", ["get", "source_group"], hidden]],
+      ["!", ["in", ["get", "target_group"], hidden]],
+    ];
+  };
+  const updateLinkFilters = () => {
+    if (map.getLayer("liens-estimes")) map.setFilter("liens-estimes", linkFilter(false));
+    if (map.getLayer("liens-donnees")) map.setFilter("liens-donnees", linkFilter(true));
+  };
   const setLinksVisible = (on) => {
     for (const id of ["liens-estimes", "liens-donnees"])
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
@@ -390,20 +407,28 @@ async function main() {
     }
     if (links) {
       try {
-        map.addSource("liens", { type: "geojson", data: { type: "FeatureCollection", features: links.list } });
+        const withGroups = links.list.map((l) => ({
+        ...l,
+        properties: {
+          ...l.properties,
+          source_group: links.groups.get(l.properties.source) ?? OTHER.id,
+          target_group: links.groups.get(l.properties.target) ?? OTHER.id,
+        },
+      }));
+      map.addSource("liens", { type: "geojson", data: { type: "FeatureCollection", features: withGroups } });
         // pointillés = estimé, trait plein = donnée
         map.addLayer({
           id: "liens-estimes",
           type: "line",
           source: "liens",
-          filter: ["!=", ["get", "origin"], "donnee"],
+          filter: linkFilter(false),
           paint: { "line-color": "#424242", "line-opacity": 0.45, "line-width": 1.2, "line-dasharray": [2, 2] },
         });
         map.addLayer({
           id: "liens-donnees",
           type: "line",
           source: "liens",
-          filter: ["==", ["get", "origin"], "donnee"],
+          filter: linkFilter(true),
           paint: { "line-color": "#424242", "line-opacity": 0.6, "line-width": 1.5 },
         });
         setLinksVisible(linksOn);
@@ -483,6 +508,9 @@ async function main() {
       setLinksVisible(on);
       return;
     }
+    if (on) hiddenGroups.delete(groupId);
+    else hiddenGroups.add(groupId);
+    updateLinkFilters();
     if (!on && markers.some((m) => m.pin === selected && m.group === groupId)) popup.remove();
     placeLabels();
   };
