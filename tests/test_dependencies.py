@@ -174,3 +174,20 @@ def test_regle_decrite_en_clair_avec_sa_source():
     links, _ = apply_rule(regle(n_links="all"), [poste("p", 6.6), hopital("h", 6.61)])
     assert links[0].method.startswith("toutes les sources")
     assert links[0].method.endswith("seulement si elles tombent toutes")
+
+
+def test_filtre_sur_attribut_des_sources():
+    """Hôpitaux reliés seulement aux postes > 36 kV (jeu OFEN), pas au poste de quartier."""
+    ht = Node("ofen/1", Layer.ENERGIE, "substation", 6.63, LAT, attrs={"tension": "> 36 kV"})
+    nodes = [poste("quartier", 6.605), ht, hopital("h", 6.60)]
+    source = {"layer": "energie", "kind": ["substation"], "attrs": {"tension": "> 36 kV"}}
+    links, _ = apply_rule(regle(source=source), nodes)
+    assert [lk.dependency.source for lk in links] == ["ofen/1"]
+    links, report = apply_rule(regle(source=source), [poste("quartier", 6.605), hopital("h", 6.60)])
+    assert not links and "tension = > 36 kV" in report.skipped
+
+
+def test_hopitaux_du_projet_relies_aux_postes_ofen():
+    rule = next(r for r in load_dependency_rules() if r["target"]["kind"] == ["hospital"])
+    assert rule["source"]["attrs"] == {"tension": "> 36 kV"}
+    assert rule["n_links"] == 2 and rule["min_sources"] == 1

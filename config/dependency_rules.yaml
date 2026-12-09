@@ -32,12 +32,31 @@
 # the case study at hand. » Leurs valeurs (Floride) sont dans leur Table C.3.
 
 rules:
-  # Double raccordement (N-1) : hôpitaux et cliniques reliés aux 2 postes les plus
-  # proches, en panne seulement si les deux tombent (k = 2, θ = 1, Mühlhofer et al.
-  # règle III « redondant »). Hypothèse de travail : le raccordement réel n'est pas public.
-  # Variante de comparaison : n_links: 1 (le poste le plus proche seulement).
-  - id: sante-depend-poste-proche
-    target: {layer: sante_secours, kind: [hospital, clinic]}
+  # Hôpitaux : usagers moyenne tension. SiL, conditions de raccordement MT (C-MT),
+  # art. 6 : accès MT si « la puissance souscrite [est] supérieure ou égale à
+  # 1'000 kVA ». Ils sont donc reliés aux postes qui alimentent la MT, c.-à-d. les
+  # postes > 36 kV du jeu OFEN (attrs.tension), pas aux petits postes de quartier.
+  # Hypothèse de travail : chaque hôpital dépasse 1'000 kVA (puissance non publiée).
+  # Double raccordement (N-1) : les 2 postes les plus proches, en panne seulement si
+  # les deux tombent (k = 2, θ = 1, Mühlhofer et al. règle III « redondant ») ;
+  # C-MT art. 9.3.3 prévoit ces raccordements supplémentaires « en vue d'améliorer la
+  # sécurité d'approvisionnement ». Variante de comparaison : n_links: 1.
+  - id: hopital-depend-poste-ht
+    target: {layer: sante_secours, kind: [hospital]}
+    source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}}
+    link_condition: distance
+    max_distance_m: 3000
+    n_links: 2
+    min_sources: 1
+    type: physique
+    effect: panne
+    probability: 1.0
+    delay_min: 0
+    states: [normal]
+
+  # Cliniques : puissance non publiée, donc tous les postes. Même N-1 (hypothèse de travail).
+  - id: clinique-depend-poste-proche
+    target: {layer: sante_secours, kind: [clinic]}
     source: {layer: energie, kind: [substation]}
     link_condition: distance
     max_distance_m: 3000
