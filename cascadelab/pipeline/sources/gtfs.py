@@ -53,7 +53,6 @@ DEFAULTS: dict[str, Any] = {
     "kinds": {
         "metro_station": [1, 400, 401, 402, 403, 404],
         "tram_stop": [0, *range(900, 907)],
-        "bus_stop": [3, *range(700, 717)],
     },
 }
 
