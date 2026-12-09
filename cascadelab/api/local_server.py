@@ -6,13 +6,20 @@ Il ne sert que deux dossiers, en lecture seule, et seulement sur cette machine
 - `/map/`             la page de la carte (dossier `map/` du dépôt) ;
 - `/data/processed/`  les fichiers produits par `cascadelab fetch`.
 
+Une seule écriture : `POST /api/simulate` (bouton « Lancer » de l'onglet
+Scénario) lance le moteur sur la ville et la zone servies et réécrit
+simulation.json. Elle n'est acceptée que depuis la carte elle-même (en-têtes Host
+et Origin de cette machine, corps JSON) : une autre page web ne peut pas la déclencher.
+
 Rien d'autre n'est accessible (ni `data/raw/`, ni le code, ni la liste des
 fichiers d'un dossier). Règle du projet : la carte des sites reste locale.
 """
 
 from __future__ import annotations
 
+import json
 import posixpath
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -42,8 +49,55 @@ def resolve_route(url_path: str, routes: dict[str, Path]) -> Path | None:
     return None
 
 
+MAX_BODY = 64 * 1024
+
+
 class _Handler(SimpleHTTPRequestHandler):
     routes: dict[str, Path] = {}
+    simulate: Callable[[dict], dict] | None = None
+
+    def _send_json(self, status: HTTPStatus, data: dict) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _same_machine(self) -> bool:
+        """Requête venue de la carte servie ici (pas d'une autre page web)."""
+        port = self.server.server_address[1]
+        local = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        if self.headers.get("Host") not in local:
+            return False
+        return origin is None or origin.removeprefix("http://") in local
+
+    def do_POST(self) -> None:
+        if urlsplit(self.path).path != "/api/simulate" or type(self).simulate is None:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        if not self._same_machine():
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            self.send_error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+            return
+        size = int(self.headers.get("Content-Length") or 0)
+        if not 0 < size <= MAX_BODY:
+            self.send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            return
+        try:
+            body = json.loads(self.rfile.read(size))
+            result = type(self).simulate(body)
+        except (ValueError, KeyError, TypeError) as e:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"erreur": str(e)})
+            return
+        except FileNotFoundError as e:
+            msg = f"Fichier manquant ({e.filename}). Lancer d'abord : cascadelab build"
+            self._send_json(HTTPStatus.CONFLICT, {"erreur": msg})
+            return
+        self._send_json(HTTPStatus.OK, result)
 
     def do_GET(self) -> None:
         if urlsplit(self.path).path in ("", "/"):
@@ -90,7 +144,16 @@ _Handler.extensions_map = {
 }
 
 
-def make_server(routes: dict[str, Path], port: int = 8000) -> ThreadingHTTPServer:
-    """Serveur limité aux `routes`, joignable seulement depuis cette machine."""
-    handler = type("CarteHandler", (_Handler,), {"routes": routes})
+def make_server(
+    routes: dict[str, Path],
+    port: int = 8000,
+    simulate: Callable[[dict], dict] | None = None,
+) -> ThreadingHTTPServer:
+    """Serveur limité aux `routes`, joignable seulement depuis cette machine.
+
+    `simulate` (facultatif) reçoit le scénario envoyé par la carte et renvoie un
+    petit résumé JSON ; sans lui, `POST /api/simulate` répond 404.
+    """
+    attrs = {"routes": routes, "simulate": staticmethod(simulate) if simulate else None}
+    handler = type("CarteHandler", (_Handler,), attrs)
     return ThreadingHTTPServer(("127.0.0.1", port), handler)
