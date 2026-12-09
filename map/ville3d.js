@@ -8,6 +8,9 @@ const DECK_URL = "https://unpkg.com/deck.gl@9.4.2/dist.min.js";
 const BUILDINGS_URL = "https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json";
 // Relief : tuiles libres Mapterhorn (swissALTI3D en Suisse), TileJSON officiel
 const TERRAIN_URL = "https://tiles.mapterhorn.com/tilejson.json";
+// Couleur unie des bâtiments : #D5DEE3 de la charte (au lieu des toits et façades
+// colorés de swisstopo), mat et non métallique (matériau PBR de glTF 2.0)
+const BUILDING_MATERIAL = { baseColorFactor: [0xd5 / 255, 0xde / 255, 0xe3 / 255, 1], metallicFactor: 0, roughnessFactor: 1 };
 const PITCH_3D = 60; // inclinaison de la caméra en 3D (limite par défaut de MapLibre : 60°)
 
 let overlay = null;
@@ -48,6 +51,10 @@ async function createBuildings(map, onError) {
   buildingsProps = {
     id: "batiments",
     data: BUILDINGS_URL,
+    // même matériau pour toute la tuile, avant que deck.gl ne la dessine
+    onTileLoad: (tile) => {
+      for (const m of tile.content?.gltf?.materials ?? []) m.pbrMetallicRoughness = { ...BUILDING_MATERIAL };
+    },
     onTileError: (tile, url, msg) => console.warn("CascadeLab : tuile 3D non chargée", url, msg),
   };
 }

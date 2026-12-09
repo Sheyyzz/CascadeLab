@@ -63,7 +63,7 @@ les informations de zone, sans retélécharger.
 
 - Boutons **2D / 3D** sous le zoom, et **N** pour remettre le nord en haut. En 3D, la
   carte s'incline, le relief apparaît (Mapterhorn) et les bâtiments de swisstopo
-  (couche « Bâtiments 3D », qu'on peut couper). Les repères se lèvent sur une tige
+  (couche « Bâtiments 3D », qu'on peut couper), en gris clair uni de la charte (`BUILDING_MATERIAL` dans `ville3d.js`). Les repères se lèvent sur une tige
   dont le pied marque la position du site. Clic droit + glisser pour tourner.
 - Nouveaux groupes dans Couches : **Eau**, **Télécoms** et **Transports** (sites
   rangés par leur couche `layer`), **Population** (une case de 100 m par hectare
