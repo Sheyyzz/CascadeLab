@@ -105,6 +105,13 @@ const HORS_ZONE = "hors_zone";
 const siteKey = (f) => (outside(f) ? HORS_ZONE : f.properties.kind);
 // Couches affichées au lancement (choix de la personne) ; les autres s'allument avec l'œil
 const SHOWN_AT_START = new Set(["energie", "sante", "liens"]);
+// Groupes très denses (plusieurs antennes par toit) : repères proches fusionnés en un
+// seul avec leur nombre (regroupement de points de MapLibre, « cluster »), séparés en
+// zoomant ; leurs liens ne sont tracés que pour le site sélectionné.
+const GROUPED = new Set(["telecoms"]);
+const isGrouped = (f) => GROUPED.has(groupOf(f.properties).id);
+const CLUSTER_RADIUS_PX = 40; // écart à l'écran en dessous duquel deux repères fusionnent
+const CLUSTER_MAX_ZOOM = 17; // au-delà, chaque repère est affiché seul
 const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
 const stateOf = (f) => ((simOf(f)?.p ?? 0) > 0 ? "panne" : "normal");
 const pct = (x) => `${Math.round(x * 1000) / 10} %`.replace(".", ",");
@@ -742,6 +749,9 @@ async function main() {
   }
   map.on("style.load", () => tintBasemap(map));
   let linksOn = true;
+  let selectedId = null; // site dont la fiche est ouverte
+  const grouped = features.filter(isGrouped);
+  const groupedIds = new Set(grouped.map((f) => f.properties.id));
   // Un lien est masqué dès qu'un de ses deux sites l'est (sous-couche décochée)
   const hiddenKeys = new Set(hiddenAtStart);
   const cascadeIds = ["literal", SIM?.links ?? []];
@@ -751,9 +761,16 @@ async function main() {
       kind === "cascade"
         ? ["in", ["get", "lid"], cascadeIds]
         : [kind === "donnee" ? "==" : "!=", ["get", "origin"], "donnee"];
+    const sel = selectedId ?? "";
+    // liens d'un groupe regroupé (antennes) : seulement ceux du site sélectionné
+    const shown =
+      kind === "cascade"
+        ? true
+        : ["any", ["!", ["get", "a_la_selection"]], ["==", ["get", "source"], sel], ["==", ["get", "target"], sel]];
     return [
       "all",
       which,
+      shown,
       ["!", ["in", ["get", "source_key"], hidden]],
       ["!", ["in", ["get", "target_key"], hidden]],
     ];
@@ -811,6 +828,7 @@ async function main() {
           lid: l.id,
           source_key: links.keys.get(l.properties.source) ?? "",
           target_key: links.keys.get(l.properties.target) ?? "",
+          a_la_selection: groupedIds.has(l.properties.source) || groupedIds.has(l.properties.target),
         },
       }));
       map.addSource("liens", { type: "geojson", data: { type: "FeatureCollection", features: withGroups } });
@@ -889,9 +907,20 @@ async function main() {
     hideTip();
     selected?.classList.remove("selected");
     selected = null;
+    selectedId = null;
+    updateLinkFilters();
     placeLabels();
   });
-  for (const f of features) {
+  function select(pin, f) {
+    selected?.classList.remove("selected");
+    selected = pin;
+    selectedId = f.properties.id;
+    pin.classList.add("selected");
+    updateLinkFilters();
+    popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f, links)).addTo(map);
+    placeLabels();
+  }
+  function makeSite(f) {
     const group = groupOf(f.properties);
     const state = stateOf(f);
     const name = f.properties.name || capitalize(kindLabel(f.properties.kind));
@@ -904,15 +933,90 @@ async function main() {
     root.append(pin, label);
     pin.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      selected?.classList.remove("selected");
-      selected = pin;
-      pin.classList.add("selected");
-      popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f, links)).addTo(map);
-      placeLabels();
+      select(pin, f);
     });
+    return { root, pin, label };
+  }
+  for (const f of features.filter((f) => !isGrouped(f))) {
+    const { root, pin, label } = makeSite(f);
     root.classList.toggle("hidden", hiddenKeys.has(siteKey(f)));
     markers.push({ key: siteKey(f), rank: labelRank(f.properties.kind), root, pin, label });
     new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(f.geometry.coordinates).addTo(map);
+  }
+
+  // Antennes : source GeoJSON regroupée par MapLibre ; un repère HTML par groupe ou par
+  // antenne seule, recalculé quand la carte bouge (exemple « HTML clusters » de MapLibre).
+  const byId = new Map(grouped.map((f) => [f.properties.id, f]));
+  const groupedData = () => ({
+    type: "FeatureCollection",
+    features: grouped
+      .filter((f) => !hiddenKeys.has(siteKey(f)))
+      .map((f) => ({
+        type: "Feature",
+        geometry: f.geometry,
+        properties: { id: f.properties.id, panne: stateOf(f) === "normal" ? 0 : 1 },
+      })),
+  });
+  const shownGrouped = new Map(); // clé → marqueur affiché
+  function clusterSite(props, coords) {
+    const n = props.point_count;
+    const root = el("div", "site en-groupe");
+    const pin = el("button", `pin groupe ${props.panne ? "panne" : ""}`.trim());
+    const what = `${fmt(n)} ${kindLabel("antenna", n)}`;
+    pin.setAttribute("aria-label", `${what}, zoomer pour les séparer`);
+    pin.title = what;
+    pin.innerHTML = `<span class="halo"></span><span class="dot compte">${fmt(n)}</span>`;
+    root.append(pin);
+    pin.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const zoom = await map.getSource("groupes").getClusterExpansionZoom(props.cluster_id);
+      map.easeTo({ center: coords, zoom });
+    });
+    return root;
+  }
+  function updateGrouped() {
+    if (!map.getSource("groupes") || !map.isSourceLoaded("groupes")) return;
+    const seen = new Set();
+    for (const g of map.querySourceFeatures("groupes")) {
+      const p = g.properties;
+      const key = p.cluster ? `c${p.cluster_id}` : p.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (shownGrouped.has(key)) continue;
+      const coords = g.geometry.coordinates;
+      let root;
+      if (p.cluster) root = clusterSite(p, coords);
+      else {
+        const f = byId.get(p.id);
+        if (!f) continue;
+        const site = makeSite(f);
+        site.label.classList.add("off"); // nom au survol seulement
+        site.root.classList.add("en-groupe");
+        if (selectedId === p.id) site.pin.classList.add("selected");
+        root = site.root;
+      }
+      shownGrouped.set(key, new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(coords).addTo(map));
+    }
+    for (const [key, marker] of shownGrouped) {
+      if (seen.has(key)) continue;
+      marker.remove();
+      shownGrouped.delete(key);
+    }
+  }
+  if (grouped.length) {
+    map.on("load", () => {
+      map.addSource("groupes", {
+        type: "geojson",
+        data: groupedData(),
+        cluster: true,
+        clusterRadius: CLUSTER_RADIUS_PX,
+        clusterMaxZoom: CLUSTER_MAX_ZOOM,
+        clusterProperties: { panne: ["max", ["get", "panne"]] },
+      });
+      // calque invisible : MapLibre ne calcule les groupes que pour une source utilisée
+      map.addLayer({ id: "groupes", type: "circle", source: "groupes", paint: { "circle-opacity": 0, "circle-radius": 1 } });
+      map.on("render", updateGrouped);
+    });
   }
 
   // Étiquettes sans chevauchement : on garde d'abord le site sélectionné, puis les plus
@@ -952,6 +1056,11 @@ async function main() {
       else hiddenKeys.add(k);
     }
     updateLinkFilters();
+    if (grouped.some((f) => keys.includes(siteKey(f))) && map.getSource("groupes")) {
+      for (const marker of shownGrouped.values()) marker.remove();
+      shownGrouped.clear();
+      map.getSource("groupes").setData(groupedData());
+    }
     if (!on && markers.some((m) => m.pin === selected && keys.includes(m.key))) popup.remove();
     placeLabels();
   };

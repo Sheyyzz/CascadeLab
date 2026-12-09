@@ -157,6 +157,10 @@ a { color: inherit; }
   max-width: 150px; overflow: hidden; text-overflow: ellipsis;
 }
 .pin.selected + .pin-label { top: 56px; }
+/* Repères regroupés (antennes) sous les autres sites ; nombre d'antennes au centre */
+.site { z-index: 1; }
+.site.en-groupe { z-index: 0; }
+.pin .dot.compte { font-size: 11px; font-weight: 600; }
 /* Le site survolé ou sélectionné passe au-dessus de ses voisins */
 .site:hover, .site:has(.pin.selected) { z-index: 2; }
 /* .site est déjà positionné par MapLibre (position: absolute) : ne pas le surcharger. */

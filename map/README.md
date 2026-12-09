@@ -73,9 +73,16 @@ les informations de zone, sans retélécharger.
   Scénario les personnes touchées (`people_affected` de `simulation.json`).
 - Les liens poste → hectare ne sont pas tracés (trop nombreux) : ils servent aux
   totaux d'habitants.
+- **Antennes regroupées** (groupe Télécoms, `GROUPED` dans `app.js`) : plusieurs
+  antennes sont souvent sur le même toit. Les repères proches à l'écran
+  (`CLUSTER_RADIUS_PX`) fusionnent en un seul qui affiche leur nombre, orange si
+  l'une est en panne ; un clic zoome pour les séparer (regroupement de points de
+  MapLibre, jusqu'au zoom `CLUSTER_MAX_ZOOM`). Leurs liens ne sont tracés que pour
+  le site sélectionné, la fiche les résume (« 120 antennes »). Seul l'affichage
+  change : le graphe et les règles restent les mêmes.
 
-La 3D a besoin d'accéder à `3d.geo.admin.ch`, `tiles.mapterhorn.com`,
-`geodesy.geo.admin.ch` et `unpkg.com`. Si les bâtiments ne chargent pas, la page
+La 3D a besoin d'accéder à `3d.geo.admin.ch`, `tiles.mapterhorn.com`
+et `unpkg.com`. Si les bâtiments ne chargent pas, la page
 le dit ; la 2D marche sans eux.
 
 La frise temporelle et le lancement d'un scénario depuis la page arrivent ensuite.
