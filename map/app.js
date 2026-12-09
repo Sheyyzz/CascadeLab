@@ -5,6 +5,7 @@
 
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.mjs";
 import { setView3d, setBuildings } from "./ville3d.js";
+import { populationZones } from "./population.js";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const SLUG = /^[a-z0-9-]+$/;
@@ -40,9 +41,8 @@ const GROUPS = [
   { id: "telecoms", label: "Télécoms", layer: "telecoms", kinds: [], icon: ICONS.antenne },
   { id: "transports", label: "Transports", layer: "transports", kinds: [], icon: ICONS.rail },
 ];
-// Les hectares de population (OFS STATPOP) sont dessinés en cases, pas en repères
+// Les hectares de population (OFS STATPOP) sont dessinés en zones par poste (population.js)
 const HECTARE = "hectare";
-const HECTARE_M = 100; // côté d'une case de la grille STATPOP de l'OFS
 const OTHER = { id: "autres", label: "Autres", kinds: [], icon: ICONS.point };
 
 const KINDS = {
@@ -272,18 +272,6 @@ function habitants(cells) {
   return { ...r, text: `${approx(r)} hab. · ${ha}`, title: `${rangeTitle(r, "habitants")} · ${ha}` };
 }
 
-// Case de 100 m autour du centre d'un hectare (écart à la grille LV95 négligeable à cette échelle)
-function hectareSquare(f) {
-  const [lon, lat] = f.geometry.coordinates;
-  const dy = HECTARE_M / 2 / 111_320;
-  const dx = HECTARE_M / 2 / (111_320 * Math.cos((lat * Math.PI) / 180));
-  const ring = [[lon - dx, lat - dy], [lon + dx, lat - dy], [lon + dx, lat + dy], [lon - dx, lat + dy], [lon - dx, lat - dy]];
-  return {
-    type: "Feature",
-    geometry: { type: "Polygon", coordinates: [ring] },
-    properties: { id: f.properties.id, touche: isDown(simOf(f)) },
-  };
-}
 const MAX_LIENS = 4; // au-delà, la liste est repliée derrière un résumé par type
 
 // Adresse depuis les tags OSM addr:* (aucun service de géocodage)
@@ -434,7 +422,7 @@ function buildFiche(f, links) {
       b.title = `${h.title}\nClic : voir la zone desservie sur la carte`;
       b.addEventListener("mouseenter", () => highlightCells(cellIds));
       b.addEventListener("mouseleave", () => highlightCells(null));
-      b.addEventListener("click", () => focusCells(cellIds, false, true));
+      b.addEventListener("click", () => focusCells(cellIds, true));
       add("Population desservie", b);
     }
     const item = (l, other) => linkItem(l, other, links.sources);
@@ -469,49 +457,6 @@ function buildFiche(f, links) {
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
   if (p.hors_zone) add("Hors de la zone", "cherché autour de la zone pour relier les sites proches du bord");
   add("Source", `${SOURCES[p.source] ?? p.source ?? "?"} · ${p.id}`);
-  root.append(dl);
-  return root;
-}
-
-// Fiche d'un hectare de population (clic sur une case de la carte)
-function buildHectareFiche(id, links) {
-  const c = hectareOf.get(id);
-  const sim = SIM?.sites?.[id];
-  const down = isDown(sim);
-  const root = el("div");
-  const head = el("div", "fiche-head");
-  const title = el("div");
-  title.append(el("h3", null, "Hectare de population"));
-  title.append(el("p", "micro muted", "OFS STATPOP · 100 × 100 m"));
-  title.lastChild.style.margin = "2px 0 0";
-  const etat = el("span", "etat", down ? "En panne" : "Normal");
-  etat.style.setProperty("--etat", down ? "var(--crise)" : "var(--normal)");
-  head.append(title, etat);
-  root.append(head, el("hr"));
-  const dl = el("dl");
-  const add = (term, value, muted = false) => {
-    const wrap = el("div");
-    const dd = el("dd", muted ? "muted" : null);
-    dd.append(value);
-    wrap.append(el("dt", null, term), dd);
-    dl.append(wrap);
-  };
-  const h = habitants([c]);
-  const pop = el("span", null, c.masque ? "1 à 3 habitants (secret statistique OFS)" : `${fmt(Number(c.habitants) || 0)} habitants`);
-  pop.title = h.title;
-  add("Population", pop);
-  if (sim?.p > 0) {
-    const debut = !sim.t_min ? "coupé dès le début" : `coupé à ${ecart(sim.t_min)}`;
-    const retour = sim.r_min != null ? `rétabli à ${ecart(sim.r_min)}` : "pas de retour connu avant l'horizon";
-    add("Simulation", `${debut} · ${retour}${sim.p < 1 ? ` · ${pct(sim.p)} des tirages` : ""}`);
-  } else if (SIM) add("Simulation", "reste alimenté", true);
-  const parents = (links?.served ?? []).filter((l) => l.properties.target === id).map((l) => l.properties.source);
-  if (parents.length) {
-    const span = el("span", "liste-sites");
-    parents.forEach((pid, i) => span.append(...(i ? [", "] : []), siteLink(pid)));
-    add("Alimenté par", span);
-  } else add("Alimenté par", links ? "aucun lien trouvé par les règles" : "liens pas encore estimés", true);
-  add("Source", `OFS STATPOP · ${id}`);
   root.append(dl);
   return root;
 }
@@ -1427,6 +1372,18 @@ async function main() {
   map.on("style.load", () => tintBasemap(map));
   let linksOn = true;
   let selectedId = null; // site dont la fiche est ouverte
+  // Zones de population : poste de chaque hectare (liens poste → hectare), zones fusionnées
+  const parentOf = new Map((links?.served ?? []).map((l) => [l.properties.target, l.properties.source]));
+  const zones = populationZones(hectares, parentOf);
+  if (hectares.length && !zones.length)
+    console.warn("CascadeLab : hectares sans coin de grille (e_sw, n_sw) : relancer cascadelab fetch");
+  const zonesData = () => ({
+    type: "FeatureCollection",
+    features: zones.map((z) => ({
+      ...z,
+      properties: { ...z.properties, touche: z.properties.cells.some((i) => isDown(SIM?.sites?.[i])) },
+    })),
+  });
   const grouped = features.filter(isGrouped);
   const groupedIds = new Set(grouped.map((f) => f.properties.id));
   // Un lien est masqué dès qu'un de ses deux sites l'est (sous-couche décochée)
@@ -1490,38 +1447,37 @@ async function main() {
     } else {
       console.warn("CascadeLab : pas d'infos de zone dans nodes.geojson (relancer cascadelab fetch --offline)");
     }
-    // Population : une case par hectare, orange pâle si elle est touchée dans la simulation
-    if (hectares.length) {
-      map.addSource("population", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: hectares.map(hectareSquare) },
-      });
+    // Population : une zone par poste (hectares fusionnés, bords arrondis : population.js),
+    // orange si elle est touchée à l'instant de la frise
+    if (zones.length) {
+      map.addSource("population", { type: "geojson", data: zonesData() });
+      const vis = hiddenKeys.has("population") ? "none" : "visible";
       map.addLayer({
         id: "population",
         type: "fill",
         source: "population",
-        layout: { visibility: hiddenKeys.has("population") ? "none" : "visible" },
+        layout: { visibility: vis },
         paint: {
           "fill-color": ["case", ["get", "touche"], "#d7a252", "#93b1c2"],
-          // simulation : cases touchées plus franches, les autres atténuées
-          "fill-opacity": ["case", ["get", "touche"], 0.5, SIM ? 0.07 : 0.12],
+          "fill-opacity": ["case", ["get", "touche"], 0.45, SIM ? 0.08 : 0.14],
         },
       });
+      // bord doux (flou de trait : rendu seulement)
       map.addLayer({
         id: "population-contour",
         type: "line",
         source: "population",
         filter: ["get", "touche"],
-        layout: { visibility: hiddenKeys.has("population") ? "none" : "visible" },
-        paint: { "line-color": "#b8842f", "line-opacity": 0.8, "line-width": 0.8 },
+        layout: { visibility: vis },
+        paint: { "line-color": "#d7a252", "line-opacity": 0.6, "line-width": 6, "line-blur": 6 },
       });
-      // hectares mis en avant (chronologie, fiche d'un poste, clic sur une case)
+      // zones mises en avant (chronologie, fiche d'un poste)
       map.addLayer({
         id: "population-surligne",
         type: "line",
         source: "population",
-        filter: ["in", ["get", "id"], ["literal", []]],
-        paint: { "line-color": "#424242", "line-opacity": 0.7, "line-width": 1.2 },
+        filter: ["in", ["get", "poste"], ["literal", []]],
+        paint: { "line-color": "#424242", "line-opacity": 0.6, "line-width": 1.2 },
       });
     }
     if (links) {
@@ -1620,11 +1576,12 @@ async function main() {
     closeOnClick: false, // clic sur la carte : voir map.on("click") plus bas
     focusAfterOpen: false, // sinon le premier lien prend le focus à l'ouverture de la fiche
   });
-  // Mises en avant : hectares (persistants jusqu'au prochain clic sur la carte) et lien
+  // Mises en avant : zones de population (jusqu'au prochain clic sur la carte) et lien
   let cells = [];
+  const postesOf = (ids) => [...new Set(ids.map((i) => parentOf.get(i) ?? ""))];
   const setCellFilter = (ids) => {
     if (map.getLayer("population-surligne"))
-      map.setFilter("population-surligne", ["in", ["get", "id"], ["literal", ids]]);
+      map.setFilter("population-surligne", ["in", ["get", "poste"], ["literal", postesOf(ids)]]);
   };
   const setLinkHighlight = (lid) => {
     if (map.getLayer("lien-surligne")) map.setFilter("lien-surligne", ["in", ["get", "lid"], ["literal", lid ? [lid] : []]]);
@@ -1683,7 +1640,6 @@ async function main() {
   // Clic sur un lieu, depuis n'importe quel panneau : fiche, carte centrée (grappe
   // dégroupée), liens amont et aval tracés, couche montrée si elle était masquée
   focusSite = (id) => {
-    if (hectareOf.has(id)) return focusCells([id], true);
     const f = allById.get(id);
     if (!f) return;
     hideStepPop(true);
@@ -1708,15 +1664,8 @@ async function main() {
     map.fitBounds(boundsOf(l.geometry.coordinates), { padding: PADDING, maxZoom: 16 });
   };
   const cellCoords = new Map(hectares.map((f) => [f.properties.id, f.geometry.coordinates]));
-  function openCell(id) {
-    selected?.classList.remove("selected");
-    selected = null;
-    selectedId = null;
-    updateLinkFilters();
-    popup.setLngLat(cellCoords.get(id)).setDOMContent(buildHectareFiche(id, links)).addTo(map);
-  }
   // `keep` : garder la fiche ouverte (clic depuis la fiche d'un poste)
-  focusCells = (ids, fiche = false, keep = false) => {
+  focusCells = (ids, keep = false) => {
     if (!ids.length || !map.getSource("population")) return;
     hideStepPop(true);
     if (!keep) popup.remove();
@@ -1727,20 +1676,19 @@ async function main() {
     }
     cells = ids;
     setCellFilter(cells);
-    if (fiche) openCell(ids[0]);
     map.fitBounds(boundsOf(ids.map((i) => cellCoords.get(i))), { padding: PADDING, maxZoom: 16 });
   };
   highlightCells = (ids) => setCellFilter(ids ?? cells);
-  // clic sur la carte : case de population → sa fiche ; ailleurs → tout fermer
+  // clic sur la carte : zone d'un poste → ce poste (fiche, liens) ; ailleurs → tout fermer.
+  // Les hectares eux-mêmes ne sont pas cliquables.
   map.on("click", (ev) => {
     const hit = map.getLayer("population") && !hiddenKeys.has("population")
       ? map.queryRenderedFeatures(ev.point, { layers: ["population"] })[0]
       : null;
-    if (hit) {
-      cells = [hit.properties.id];
+    if (hit?.properties.poste) {
+      focusSite(hit.properties.poste);
+      cells = zones.find((z) => z.properties.poste === hit.properties.poste)?.properties.cells ?? [];
       setCellFilter(cells);
-      setLinkHighlight(null);
-      openCell(hit.properties.id);
     } else clearAll();
   });
   function makeSite(f) {
@@ -1877,8 +1825,7 @@ async function main() {
     // simulation en cours : repères non touchés atténués (CSS .attenue)
     document.body.classList.toggle("attenue", sig !== "");
     for (const m of markers) m.pin.classList.toggle("panne", stateOf(m.f) === "panne");
-    if (map.getSource("population"))
-      map.getSource("population").setData({ type: "FeatureCollection", features: hectares.map(hectareSquare) });
+    if (map.getSource("population")) map.getSource("population").setData(zonesData());
     cascadeIds = ["literal", cascadeNow()];
     updateLinkFilters();
     if (map.getSource("groupes")) {
