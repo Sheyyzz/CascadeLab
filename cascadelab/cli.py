@@ -184,8 +184,18 @@ def carte(
             err=True,
         )
 
+    def lancer(body: dict) -> dict:
+        """Bouton « Lancer » de l'onglet Scénario : même calcul que `simulate`."""
+        from cascadelab.engine.lancer import run_scenario, scenario_from_map
+        from cascadelab.graph.build import load_graph
+
+        raw = {**scenario_from_map(body), "city": slug}
+        res = run_scenario(raw, conf, zone, load_graph(conf, zone))
+        typer.echo(f"Scénario lancé depuis la carte : {res.record.run_id}")
+        return {"run_id": res.record.run_id}
+
     try:
-        server = make_server(default_routes(data_dir()), port)
+        server = make_server(default_routes(data_dir()), port, simulate=lancer)
     except OSError as e:
         typer.echo(f"Port {port} occupé. Essayer : cascadelab map --port {port + 1}", err=True)
         raise typer.Exit(code=1) from e
@@ -241,13 +251,9 @@ def simulate(
     top: Annotated[int, typer.Option(help="Nombre de lignes affichées.")] = 15,
 ) -> None:
     """Lance un scénario de cascade et enregistre un run rejouable dans data/runs/."""
-    from cascadelab.core.config import load_impact_conf, load_repair_conf
-    from cascadelab.engine.monte_carlo import MonteCarloModel
-    from cascadelab.engine.personnes import people_affected
-    from cascadelab.engine.reparation import load_repair_defaults
-    from cascadelab.engine.runs import save_run
-    from cascadelab.engine.scenario import load_scenario_file, scenario_from_dict
-    from cascadelab.pipeline.run import city_slug, data_dir
+    from cascadelab.engine.lancer import run_scenario
+    from cascadelab.engine.scenario import load_scenario_file
+    from cascadelab.pipeline.run import city_slug
 
     if model != "monte_carlo":
         _a_venir("étape 3 : GNN")
@@ -256,27 +262,13 @@ def simulate(
     zone = _zone(conf, zone)
     g = _graph_or_exit(conf, zone)
     try:
-        repair = load_repair_defaults(load_repair_conf(), str(conf.get("country", "")))
-        sc = scenario_from_dict(
-            raw, g.nodes, g.dependencies, {"n_runs": runs, "seed": seed}, repair
-        )
+        res = run_scenario(raw, conf, zone, g, runs, seed)
     except ValueError as e:
         typer.echo(f"Scénario invalide : {e}", err=True)
         raise typer.Exit(code=1) from e
-
-    impact = MonteCarloModel(g.nodes, g.dependencies, load_impact_conf()).simulate(sc)
-    people = people_affected(g.nodes, impact.failure_probability)
-    impact.people_affected = people["max"]
-    record, out = save_run(
-        data_dir() / "runs",
-        {**raw, **({"n_runs": runs} if runs else {})},
-        impact,
-        city_slug(conf),
-        g.version,
-    )
+    sc, impact, people, hectares = res.scenario, res.impact, res.people, res.hectares
 
     names = {n.id: f"{n.name or n.id} ({n.kind})" for n in g.nodes}
-    hectares = {n.id for n in g.nodes if n.layer.value == "population"}  # comptés à part
     typer.echo(
         f"{sc.name} · {impact.n_runs} tirages · graine {impact.seed} · "
         f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"
@@ -328,15 +320,7 @@ def simulate(
         for p in impact.risk_paths[: min(top, 5)]:
             chemin = " → ".join(names[x] for x in p["path"])
             typer.echo(f"  DR {p['cumulative_risk']:5.2f}  L {p['likelihood']:.2f}  {chemin}")
-    from cascadelab.core.geo import resolve_zone
-    from cascadelab.engine.runs import map_summary, write_map_summary
-
-    folder = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
-    summary = map_summary(record, sc, impact, g.dependencies)
-    if hectares:
-        summary["people_affected"] = people
-    write_map_summary(folder, summary)
-    typer.echo(f"\nRun : {out} (version des données {record.data_version})")
+    typer.echo(f"\nRun : {res.run_file} (version des données {res.record.data_version})")
     typer.echo(f"Sur la carte : cascadelab map --city {city_slug(conf)} --zone {zone}")
 
 

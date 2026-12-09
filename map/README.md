@@ -124,8 +124,16 @@ touchées OFS, liens activés) et deux vues :
 - « Liens activés » : les liens qui ont transmis la panne, regroupés par source et
   type de cible, avec leur origine (estimé ou donnée) et leur règle.
 
-L'onglet Scénario à gauche garde le nom du scénario, les tirages et le run. Le
-briefing (sous la colonne dans Figma) viendra avec le LLM.
+L'onglet Scénario à gauche lance une simulation depuis la page (maquette Figma
+V2) : type d'événement (panne d'un site, ou événement local qui touche tous les
+sites d'un rayon ; cyberattaque grisée en attendant le cyber range), site d'origine
+(par défaut le poste le plus relié, comme les scénarios d'exemple), durée (vide :
+durée ElCom pour un poste, sinon inconnue), nombre de tirages. « Lancer » envoie le
+scénario au serveur de `cascadelab map` (`POST /api/simulate`, accepté seulement
+depuis la carte elle-même), qui fait le même calcul que `cascadelab simulate`
+(`cascadelab/engine/lancer.py`) puis recharge la page. Il faut avoir lancé
+`cascadelab build` une fois. Dessous : le nom du dernier run, ses tirages et sa
+graine. Le briefing (sous la colonne dans Figma) viendra avec le LLM.
 
 ## Noms, clics et lisibilité
 

@@ -1221,28 +1221,137 @@ function setupModes(onChange) {
     });
 }
 
+// Onglet Scénario : formulaire (type d'événement, site d'origine, durée) puis
+// « Lancer », qui demande au serveur local (`cascadelab map`) de lancer le moteur,
+// exactement comme `cascadelab simulate`. Le dernier run est résumé dessous.
 function renderScenario(features, city, zone) {
   const panel = $("panel-scenario");
   panel.replaceChildren();
-  if (!SIM) {
-    panel.append(
-      el("p", "micro muted", "Pas encore de simulation pour cette zone. Lancer :"),
-      el("code", "commande", "cascadelab simulate scenarios/exemple-panne-poste.yaml"),
-      el("p", "micro muted", "puis recharger la page."),
-    );
-    return;
+  const form = el("form", "scenario-form");
+  form.noValidate = true;
+
+  // 1. type d'événement
+  form.append(el("p", "etape-titre", "Type d'événement"));
+  const types = el("div", "tuiles");
+  const TYPES = [
+    { id: "panne", label: "Panne", hint: "un site tombe" },
+    { id: "local", label: "Événement local", hint: "tous les sites d'un rayon" },
+    { id: "cyber", label: "Cyberattaque", hint: "cyber range à venir", off: true },
+  ];
+  let type = "panne";
+  for (const t of TYPES) {
+    const b = el("button", `tuile${t.id === type ? " active" : ""}`);
+    b.type = "button";
+    b.disabled = !!t.off;
+    b.append(el("span", "fort", t.label), el("span", "micro muted", t.hint));
+    b.addEventListener("click", () => {
+      type = t.id;
+      for (const x of types.children) x.classList.toggle("active", x === b);
+      rayonRow.hidden = type !== "local";
+      origineTitre.textContent = type === "local" ? "Centre de l'événement" : "Site d'origine";
+    });
+    types.append(b);
   }
-  const head = el("div", "scenario-head");
-  head.append(el("span", "fort", SIM.scenario));
-  head.append(
-    el("span", "micro muted", `${fmt(SIM.n_runs)} tirages · graine ${SIM.seed} · horizon ${duree(SIM.horizon_min)}`),
+  form.append(types);
+
+  // 2. site d'origine (ou centre de l'événement local)
+  const origineTitre = el("p", "etape-titre", "Site d'origine");
+  const site = el("select", "champ");
+  site.append(new Option("Poste électrique le plus relié (auto)", ""));
+  const sites = features.filter((f) => f.properties.kind !== HECTARE);
+  for (const g of [...GROUPS, OTHER]) {
+    const list = sites
+      .filter((f) => groupOf(f.properties).id === g.id)
+      .map((f) => [f.properties.id, siteName(f.properties.id)])
+      .sort((x, y) => x[1].localeCompare(y[1], "fr"));
+    if (!list.length) continue;
+    const og = document.createElement("optgroup");
+    og.label = g.label;
+    for (const [id, name] of list) og.append(new Option(name, id));
+    site.append(og);
+  }
+  form.append(origineTitre, site);
+
+  // 3. rayon (événement local) et durée
+  const nombre = (label, attrs, hint) => {
+    const row = el("label", "champ-ligne");
+    const input = el("input", "champ");
+    Object.assign(input, { type: "number", ...attrs });
+    row.append(el("span", "", label), input);
+    if (hint) row.append(el("span", "micro muted", hint));
+    return [row, input];
+  };
+  const [rayonRow, rayon] = nombre("Rayon (m)", { min: 10, max: 5000, step: 10, value: 150 });
+  rayonRow.hidden = true;
+  const [dureeRow, dureeIn] = nombre(
+    "Durée (min)",
+    { min: 1, step: 1, placeholder: "par défaut" },
+    "vide : durée ElCom pour un poste, sinon inconnue",
   );
-  panel.append(head);
-  if (SIM.out_of_service_at_start?.length)
-    panel.append(
-      el("p", "micro muted", `Hors service dès le départ (pas assez de sources) : ${SIM.out_of_service_at_start.map(siteName).join(", ")}`),
+  const [tiragesRow, tirages] = nombre("Tirages", { min: 1, max: 10000, step: 100, value: SIM?.n_runs ?? 1000 });
+  form.append(rayonRow, dureeRow, tiragesRow);
+
+  const lancer = el("button", "bouton-lancer", "Lancer");
+  lancer.type = "submit";
+  const msg = el("p", "micro muted scenario-msg");
+  form.append(lancer, msg);
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const id = site.value;
+    const select = id ? { id } : { layer: "energie", kind: "substation", pick: "most_connected" };
+    const d = dureeIn.value ? Number(dureeIn.value) : null;
+    const body = { n_runs: Number(tirages.value) || 1000, seed: 42, horizon_min: 1440 };
+    if (type === "panne") {
+      body.name = "carte-panne";
+      body.failures = [{ select, at_min: 0, cause: "panne", ...(d ? { duration_min: d } : {}) }];
+    } else {
+      body.name = "carte-evenement-local";
+      body.events = [
+        { kind: "evenement-local", center: { select }, radius_m: Number(rayon.value) || 150, ...(d ? { duration_min: d } : {}) },
+      ];
+    }
+    lancer.disabled = true;
+    msg.textContent = "Calcul en cours…";
+    try {
+      const res = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.erreur ?? `erreur ${res.status}`);
+      sessionStorage.setItem("cascadelab-onglet", "scenario");
+      location.reload();
+    } catch (e) {
+      lancer.disabled = false;
+      msg.textContent =
+        e instanceof TypeError
+          ? "Serveur injoignable : ouvrir la carte avec « cascadelab map »."
+          : `Impossible de lancer : ${e.message}`;
+    }
+  });
+  panel.append(form);
+
+  // dernier run
+  const last = el("div", "scenario-dernier");
+  if (!SIM) {
+    last.append(el("p", "micro muted", "Pas encore de simulation pour cette zone."));
+  } else {
+    last.append(el("p", "etape-titre", "Dernier run"));
+    const head = el("div", "scenario-head");
+    head.append(el("span", "fort", SIM.scenario));
+    head.append(
+      el("span", "micro muted", `${fmt(SIM.n_runs)} tirages · graine ${SIM.seed} · horizon ${duree(SIM.horizon_min)}`),
     );
-  panel.append(el("p", "micro muted", `Run ${SIM.run_id}`));
+    last.append(head);
+    if (SIM.out_of_service_at_start?.length)
+      last.append(
+        el("p", "micro muted", `Hors service dès le départ (pas assez de sources) : ${SIM.out_of_service_at_start.map(siteName).join(", ")}`),
+      );
+    last.append(el("p", "micro muted", `Run ${SIM.run_id}`));
+  }
+  panel.append(last);
 }
 
 function setupTabs() {
@@ -1332,6 +1441,10 @@ async function main() {
   renderStates(inside);
   setupTabs();
   renderScenario(features, city, zone);
+  if (sessionStorage.getItem("cascadelab-onglet") === "scenario") {
+    sessionStorage.removeItem("cascadelab-onglet");
+    $("tab-scenario").click();
+  }
   const deps = new Map([...(links?.list ?? []), ...(links?.served ?? [])].map((l) => [l.id, l.properties]));
   if (SIM) {
     PADDING.right = 20 + 320 + 16 + 44 + 40; // colonne Cascade à droite
