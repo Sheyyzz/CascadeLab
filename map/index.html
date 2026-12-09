@@ -4,34 +4,77 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CascadeLab · carte</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gantari:wght@400;500;600&display=swap" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="map"></div>
+  <!-- Maquette de référence : Figma « CascadeLab · Interface », écran Simulation.
+       Étape 1 : seules la carte, la zone, les sites et les couches sont branchés. -->
+  <div id="map" aria-label="Carte des sites"></div>
 
-  <aside id="panel">
-    <header>
-      <h1>CascadeLab</h1>
-      <p id="zone-name">Chargement…</p>
-    </header>
-    <section>
-      <h2>Sites</h2>
-      <ul id="legend"></ul>
-      <p id="total"></p>
+  <header class="topbar">
+    <div class="brand glass pill">
+      <svg class="logo" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="10" fill="#424242" />
+        <path d="M10 10.5L22 16L12 23" stroke="#fff" stroke-width="1.6" fill="none"
+              stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="10" cy="10.5" r="3" fill="#fff" />
+        <circle cx="22" cy="16" r="3" fill="#fff" />
+        <circle cx="12" cy="23" r="3" fill="#D7A252" />
+      </svg>
+      <strong class="section">CascadeLab</strong>
+      <span class="sep" aria-hidden="true"></span>
+      <span id="city" class="libelle">…</span>
+      <span id="zone" class="chip micro" hidden></span>
+    </div>
+
+    <nav class="segmented glass pill" aria-label="Modes">
+      <button class="seg active" aria-current="page">Simulation</button>
+      <button class="seg" disabled title="À venir">Données</button>
+      <button class="seg" disabled title="À venir">Cyber range</button>
+    </nav>
+  </header>
+
+  <aside class="col-left">
+    <section class="glass card" aria-labelledby="tab-couches">
+      <div class="segmented track" role="tablist">
+        <button class="seg" role="tab" disabled
+                title="Arrive avec le moteur de propagation">Scénario</button>
+        <button class="seg active" role="tab" id="tab-couches" aria-selected="true">Couches</button>
+      </div>
+      <div class="row micro muted">
+        <span>Afficher sur la carte</span>
+        <span id="totals"></span>
+      </div>
+      <ul id="layers" class="layers"></ul>
     </section>
-    <section id="deps-section" hidden>
-      <h2>Dépendances</h2>
-      <p id="deps-count"></p>
-      <p class="note">Estimées par règles, pas réelles.</p>
+
+    <section class="glass card states" aria-labelledby="states-title">
+      <div class="row">
+        <h2 id="states-title" class="fort">État des sites</h2>
+        <span id="states-total" class="micro muted"></span>
+      </div>
+      <div id="states-bar" class="states-bar" role="img"></div>
+      <ul id="states-legend" class="legend"></ul>
     </section>
-    <footer class="note">
-      Données © contributeurs OpenStreetMap. Carte locale : ne pas publier
-      (règle « pas de carte des points faibles en public »).
-    </footer>
   </aside>
 
-  <div id="error" hidden></div>
+  <div class="zoom glass" role="group" aria-label="Zoom">
+    <button id="zoom-in" aria-label="Zoom avant">+</button>
+    <button id="zoom-out" aria-label="Zoom arrière">−</button>
+  </div>
+
+  <p class="credits glass pill micro">
+    Carte locale, ne pas publier ·
+    <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
+    © <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> ·
+    données © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributeurs OpenStreetMap</a>
+  </p>
+
+  <div id="error" class="glass card" role="alert" hidden></div>
 
   <script type="module" src="app.js"></script>
 </body>
