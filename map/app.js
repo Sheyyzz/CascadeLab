@@ -610,31 +610,47 @@ function renderScenario(features, city, zone) {
 
   const fallen = Object.entries(SIM.sites)
     .filter(([, s]) => s.p > 0)
-    .sort(([a, x], [b, y]) => (x.t_min ?? 0) - (y.t_min ?? 0) || y.p - x.p || nameOf(a).localeCompare(nameOf(b)));
-  panel.append(el("p", "micro muted titre-liste", `Chronologie · ${fallen.length} site${fallen.length > 1 ? "s" : ""} en panne`));
+    .sort(
+      ([a, x], [b, y]) =>
+        (x.t_min ?? 0) - (y.t_min ?? 0) ||
+        (y.mode === "initiale") - (x.mode === "initiale") || // la panne de départ d'abord
+        y.p - x.p ||
+        nameOf(a).localeCompare(nameOf(b)),
+    );
+  const nSites = fallen.filter(([id]) => !hectareOf.has(id)).length; // hectares : en habitants
+  panel.append(el("p", "micro muted titre-liste", `Chronologie · ${nSites} site${nSites > 1 ? "s" : ""} en panne`));
   // sites du même type tombés au même moment et de la même façon : une seule ligne,
   // qui se déplie au clic pour les nommer
   const rows = [];
   const merged = new Map();
   for (const [id, s] of fallen) {
-    const kind = byId.get(id)?.properties.kind ?? id;
+    const kind = hectareOf.has(id) ? HECTARE : (byId.get(id)?.properties.kind ?? id);
     const key = [kind, s.t_min, s.mode, s.p, s.r_min].join("|");
     const row = merged.get(key);
-    if (row) row.names.push(nameOf(id));
+    if (row) {
+      row.names.push(nameOf(id));
+      row.ids.push(id);
+    }
     else {
-      const r = { kind, s, names: [nameOf(id)] };
+      const r = { kind, s, names: [nameOf(id)], ids: [id] };
       merged.set(key, r);
       rows.push(r);
     }
   }
   const ul = el("ul", "chrono");
-  for (const { kind, s, names } of rows) {
+  for (const { kind, s, names, ids } of rows) {
     const n = names.length;
     const li = el("li");
     li.append(el("span", "chrono-t micro muted", s.t_min != null ? duree(s.t_min) : "–"));
     const txt = el("span", "chrono-txt");
     const detail = `${MODES[s.mode] ?? s.mode}${s.p < 1 ? ` · ${pct(s.p)}` : ""}${s.r_min != null ? ` · retour à ${duree(s.r_min)}` : ""}`;
-    if (n === 1) txt.append(el("span", null, names[0]), el("span", "micro muted", detail));
+    if (kind === HECTARE) {
+      // hectares de population : pas de nom, on donne les habitants touchés
+      txt.append(
+        el("span", null, `Population · ${habitants(ids.map((i) => hectareOf.get(i)))}`),
+        el("span", "micro muted", detail),
+      );
+    } else if (n === 1) txt.append(el("span", null, names[0]), el("span", "micro muted", detail));
     else {
       const btn = el("button", "chrono-groupe");
       btn.setAttribute("aria-expanded", "false");
