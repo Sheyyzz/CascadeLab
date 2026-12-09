@@ -71,9 +71,13 @@ def fetch(
     except FileNotFoundError as e:
         typer.echo(f"Données brutes absentes : {e.filename}. Lancer sans --offline.", err=True)
         raise typer.Exit(code=1) from e
-    typer.echo(f"{report.city} · {report.zone.name} : {len(report.nodes)} sites")
+    typer.echo(f"{report.city} · {report.zone.name} : {sum(report.counts.values())} sites")
     for (layer, kind), n in sorted(report.counts.items()):
         typer.echo(f"  {layer:<14} {kind:<18} {n}")
+    if report.outside:
+        typer.echo("Autour de la zone (sources des liens, marquées hors zone) :")
+        for (layer, kind), n in sorted(report.outside.items()):
+            typer.echo(f"  {layer:<14} {kind:<18} {n}")
     for w in report.warnings:
         typer.echo(f"Attention : {w}", err=True)
     typer.echo(f"Écrit : {report.output}")

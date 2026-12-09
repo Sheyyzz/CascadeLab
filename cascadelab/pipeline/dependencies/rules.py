@@ -47,7 +47,11 @@ def describe(rule: dict[str, Any]) -> str:
         what = f"les {k} sources les plus proches à moins de {d}{route}"
     theta = int(rule.get("min_sources", 1))
     if k != 1:
-        what += f", en panne si moins de {theta} en marche"
+        what += (
+            ", en panne seulement si elles tombent toutes"
+            if theta == 1
+            else f", en panne si moins de {theta} restent en marche"
+        )
     return what
 
 

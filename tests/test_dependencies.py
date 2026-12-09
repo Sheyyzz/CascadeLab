@@ -173,3 +173,4 @@ def test_regle_decrite_en_clair_avec_sa_source():
     assert links[0].reference.startswith("Mühlhofer")
     links, _ = apply_rule(regle(n_links="all"), [poste("p", 6.6), hopital("h", 6.61)])
     assert links[0].method.startswith("toutes les sources")
+    assert links[0].method.endswith("seulement si elles tombent toutes")

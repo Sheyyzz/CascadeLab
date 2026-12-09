@@ -137,7 +137,33 @@ def test_fetch_hors_ligne_ecrit_le_geojson(data_dir):
     assert not report.warnings
     geo = json.loads(report.output.read_text(encoding="utf-8"))
     assert geo["type"] == "FeatureCollection"
-    assert len(geo["features"]) == len(report.nodes) == 5
+    assert len(geo["features"]) == len(report.nodes) == 6
+    # poste à ~2,5 km du centre : hors du cercle de 1,5 km, mais dans la marge de
+    # recherche des postes (D_max = 3 km), donc gardé et marqué hors zone
+    assert report.outside[("energie", "substation")] == 1
+    outside = [f for f in geo["features"] if f["properties"].get("hors_zone")]
+    assert [f["id"] for f in outside] == ["osm:node/4"]
+
+
+def test_marge_de_recherche_par_couche_source():
+    from cascadelab.core.config import load_dependency_rules
+    from cascadelab.pipeline.run import search_buffers
+
+    buffers = search_buffers(load_dependency_rules(), load_city("lausanne"))
+    # plus grand D_max des règles actives dont la cible est une couche active (santé)
+    assert buffers[Layer.ENERGIE] == 3000
+    assert Layer.SANTE_SECOURS not in buffers  # jamais source : pas de marge
+    assert CHUV.expanded(3000).radius_m == 4500
+    assert resolve_zone(load_city("lausanne"), "ville").expanded(3000).osm_name == "Lausanne"
+
+
+def test_parse_garde_les_sources_proches_de_la_zone(data_dir):
+    raw = data_dir / "raw" / "lausanne" / "demo" / "osm"
+    req = SourceRequest({}, CHUV, (Layer.ENERGIE,), raw, buffers={Layer.ENERGIE: 3000})
+    nodes = {n.id: n for n in OsmSource().parse(req)}
+    assert nodes["osm:node/4"].attrs["hors_zone"] is True
+    assert "hors_zone" not in nodes["osm:node/1"].attrs
+    assert "osm:node/3" not in nodes  # à ~16 km : au-delà de la marge
 
 
 def test_fetch_appelle_overpass(data_dir, monkeypatch):
@@ -150,7 +176,8 @@ def test_fetch_appelle_overpass(data_dir, monkeypatch):
 
     monkeypatch.setattr("cascadelab.pipeline.sources.osm._post", fake_post)
     report = fetch_city(load_city("lausanne"), "demo")
-    assert len(calls) == 2 and len(report.nodes) == 5
+    assert len(calls) == 2 and len(report.nodes) == 6
+    assert "around:4500" in calls[0] and "around:1500" in calls[1]  # postes : zone + 3 km
 
 
 def test_cli_fetch_hors_ligne(data_dir):

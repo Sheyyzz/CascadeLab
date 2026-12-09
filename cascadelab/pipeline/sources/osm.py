@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -186,7 +187,7 @@ class OsmSource:
         req.raw_dir.mkdir(parents=True, exist_ok=True)
         s = self.settings
         for layer in req.layers:
-            query = build_query(self._kinds(layer), req.zone, s["timeout_s"])
+            query = build_query(self._kinds(layer), req.zone_for(layer), s["timeout_s"])
             log.info("OSM · %s : requête Overpass en cours (jusqu'à 1-2 min)…", layer.value)
             start = time.monotonic()
             urls = s["overpass_urls"]
@@ -203,6 +204,9 @@ class OsmSource:
         for layer in req.layers:
             path = req.raw_dir / f"{layer.value}.json"
             data = json.loads(path.read_text(encoding="utf-8"))
+            search = req.zone_for(layer)
             for node in parse_elements(data, layer, self._kinds(layer), keep):
                 if req.zone.contains(node.lon, node.lat):
                     yield node
+                elif search.contains(node.lon, node.lat):
+                    yield replace(node, attrs={**node.attrs, "hors_zone": True})

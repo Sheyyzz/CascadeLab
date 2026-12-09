@@ -34,7 +34,8 @@ class FetchReport:
     zone: Zone
     nodes: list[Node]
     output: Path
-    counts: Counter[tuple[str, str]] = field(default_factory=Counter)
+    counts: Counter[tuple[str, str]] = field(default_factory=Counter)  # dans la zone
+    outside: Counter[tuple[str, str]] = field(default_factory=Counter)  # marge de recherche
     warnings: list[str] = field(default_factory=list)
 
 
@@ -88,11 +89,31 @@ def to_geojson(nodes: list[Node], metadata: dict[str, Any] | None = None) -> dic
     }
 
 
+def search_buffers(rules: list[dict[str, Any]], city: dict[str, Any]) -> dict[Layer, float]:
+    """Marge de recherche autour de la zone, par couche source des règles actives.
+
+    Pour trouver S(j) = { sources à moins de D_max de j } d'une cible j au bord de la
+    zone, il faut connaître les sources jusqu'à D_max au-delà du bord : la marge d'une
+    couche est donc le plus grand D_max des règles dont elle est la source.
+    """
+    active = {name for name, conf in city.get("layers", {}).items() if conf.get("enabled")}
+    out: dict[Layer, float] = {}
+    for rule in rules:
+        if rule.get("enabled", True) is False or rule["target"]["layer"] not in active:
+            continue
+        layer = Layer(rule["source"]["layer"])
+        out[layer] = max(out.get(layer, 0.0), float(rule["max_distance_m"]))
+    return out
+
+
 def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = False) -> FetchReport:
     """Télécharge (sauf `offline`), lit, nettoie et écrit les nœuds d'une ville."""
     zone = resolve_zone(city, zone_name)
     slug = city_slug(city)
     settings = city.get("sources", {})
+    from cascadelab.core.config import load_dependency_rules
+
+    buffers = search_buffers(load_dependency_rules(), city)
     nodes: list[Node] = []
     for source_name, layers in enabled_layers_by_source(city).items():
         if source_name not in REGISTRY:
@@ -103,6 +124,7 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
             zone=zone,
             layers=tuple(layers),
             raw_dir=data_dir() / "raw" / slug / zone.slug / source_name,
+            buffers=buffers,
         )
         if not offline:
             source.fetch(req)
@@ -117,9 +139,10 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
     out.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
 
     report = FetchReport(city=slug, zone=zone, nodes=nodes, output=out)
-    report.counts = Counter((n.layer.value, n.kind) for n in nodes)
+    report.counts = Counter((n.layer.value, n.kind) for n in nodes if not n.attrs.get("hors_zone"))
+    report.outside = Counter((n.layer.value, n.kind) for n in nodes if n.attrs.get("hors_zone"))
     for required in city.get("clean", {}).get("required_kinds", []):
-        if not any(kind == required for _, kind in report.counts):
+        if not any(kind == required for _, kind in report.counts + report.outside):
             report.warnings.append(
                 f"Aucun site de type {required!r} dans la zone : agrandir le rayon ?"
             )

@@ -136,6 +136,7 @@ a { color: inherit; }
   display: grid; place-items: center; color: var(--graphite);
 }
 .pin .dot svg { width: 12px; height: 12px; }
+.pin.hors-zone { opacity: 0.6; }
 .pin.crise .halo { background: rgba(215, 162, 82, 0.35); }
 .pin.crise .dot { background: var(--crise); color: var(--blanc); }
 .pin.reparation .halo { background: rgba(162, 194, 231, 0.35); }
@@ -161,6 +162,7 @@ a { color: inherit; }
 .map-far .pin.selected + .pin-label { display: block; }
 
 /* Fiche du site sélectionné */
+.maplibregl-popup.fiche { z-index: 3; } /* au-dessus des repères, info-bulle comprise */
 .maplibregl-popup.fiche .maplibregl-popup-tip { display: none; }
 .maplibregl-popup.fiche .maplibregl-popup-content {
   width: 260px; padding: 14px 16px; border-radius: var(--r-bouton);
@@ -209,14 +211,15 @@ a { color: inherit; }
   position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px;
   font-size: 13px; padding: 3px 6px; margin: 0 -6px; border-radius: 8px; cursor: default; outline: none;
 }
-.fiche li.lien:hover, .fiche li.lien:focus-visible { background: rgba(147, 177, 194, 0.18); }
+.fiche li.lien:hover { background: rgba(147, 177, 194, 0.18); }
 .lien-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag {
   flex: none; font-size: 11px; line-height: 16px; padding: 0 7px; border-radius: 999px;
   border: 1px solid rgba(66, 66, 66, 0.25); color: var(--texte-2);
 }
 .lien-info {
-  display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 2;
+  /* à gauche de la fiche, pour ne pas cacher la liste ni l'en-tête */
+  display: none; position: absolute; right: calc(100% + 22px); top: -6px; width: 240px; z-index: 2;
   padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.4;
   /* opaque : un flou dans une fiche déjà floutée laisse voir le texte dessous */
   background: #ffffff; border: 1px solid rgba(66, 66, 66, 0.08); box-shadow: var(--ombre);
@@ -224,4 +227,5 @@ a { color: inherit; }
 .lien-info p { margin: 0 0 4px; }
 .lien-titre { font-weight: 500; }
 .lien-info p:last-child { margin: 0; }
-.fiche li.lien:hover .lien-info, .fiche li.lien:focus .lien-info { display: block; }
+/* seulement au survol : rien ne reste affiché après un clic ou en passant d'un lien à l'autre */
+.fiche li.lien:hover .lien-info { display: block; }
