@@ -193,6 +193,26 @@ réservoir → quartier restent estimés.
 Aucune source trouvée pour l'alimentation des sous-stations de traction du métro
 (simple ou double) : pas de règle N-1 dédiée.
 
+## Population
+
+| Source | État | Éditeur | Licence | Accès | Mise à jour |
+|---|---|---|---|---|---|
+| Statistique de la population et des ménages (STATPOP) : habitants par hectare | utilisée (`ofs`) | OFS | opendata.swiss : « usage libre » ([fiche](https://opendata.swiss/fr/dataset/bevolkerungsstatistik-einwohner), [conditions](https://opendata.swiss/fr/terms-of-use#terms_open)) ; la métainformation de l'OFS indique OPEN-BY-ASK. Source à citer : OFS | couche `ch.bfs.volkszaehlung-bevoelkerungsstatistik_einwohner`, [API geo.admin.ch](https://api3.geo.admin.ch/rest/services/api/MapServer/ch.bfs.volkszaehlung-bevoelkerungsstatistik_einwohner) (`identify`) | annuelle (dernière année : 2025) |
+
+- Grille de 100 m × 100 m. Chaque case est identifiée par son RELI : coin sud-ouest
+  en hectomètres (4 chiffres E, 4 chiffres N, en MN03).
+- Protection des données : l'OFS publie les cases de 1 à 3 habitants avec la valeur
+  « 3 » (aucune case à 1 ou 2 n'apparaît sur Lausanne, vérifié le 9 déc. 2026). Le
+  nombre de personnes touchées est donc donné en fourchette
+  (`cascadelab/engine/personnes.py`).
+- Méthode : les hectares sont les « people » de Mühlhofer et al. (2023), « a
+  node-containing graph with people counts and geographical location » (§ 2.1.2 ;
+  eux : WorldPop à 1 km), reliés aux services par des règles
+  (`config/dependency_rules.yaml`, règle `population-depend-poste-proche` d'après
+  leur Table C.3, ligne 10, et le texte de l'annexe C.1.3).
+  Personnes touchées = Σ p_i · n_i (p_i : probabilité que l'hectare i soit sans
+  service, n_i : ses habitants).
+
 ## Paramètres temporels
 
 | Valeur | Source | Usage possible |

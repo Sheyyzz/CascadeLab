@@ -11,7 +11,7 @@ layers:
   eau: {enabled: true, sources: [osm]}           # pompage, traitement, réservoirs (OSM)
   telecoms: {enabled: false, sources: [geoadmin]} # étape 2
   transports: {enabled: false, sources: [gtfs]}   # étape 2
-  population: {enabled: false, sources: [ofs]}    # étape 2
+  population: {enabled: true, sources: [ofs]}     # OFS STATPOP par hectare (étape 2)
 
 # Réglages des sources (plugins de cascadelab/pipeline/sources)
 sources:
