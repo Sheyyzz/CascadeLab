@@ -1,0 +1,13 @@
+{
+ "version": 0.6,
+ "elements": [
+  {"type": "node", "id": 20, "lat": 46.522, "lon": 6.636,
+   "tags": {"man_made": "pumping_station", "name": "Pompage fictif", "substance": "water"}},
+  {"type": "way", "id": 21, "center": {"lat": 46.53, "lon": 6.645},
+   "tags": {"man_made": "reservoir_covered", "name": "Réservoir fictif"}},
+  {"type": "node", "id": 22, "lat": 46.527, "lon": 6.65,
+   "tags": {"man_made": "pumping_station", "pumping_station": "sewage"}},
+  {"type": "node", "id": 23, "lat": 46.524, "lon": 6.641,
+   "tags": {"man_made": "water_well", "name": "Puits fictif (type non retenu)"}}
+ ]
+}

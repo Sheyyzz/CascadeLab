@@ -25,7 +25,7 @@ VILLE = Zone("Lausanne", osm_name="Lausanne", admin_level=8, outline=(SQUARE,))
 def data_dir(tmp_path, monkeypatch):
     raw = tmp_path / "raw" / "lausanne" / "ville" / "osm"
     raw.mkdir(parents=True)
-    for name in ("energie.json", "sante_secours.json"):
+    for name in ("energie.json", "sante_secours.json", "eau.json"):
         shutil.copy(FIXTURES / name, raw / name)
     shutil.copy(FIXTURES / "contour_ville.json", raw / BOUNDARY_FILE)
     monkeypatch.setenv("CASCADELAB_DATA_DIR", str(tmp_path))

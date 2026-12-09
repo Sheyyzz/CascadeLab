@@ -15,6 +15,7 @@ méthode publiée n'a pas été retenue : chaque lien garde son origine (`estima
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,15 +37,18 @@ REFERENCES = {
 
 def describe(rule: dict[str, Any]) -> str:
     """La règle en clair, ex. « la source la plus proche à moins de 3 000 m »."""
-    d = f"{int(float(rule['max_distance_m'])):,}".replace(",", "\u202f") + " m"
+    d_max = rule.get("max_distance_m")
     route = " par la route" if rule.get("link_condition") == "distance_route" else ""
+    within = ""
+    if d_max is not None:
+        within = " à moins de " + f"{int(float(d_max)):,}".replace(",", "\u202f") + " m"
     k = rule.get("n_links", 1)
     if k == ALL:
-        what = f"toutes les sources à moins de {d}{route}"
+        what = f"toutes les sources{within}{route}"
     elif k == 1:
-        what = f"la source la plus proche à moins de {d}{route} (zone de Voronoï)"
+        what = f"la source la plus proche{within}{route} (zone de Voronoï)"
     else:
-        what = f"les {k} sources les plus proches à moins de {d}{route}"
+        what = f"les {k} sources les plus proches{within}{route}"
     theta = int(rule.get("min_sources", 1))
     if k != 1:
         what += (
@@ -107,9 +111,14 @@ def check_rule(rule: dict[str, Any]) -> None:
     cond = rule.get("link_condition", "distance")
     if cond not in LINK_CONDITIONS:
         raise ValueError(f"Règle {rid} : link_condition doit valoir {LINK_CONDITIONS}.")
-    if not float(rule.get("max_distance_m", 0)) > 0:
-        raise ValueError(f"Règle {rid} : max_distance_m doit être positif.")
     k = rule.get("n_links", 1)
+    d_max = rule.get("max_distance_m")
+    # Sans seuil publié, `max_distance_m: null` : pas de limite de distance. Seulement
+    # pour un nombre fixe de sources (« toutes les sources » sans limite n'a pas de sens).
+    if d_max is None and k == ALL:
+        raise ValueError(f"Règle {rid} : n_links « all » demande un max_distance_m.")
+    if d_max is not None and not float(d_max) > 0:
+        raise ValueError(f"Règle {rid} : max_distance_m doit être positif.")
     if k != ALL and not (isinstance(k, int) and k >= 1):
         raise ValueError(f"Règle {rid} : n_links doit être un entier ≥ 1 ou « all ».")
     theta = rule.get("min_sources", 1)
@@ -133,7 +142,7 @@ def apply_rule(rule: dict[str, Any], nodes: list[Node]) -> tuple[list[EstimatedL
             reason = f"aucun site {_describe_selector(sel)} dans les données"
             return [], RuleReport(rid, 0, len(targets), (), skipped=reason)
 
-    d_max = float(rule["max_distance_m"])
+    d_max = math.inf if rule.get("max_distance_m") is None else float(rule["max_distance_m"])
     k = rule.get("n_links", 1)
     theta = int(rule.get("min_sources", 1))
     method = describe(rule)

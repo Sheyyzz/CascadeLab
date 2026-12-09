@@ -8,7 +8,7 @@ crs: EPSG:4326
 layers:
   energie: {enabled: true, sources: [ofen, osm]}  # OFEN : postes > 36 kV (donnée officielle)
   sante_secours: {enabled: true, sources: [osm]}
-  eau: {enabled: false, sources: [osm]}          # étape 2
+  eau: {enabled: true, sources: [osm]}           # pompage, traitement, réservoirs (OSM)
   telecoms: {enabled: false, sources: [geoadmin]} # étape 2
   transports: {enabled: false, sources: [gtfs]}   # étape 2
   population: {enabled: false, sources: [ofs]}    # étape 2

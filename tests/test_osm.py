@@ -137,7 +137,13 @@ def test_fetch_hors_ligne_ecrit_le_geojson(data_dir):
     assert not report.warnings
     geo = json.loads(report.output.read_text(encoding="utf-8"))
     assert geo["type"] == "FeatureCollection"
-    assert len(geo["features"]) == len(report.nodes) == 6
+    assert len(geo["features"]) == len(report.nodes) == 9
+    # eau : deux stations de pompage (eau potable, eaux usées) et un réservoir ;
+    # le puits n'est pas un type retenu (config/osm_tags.yaml)
+    assert report.counts[("eau", "water_pumping")] == 2
+    assert report.counts[("eau", "water_reservoir")] == 1
+    pumping = {f["id"]: f["properties"] for f in geo["features"]}["osm:node/20"]
+    assert pumping["substance"] == "water"
     # poste à ~2,5 km du centre : hors du cercle de 1,5 km, mais dans la marge de
     # recherche des postes (D_max = 3 km), donc gardé et marqué hors zone
     assert report.outside[("energie", "substation")] == 1
@@ -150,7 +156,8 @@ def test_marge_de_recherche_par_couche_source():
     from cascadelab.pipeline.run import search_buffers
 
     buffers = search_buffers(load_dependency_rules(), load_city("lausanne"))
-    # plus grand D_max des règles actives dont la cible est une couche active (santé)
+    # plus grand D_max des règles actives dont la cible est une couche active
+    # (santé : 3 km ; l'eau, sans seuil, prend les postes cherchés pour les autres)
     assert buffers[Layer.ENERGIE] == 3000
     assert Layer.SANTE_SECOURS not in buffers  # jamais source : pas de marge
     assert CHUV.expanded(3000).radius_m == 4500
@@ -171,13 +178,13 @@ def test_fetch_appelle_overpass(data_dir, monkeypatch):
 
     def fake_post(url, query, user_agent, timeout_s, retries):
         calls.append(query)
-        layer = "energie" if "power" in query else "sante_secours"
+        layer = "energie" if "power" in query else "eau" if "man_made" in query else "sante_secours"
         return (FIXTURES / f"{layer}.json").read_bytes()
 
     monkeypatch.setattr("cascadelab.pipeline.sources.osm._post", fake_post)
     monkeypatch.setattr("cascadelab.pipeline.sources.ofen.OfenSource.fetch", lambda self, req: None)
     report = fetch_city(load_city("lausanne"), "demo")
-    assert len(calls) == 2 and len(report.nodes) == 6
+    assert len(calls) == 3 and len(report.nodes) == 9
     assert "around:4500" in calls[0] and "around:1500" in calls[1]  # postes : zone + 3 km
 
 
@@ -204,3 +211,16 @@ def test_passe_au_serveur_de_secours(monkeypatch):
     out = osm._post_any(["https://principal/x", "https://secours/x"], "q", "ua", 1, 0)
     assert out == b'{"elements": []}'
     assert tried == ["https://principal/x", "https://secours/x"]
+
+
+def test_eau_reliee_au_poste_le_plus_proche(data_dir):
+    from cascadelab.pipeline.run import link_city
+
+    fetch_city(load_city("lausanne"), "demo", offline=True)
+    report = link_city(load_city("lausanne"), "demo")
+    deps = [lk.dependency for lk in report.links]
+    eau = {(d.source, d.target) for d in deps if d.target.startswith("osm:node/2")}
+    # chaque station de pompage va à son poste le plus proche (Voronoï) ;
+    # le réservoir (osm:way/21) n'a pas de règle
+    assert eau == {("osm:way/2", "osm:node/20"), ("osm:node/1", "osm:node/22")}
+    assert not any(d.target == "osm:way/21" for d in deps)

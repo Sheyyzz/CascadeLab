@@ -17,7 +17,9 @@ sante_secours:
   police: ["amenity=police"]
   ambulance_station: ["emergency=ambulance_station"]
 
-# Étape 2
+# Eau. Une station de pompage OSM peut pomper de l'eau potable ou des eaux usées :
+# `substance` (ou l'ancien `pumping_station`) le précise quand il est renseigné.
+# https://wiki.openstreetmap.org/wiki/Tag:man_made=pumping_station
 eau:
   water_pumping: ["man_made=pumping_station"]
   water_treatment: ["man_made=water_works", "man_made=wastewater_plant"]
@@ -44,3 +46,6 @@ keep_tags:
   - addr:postcode
   - addr:city
   - addr:place
+  # eau : ce que pompe une station (water, sewage…), quand OSM le dit
+  - substance
+  - pumping_station
