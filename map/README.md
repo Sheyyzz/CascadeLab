@@ -78,7 +78,9 @@ les informations de zone, sans retélécharger.
   (`CLUSTER_RADIUS_PX`) fusionnent en un seul qui affiche leur nombre, orange si
   l'une est en panne ; un clic zoome pour les séparer (regroupement de points de
   MapLibre, jusqu'au zoom `CLUSTER_MAX_ZOOM`). Leurs liens ne sont tracés que pour
-  le site sélectionné, la fiche les résume (« 120 antennes »). Seul l'affichage
+  le site sélectionné, la fiche les résume (« 120 antennes »). Dans la chronologie
+  du Scénario, les antennes tombées au même moment et de la même façon tiennent
+  sur une ligne (« 120 antennes »). Seul l'affichage
   change : le graphe et les règles restent les mêmes.
 
 La 3D a besoin d'accéder à `3d.geo.admin.ch`, `tiles.mapterhorn.com`
