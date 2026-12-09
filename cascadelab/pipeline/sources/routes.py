@@ -51,11 +51,25 @@ def parse_roads(data: dict[str, Any]) -> RoadGraph:
     return RoadGraph.from_ways(ways)
 
 
+# Une requête sur D_max = 100 km autour d'une ville peut être longue : délai plus
+# large que pour les sites (côté serveur Overpass et côté client).
+TIMEOUT_S = 300
+
+
 def fetch_roads(zone: Zone, raw_dir: Path, settings: dict[str, Any] | None = None) -> None:
-    """Télécharge les routes de la zone dans `raw_dir/routes.json`."""
+    """Télécharge les routes de la zone dans `raw_dir/routes.json`.
+
+    Cache : si la même requête a déjà été faite (même zone, mêmes classes de routes),
+    le fichier existant est gardé. Supprimer le dossier pour forcer la mise à jour.
+    """
     s = {**DEFAULTS, **(settings or {})}
+    s["timeout_s"] = max(int(s["timeout_s"]), TIMEOUT_S)
     highways = load_tag_config()["routes_highway"]
     query = build_roads_query(zone, highways, s["timeout_s"])
+    done = raw_dir / "routes.overpassql"
+    if (raw_dir / RAW_FILE).exists() and done.exists() and done.read_text("utf-8") == query:
+        log.info("OSM · routes : déjà téléchargées (%s), pas de nouvelle requête", raw_dir)
+        return
     raw_dir.mkdir(parents=True, exist_ok=True)
     log.info("OSM · routes : requête Overpass en cours…")
     raw = _post_any(s["overpass_urls"], query, s["user_agent"], s["timeout_s"], s["retries"])

@@ -114,3 +114,21 @@ def test_marge_des_routes():
     # sans la couche population, aucune règle par la route ne tourne
     city["layers"]["population"] = {"enabled": False}
     assert road_buffer(rules, city) is None
+
+
+def test_routes_en_cache(tmp_path, monkeypatch):
+    from cascadelab.pipeline.sources import routes
+
+    calls = []
+
+    def fake(urls, query, *a):
+        calls.append(query)
+        return json.dumps(U).encode()
+
+    monkeypatch.setattr(routes, "_post_any", fake)
+    zone = Zone("c", LAT, 6.6, 1000)
+    routes.fetch_roads(zone, tmp_path)
+    routes.fetch_roads(zone, tmp_path)  # même requête : pas de nouvel appel
+    assert len(calls) == 1 and "[timeout:300]" in calls[0]
+    routes.fetch_roads(zone.expanded(500), tmp_path)  # zone différente : nouvel appel
+    assert len(calls) == 2
