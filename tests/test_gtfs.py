@@ -49,12 +49,11 @@ def test_arrets_de_la_zone(tmp_path):
             z.writestr(name, "﻿" + text)
     req = SourceRequest({}, ZONE, (Layer.TRANSPORTS,), tmp_path / "raw", shared_dir=tmp_path)
     nodes = {n.id: n for n in GtfsSource().parse(req)}
-    # quais regroupés sous la gare ; métro avant bus ; train et hors zone ignorés
-    assert set(nodes) == {"gtfs/P1", "gtfs/B1", "gtfs/T1"}
+    # quais regroupés sous la gare ; bus (retirés de `kinds`), train et hors zone ignorés
+    assert set(nodes) == {"gtfs/P1", "gtfs/T1"}
     flon = nodes["gtfs/P1"]
-    assert flon.kind == "metro_station" and flon.attrs["lignes"] == "6, m1"
+    assert flon.kind == "metro_station" and flon.attrs["lignes"] == "m1"
     assert (flon.lon, flon.lat) == (6.63, 46.5205)  # position de la gare
-    assert nodes["gtfs/B1"].kind == "bus_stop"
     assert nodes["gtfs/T1"].kind == "tram_stop"
     assert all(n.layer == Layer.TRANSPORTS and n.source == "gtfs" for n in nodes.values())
 
