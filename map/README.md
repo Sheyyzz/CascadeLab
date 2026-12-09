@@ -42,7 +42,11 @@ les informations de zone, sans retélécharger.
   distance et la source.
 
 - les postes cherchés autour de la zone (pour relier les sites proches du bord) :
-  repères plus pâles, comptés à part (« 1 hors zone »), la vue les inclut.
+  repères plus pâles, comptés à part (« 1 hors zone »). Ils sont cachés au départ
+  (ils peuvent être des milliers, par exemple les antennes) : l'interrupteur « Hors
+  zone » du panneau Couches les affiche avec leurs liens.
+- chaque groupe de plusieurs types de sites se déplie (›) en sous-couches, avec un
+  interrupteur par type (hôpitaux, cliniques…).
 
 - la dernière simulation (`cascadelab simulate`, écrite dans
   `data/processed/<ville>/<zone>/simulation.json`) : sites en panne en orange,

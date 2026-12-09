@@ -91,6 +91,11 @@ const formatVoltage = (v) => {
 const groupOf = (p) => GROUPS.find((g) => g.kinds.includes(p.kind) || (g.layer && g.layer === p.layer)) ?? OTHER;
 const kindLabel = (kind, n = 1) => (KINDS[kind] ?? [kind, kind])[n > 1 ? 1 : 0];
 const outside = (f) => f.properties.hors_zone === true; // source cherchée autour de la zone
+// On masque les sites par sous-couche (type de site). Les sites hors zone (et leurs
+// liens) ont leur propre interrupteur, coupé au départ : ils peuvent être des milliers
+// (antennes cherchées jusqu'à 40 km).
+const HORS_ZONE = "hors_zone";
+const siteKey = (f) => (outside(f) ? HORS_ZONE : f.properties.kind);
 const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
 const stateOf = (f) => ((simOf(f)?.p ?? 0) > 0 ? "panne" : "normal");
 const pct = (x) => `${Math.round(x * 1000) / 10} %`.replace(".", ",");
@@ -381,39 +386,70 @@ function renderLayers(features, hectares, links, onToggle) {
     const counts = {};
     for (const f of items) if (!outside(f)) counts[f.properties.kind] = (counts[f.properties.kind] ?? 0) + 1;
     const nOut = items.filter(outside).length;
+    const kinds = Object.keys(counts);
     const desc = [
       ...Object.entries(counts).map(([k, n]) => `${n} ${kindLabel(k, n)}`),
       ...(nOut ? [`${nOut} hors zone`] : []),
     ].join(" · ");
-    list.append(layerRow(group.label, desc || "aucun site dans la zone", items.length > 0, (on) =>
-      onToggle(group.id, on),
-    ));
+    const row = layerRow(group.label, desc || "aucun site dans la zone", kinds.length > 0, (on) => {
+      for (const i of subInputs) i.checked = on;
+      onToggle(kinds, on);
+    });
+    list.append(row);
+    // Sous-couches : un interrupteur par type de site, repliées sous le groupe
+    const subInputs = [];
+    if (kinds.length > 1) {
+      const sub = el("ul", "sous");
+      sub.hidden = true;
+      for (const k of kinds) {
+        const li = layerRow(capitalize(kindLabel(k, counts[k])), String(counts[k]), true, (on) => {
+          row.querySelector("input").checked = subInputs.some((i) => i.checked);
+          onToggle([k], on);
+        });
+        subInputs.push(li.querySelector("input"));
+        sub.append(li);
+      }
+      const more = el("button", "deplier", "›");
+      more.setAttribute("aria-label", `Sous-couches : ${group.label}`);
+      more.setAttribute("aria-expanded", "false");
+      more.addEventListener("click", () => {
+        sub.hidden = !sub.hidden;
+        more.setAttribute("aria-expanded", String(!sub.hidden));
+      });
+      row.querySelector(".txt .fort").append(more);
+      list.append(sub);
+    }
   }
   const cells = hectares.map((f) => f.properties);
   list.append(
     layerRow("Population", cells.length ? habitants(cells) : "pas encore de données de population", cells.length > 0, (on) =>
-      onToggle("population", on),
+      onToggle(["population"], on),
     ),
   );
-  list.append(layerRow("Bâtiments 3D", "swissBUILDINGS3D (swisstopo) · en vue 3D", true, (on) => onToggle("batiments", on)));
+  const nOut = features.filter(outside).length;
+  if (nOut)
+    list.append(
+      layerRow("Hors zone", `${fmt(nOut)} site${nOut > 1 ? "s" : ""} cherché${nOut > 1 ? "s" : ""} autour de la zone`, true, (on) => onToggle([HORS_ZONE], on), false),
+    );
+  list.append(layerRow("Bâtiments 3D", "swissBUILDINGS3D (swisstopo) · en vue 3D", true, (on) => onToggle(["batiments"], on)));
   if (!links) {
     list.append(layerRow("Liens", "pas encore estimés : lancer cascadelab liens", false));
   } else {
     const n = links.list.length;
     const est = links.list.filter((l) => l.properties.origin !== "donnee").length;
     const desc = n === 0 ? "aucun lien" : est === n ? `${n} liens · tous estimés` : `${n} liens · ${est} estimés`;
-    list.append(layerRow("Liens", desc, n > 0, (on) => onToggle("liens", on)));
+    list.append(layerRow("Liens", desc, n > 0, (on) => onToggle(["liens"], on)));
   }
 }
 
-function layerRow(label, desc, enabled, onChange) {
+function layerRow(label, desc, enabled, onChange, checked = enabled) {
   const li = el("li", enabled ? null : "off");
   const txt = el("div", "txt");
   txt.append(el("span", "fort", label), el("span", "micro muted", desc));
   const sw = el("label", "switch");
   const input = el("input");
   input.type = "checkbox";
-  input.checked = enabled;
+  input.checked = checked;
   input.disabled = !enabled;
   input.setAttribute("aria-label", `Afficher : ${label}`);
   if (onChange) input.addEventListener("change", () => onChange(input.checked));
@@ -557,7 +593,7 @@ async function main() {
         // liens poste → hectare : pas dessinés, résumés en habitants dans la fiche
         served: all.filter(toCell),
         // groupe (Énergie, Santé, Secours…) de chaque site, pour masquer ses liens avec lui
-        groups: new Map(features.map((f) => [f.properties.id, groupOf(f.properties).id])),
+        keys: new Map(features.map((f) => [f.properties.id, siteKey(f)])),
         names: new Map(features.map((f) => [f.properties.id, f.properties.name || capitalize(kindLabel(f.properties.kind))])),
         sources: new Map(features.map((f) => [f.properties.id, f.properties.source])),
         kinds: new Map(features.map((f) => [f.properties.id, f.properties.kind])),
@@ -590,9 +626,9 @@ async function main() {
   // Le panneau Couches s'affiche même si la carte ne peut pas démarrer
   const markers = [];
   let afterToggle = () => {};
-  renderLayers(features, hectares, links, (groupId, on) => {
-    for (const m of markers) if (m.group === groupId) m.root.classList.toggle("hidden", !on);
-    afterToggle(groupId, on);
+  renderLayers(features, hectares, links, (keys, on) => {
+    for (const m of markers) if (keys.includes(m.key)) m.root.classList.toggle("hidden", !on);
+    afterToggle(keys, on);
   });
 
   if (!hasWebGL2()) {
@@ -602,8 +638,8 @@ async function main() {
   // Forme de la zone : cercle du quartier de démo, ou contour de la commune (OSM)
   const shape = zoneShape(z);
   const outlineCoords = shape ? shape.geometry.coordinates.flat(2) : [];
-  // cadrer la zone et les postes cherchés autour (hors zone)
-  const coords = [...outlineCoords, ...features.map((f) => f.geometry.coordinates)];
+  // cadrer la zone et ses sites (les sites hors zone sont cachés au départ)
+  const coords = [...outlineCoords, ...inside.map((f) => f.geometry.coordinates)];
   let map;
   try {
     map = new maplibregl.Map({
@@ -620,11 +656,11 @@ async function main() {
   }
   map.on("style.load", () => tintBasemap(map));
   let linksOn = true;
-  // Un lien est masqué dès qu'un de ses deux sites l'est (couche décochée)
-  const hiddenGroups = new Set();
+  // Un lien est masqué dès qu'un de ses deux sites l'est (sous-couche décochée)
+  const hiddenKeys = new Set([HORS_ZONE]);
   const cascadeIds = ["literal", SIM?.links ?? []];
   const linkFilter = (kind) => {
-    const hidden = ["literal", [...hiddenGroups]];
+    const hidden = ["literal", [...hiddenKeys]];
     const which =
       kind === "cascade"
         ? ["in", ["get", "lid"], cascadeIds]
@@ -632,8 +668,8 @@ async function main() {
     return [
       "all",
       which,
-      ["!", ["in", ["get", "source_group"], hidden]],
-      ["!", ["in", ["get", "target_group"], hidden]],
+      ["!", ["in", ["get", "source_key"], hidden]],
+      ["!", ["in", ["get", "target_key"], hidden]],
     ];
   };
   const updateLinkFilters = () => {
@@ -686,8 +722,8 @@ async function main() {
         properties: {
           ...l.properties,
           lid: l.id,
-          source_group: links.groups.get(l.properties.source) ?? OTHER.id,
-          target_group: links.groups.get(l.properties.target) ?? OTHER.id,
+          source_key: links.keys.get(l.properties.source) ?? "",
+          target_key: links.keys.get(l.properties.target) ?? "",
         },
       }));
       map.addSource("liens", { type: "geojson", data: { type: "FeatureCollection", features: withGroups } });
@@ -787,7 +823,8 @@ async function main() {
       popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f, links)).addTo(map);
       placeLabels();
     });
-    markers.push({ group: group.id, rank: labelRank(f.properties.kind), root, pin, label });
+    root.classList.toggle("hidden", hiddenKeys.has(siteKey(f)));
+    markers.push({ key: siteKey(f), rank: labelRank(f.properties.kind), root, pin, label });
     new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(f.geometry.coordinates).addTo(map);
   }
 
@@ -807,7 +844,8 @@ async function main() {
   map.on("zoomend", placeLabels);
   map.once("idle", placeLabels);
 
-  afterToggle = (groupId, on) => {
+  afterToggle = (keys, on) => {
+    const [groupId] = keys;
     if (groupId === "liens") {
       linksOn = on;
       setLinksVisible(on);
@@ -822,10 +860,12 @@ async function main() {
       if (is3d) setBuildings(map, on, show3dError).catch(show3dError);
       return;
     }
-    if (on) hiddenGroups.delete(groupId);
-    else hiddenGroups.add(groupId);
+    for (const k of keys) {
+      if (on) hiddenKeys.delete(k);
+      else hiddenKeys.add(k);
+    }
     updateLinkFilters();
-    if (!on && markers.some((m) => m.pin === selected && m.group === groupId)) popup.remove();
+    if (!on && markers.some((m) => m.pin === selected && keys.includes(m.key))) popup.remove();
     placeLabels();
   };
 }
