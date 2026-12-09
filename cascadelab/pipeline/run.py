@@ -125,7 +125,10 @@ def search_buffers(rules: list[dict[str, Any]], city: dict[str, Any]) -> dict[La
         if rule.get("enabled", True) is False or rule["target"]["layer"] not in active:
             continue
         layer = Layer(rule["source"]["layer"])
-        out[layer] = max(out.get(layer, 0.0), float(rule["max_distance_m"]))
+        # Règle sans seuil (`max_distance_m: null`) : elle prend la source la plus
+        # proche parmi celles qui sont cherchées pour les autres règles.
+        d_max = rule.get("max_distance_m")
+        out[layer] = max(out.get(layer, 0.0), 0.0 if d_max is None else float(d_max))
     return out
 
 

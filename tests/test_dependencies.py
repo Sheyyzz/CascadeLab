@@ -191,3 +191,26 @@ def test_hopitaux_du_projet_relies_aux_postes_ofen():
     rule = next(r for r in load_dependency_rules() if r["target"]["kind"] == ["hospital"])
     assert rule["source"]["attrs"] == {"tension": "> 36 kV"}
     assert rule["n_links"] == 2 and rule["min_sources"] == 1
+
+
+def test_regle_sans_seuil_prend_le_plus_proche_a_toute_distance():
+    from cascadelab.pipeline.dependencies.rules import apply_rule, check_rule, describe
+
+    rule = {
+        "id": "sans-seuil",
+        "target": {"layer": "eau", "kind": ["water_pumping"]},
+        "source": {"layer": "energie", "kind": ["substation"]},
+        "max_distance_m": None,
+        "n_links": 1,
+        "type": "physique",
+    }
+    nodes = [
+        Node("p", Layer.EAU, "water_pumping", 6.60, 46.50),
+        Node("loin", Layer.ENERGIE, "substation", 6.80, 46.50),  # ~15 km
+        Node("tres-loin", Layer.ENERGIE, "substation", 7.00, 46.50),
+    ]
+    links, report = apply_rule(rule, nodes)
+    assert [lk.dependency.source for lk in links] == ["loin"] and not report.unlinked
+    assert describe(rule) == "la source la plus proche (zone de Voronoï)"
+    with pytest.raises(ValueError, match="all"):
+        check_rule({**rule, "n_links": "all"})

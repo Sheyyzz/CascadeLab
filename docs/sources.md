@@ -139,6 +139,30 @@ Limites :
 - Sans réseau, ou sans fichier OFSP, les hôpitaux ne sont pas vérifiés et
   `cascadelab fetch` le signale.
 
+## Eau
+
+| Source | État | Éditeur | Licence | Accès | Mise à jour |
+|---|---|---|---|---|---|
+| OpenStreetMap `man_made=pumping_station`, `man_made=water_works`, `man_made=wastewater_plant`, `man_made=reservoir_covered`, `man_made=water_tower` | utilisée (`osm`) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
+
+Types de sites (`config/osm_tags.yaml`) : `water_pumping` (stations de pompage),
+`water_treatment` (traitement de l'eau potable et stations d'épuration),
+`water_reservoir` (réservoirs couverts, châteaux d'eau).
+
+Limites :
+
+- Le réseau de conduites n'est pas public (cadastre des conduites non réutilisable) :
+  on ne sait pas quel réservoir dessert quel quartier, ni quelle station remplit
+  quel réservoir. Aucun lien eau → eau n'est donc créé.
+- Une station de pompage OSM peut pomper de l'eau potable ou des eaux usées. OSM le
+  précise avec `substance` (ou l'ancien `pumping_station`), gardé dans le nœud quand
+  il est renseigné ([wiki OSM](https://wiki.openstreetmap.org/wiki/Tag:man_made=pumping_station)).
+  Les deux types dépendent de l'électricité ; ils restent dans le même type de site.
+- Couverture OSM inégale : des stations peuvent manquer ou être mal placées.
+- Lien avec l'électricité : voir `pompage-depend-poste-proche` dans
+  [liens-automatiques.md](liens-automatiques.md). Aucune autonomie publiée
+  (groupes de secours, réserves des réservoirs) : pas de délai dans le moteur.
+
 ## Télécommunications
 
 | Source | État | Éditeur | Licence | Accès | Mise à jour |
