@@ -58,6 +58,43 @@ services:
     networks: {it: {ipv4_address: 10.10.0.10}}
     extra_hosts: ["scada:10.10.0.20"]
 
+  # --- Détection (lit le trafic et les journaux, n'émet rien vers les cibles) ---
+  # Suricata et Zeek partagent la pile réseau du SCADA (network_mode) : ils
+  # voient ses deux interfaces (Zeek par « any », il n'accepte qu'un -i), donc
+  # tout le trafic IT → SCADA et SCADA → OT.
+  suricata:
+    image: jasonish/suricata:8.0.8
+    restart: unless-stopped
+    network_mode: "service:scada"
+    cap_add: [NET_ADMIN, NET_RAW, SYS_NICE]
+    command: >-
+      -i eth0 -i eth1 -S /regles/cascadelab.rules -k none
+      --set app-layer.protocols.modbus.enabled=yes
+    volumes: ["./detection/suricata:/regles:ro", "./sorties/suricata:/var/log/suricata"]
+
+  zeek:
+    image: zeek/zeek:9.0.2
+    restart: unless-stopped
+    network_mode: "service:scada"
+    cap_add: [NET_ADMIN, NET_RAW]
+    working_dir: /sorties
+    command: ["zeek", "-C", "-i", "any", "/regles/local.zeek"]
+    volumes: ["./detection/zeek:/regles:ro", "./sorties/zeek:/sorties"]
+
+  # Wazuh manager seul (sans indexeur ni tableau de bord, pour rester léger) :
+  # intégrité des documents de poste-it et journal de l'IHM SCADA, montés sous
+  # /lab/<machine>/. Aucun réseau : il ne lit que des fichiers.
+  wazuh:
+    image: wazuh/wazuh-manager:4.12.0
+    restart: unless-stopped
+    network_mode: none
+    ulimits: {nofile: {soft: 655360, hard: 655360}}  # comme le compose officiel wazuh-docker
+    volumes:
+      - ./detection/wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - ./detection/wazuh/local_rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro
+      - documents:/lab/poste-it/documents:ro
+      - ./sorties/journaux:/lab/scada:ro
+
   # Serveur MITRE Caldera (attaquant). Image construite depuis le dépôt officiel,
   # version 5.3.0, par `cascadelab cyber lab --caldera`. Interface web sur
   # http://127.0.0.1:8888 (red / admin, mode --insecure : valeurs par défaut de

@@ -164,3 +164,53 @@ def attaque(
     for e in etapes:
         typer.echo(f"{e['technique']['attack_id']:<10} {e['statut']:<12} {e['name']}")
     typer.echo(f"Journal : {journal.relative_to(ROOT)}")
+
+
+def collecter_alertes() -> list:
+    """Lit les sorties de détection du lab et écrit sorties/alertes.json."""
+    from cascadelab.bridge.alertes import depuis_ml, depuis_suricata, depuis_wazuh
+
+    cibles = charger_cibles()
+    eve = SORTIES / "suricata" / "eve.json"
+    alertes = depuis_suricata(eve.read_text("utf-8").splitlines() if eve.exists() else [], cibles)
+    # alerts.json reste dans le conteneur Wazuh (droits de son utilisateur) : lu par exec
+    r = subprocess.run(
+        [
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE),
+            "exec",
+            "-T",
+            "wazuh",
+            "cat",
+            "/var/ossec/logs/alerts/alerts.json",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    alertes += depuis_wazuh(r.stdout.splitlines() if r.returncode == 0 else [], cibles)
+    ml = SORTIES / "ml.jsonl"
+    alertes += depuis_ml(ml.read_text("utf-8").splitlines() if ml.exists() else [])
+    alertes.sort(key=lambda a: a.horodatage)
+    (SORTIES / "alertes.json").write_text(
+        json.dumps([a.to_dict() for a in alertes], ensure_ascii=False, indent=1), "utf-8"
+    )
+    return alertes
+
+
+@app.command()
+def alertes() -> None:
+    """Alertes de détection du lab et cibles confirmées compromises."""
+    from cascadelab.bridge.alertes import compromises
+
+    liste = collecter_alertes()
+    for a in liste:
+        heure = time.strftime("%H:%M:%S", time.localtime(a.horodatage))
+        typer.echo(f"{heure} {a.source:<8} {a.severite:<6} {a.machine or '?':<12} {a.signature}")
+    if not liste:
+        typer.echo("Aucune alerte. Le lab tourne-t-il ? (cascadelab cyber lab)")
+    typer.echo("\nCibles compromises (alerte de sévérité suffisante d'une source de la cible) :")
+    for cible, preuves in compromises(liste, charger_cibles()).items() or [("aucune", [])]:
+        typer.echo(f"  {cible}" + (f" : {preuves[0].signature}" if preuves else ""))
