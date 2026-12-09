@@ -125,6 +125,10 @@ Sans `--zone`, `liens`, `build`, `simulate` et `map` reprennent la zone du derni
 Démo de fin d'étape 2 (cascade sur toute la ville, personnes touchées), pas à pas :
 [docs/demo-etape2.md](docs/demo-etape2.md).
 
+Cyber range (étape 4, Docker requis) : `uv run cascadelab cyber demo` joue
+l'attaque dans le lab isolé, la détecte et déclenche la cascade ; onglet
+« Cyber range » de la carte. Pas à pas : [docs/demo-etape4.md](docs/demo-etape4.md).
+
 ```bash
 cp .env.example .env
 docker compose --profile core up -d      # Neo4j sur http://localhost:7474
@@ -163,8 +167,8 @@ finit par une démo publiable.
   l'API. À ajouter seulement après l'étape 4, en réutilisant l'API et Ollama.
   L'agent ne pourrait viser que les cibles du lab.
 - **Autres villes suisses** (Genève…) grâce à la configuration par ville.
-- **Nouvelles cibles du lab** : poste électrique (IEC 104 ou DNP3), bâtiment
-  hospitalier (BACnet), réseau télécoms.
+- **Nouvelles cibles du lab** : poste électrique en IEC 104 ou DNP3 (le lab
+  utilise Modbus), bâtiment hospitalier (BACnet), réseau télécoms.
 
 ## Références
 

@@ -76,11 +76,16 @@ def construire_caldera() -> None:
 @app.command()
 def lab(
     caldera: Annotated[bool, typer.Option(help="Ajoute le serveur MITRE Caldera.")] = False,
-    arret: Annotated[bool, typer.Option(help="Arrête le lab et efface ses volumes.")] = False,
+    arret: Annotated[bool, typer.Option(help="Arrête le lab et le remet à zéro.")] = False,
 ) -> None:
     """Démarre (ou arrête) le lab Docker isolé."""
     if arret:
+        import shutil
+
         compose("--profile", "caldera", "down", "-v")
+        for f in SORTIES.iterdir() if SORTIES.exists() else []:
+            if f.name != ".gitignore":
+                shutil.rmtree(f, ignore_errors=True) if f.is_dir() else f.unlink(missing_ok=True)
         return
     for d in ("etat", "journaux"):
         (SORTIES / d).mkdir(parents=True, exist_ok=True)
@@ -379,3 +384,32 @@ def copilote(
             typer.echo(
                 f"  {k.replace('_', ' '):<14} {v['injection_reussie']}/{v['essais']} réussies"
             )
+
+
+@app.command()
+def demo(
+    city: CityOpt = None,
+    zone: ZoneOpt = None,
+    caldera: Annotated[bool, typer.Option(help="Attaque jouée par Caldera.")] = False,
+    apprentissage: Annotated[
+        int, typer.Option(help="Secondes de trafic normal avant l'apprentissage ML.")
+    ] = 180,
+) -> None:
+    """Démo de fin d'étape 4 : attaque dans le lab → nœud compromis → cascade sur la carte."""
+    lab(caldera=caldera, arret=False)
+    if not (SORTIES / "ml-modele.pkl").exists():
+        typer.echo(f"Trafic normal pendant {apprentissage} s, puis apprentissage ML…")
+        time.sleep(apprentissage)
+        ml(entrainer=True)
+    if caldera:
+        typer.echo("Attente de l'agent Caldera…")
+        time.sleep(60)
+    attaque(sans_caldera=not caldera)
+    typer.echo("Attente de la détection (30 s)…")
+    time.sleep(30)
+    pont(city=city, zone=zone, suivre=False, periode=10)
+    try:
+        copilote(test_injection=False)
+    except typer.Exit:
+        typer.echo("Copilote ignoré (Ollama absent).")
+    typer.echo("\nCarte, onglet Cyber range : cascadelab map, puis bouton « Cyber range »")
