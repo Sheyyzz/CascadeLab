@@ -68,9 +68,16 @@ def build_query(
     (chemins et relations) est demandé en plus, avec `out geom` : il sert à
     reconnaître le site d'une liste officielle (`clean/verif_hopitaux.py`).
     """
+    bbox = zone.bbox()
     if zone.is_circle:
         header = ""
         where = f"(around:{zone.radius_m:.0f},{zone.lat},{zone.lon})"
+    elif bbox is not None:
+        # Contour connu : rectangle englobant (élargi de la marge), puis tri exact par
+        # `Zone.contains` à la lecture (dans la commune, ou à moins de la marge du bord).
+        header = ""
+        west, south, east, north = bbox
+        where = f"({south:.6f},{west:.6f},{north:.6f},{east:.6f})"
     else:
         header = f'area["name"="{zone.osm_name}"]["admin_level"="{zone.admin_level}"]->.zone;\n'
         where = "(area.zone)"
@@ -88,6 +95,45 @@ def build_query(
     if outline:
         query += "(\n" + "\n".join(outline) + "\n);\nout geom;\n"
     return query
+
+
+BOUNDARY_FILE = "contour.json"
+
+
+def build_boundary_query(zone: Zone, timeout_s: int = 90) -> str:
+    """Requête Overpass QL du contour de la zone administrative (relation OSM)."""
+    return (
+        f"[out:json][timeout:{timeout_s}];\n"
+        f'rel["boundary"="administrative"]["name"="{zone.osm_name}"]'
+        f'["admin_level"="{zone.admin_level}"];\n'
+        "out geom;\n"
+    )
+
+
+def parse_boundary(data: dict[str, Any], zone: Zone) -> list[list[list[tuple[float, float]]]]:
+    """Polygones (lon, lat) de la commune, d'après la réponse de `build_boundary_query`.
+
+    Les chemins `outer` de la relation sont assemblés en anneaux (`_close_rings`). Une
+    commune en plusieurs morceaux (enclaves) donne plusieurs polygones. Si le nom et le
+    niveau désignent plusieurs relations, on s'arrête : la zone serait ambiguë.
+    """
+    rels = [el for el in data.get("elements", []) if el.get("type") == "relation"]
+    if not rels:
+        raise ValueError(
+            f"Contour introuvable dans OSM : boundary=administrative, name={zone.osm_name!r}, "
+            f"admin_level={zone.admin_level}"
+        )
+    if len(rels) > 1:
+        ids = ", ".join(str(el["id"]) for el in rels)
+        raise ValueError(
+            f"Plusieurs communes OSM nommées {zone.osm_name!r} au niveau {zone.admin_level} "
+            f"(relations {ids}) : préciser osm_area dans cities/<ville>.yaml."
+        )
+    shapes = outlines({"elements": rels})
+    polygons = shapes.get(f"relation/{rels[0]['id']}")
+    if not polygons:
+        raise ValueError(f"Contour OSM de {zone.osm_name!r} incomplet (anneaux non fermés)")
+    return polygons
 
 
 def _matches(tags: dict[str, str], tag: str) -> bool:
@@ -258,6 +304,21 @@ class OsmSource:
         if not kinds:
             raise ValueError(f"Aucun tag OSM défini pour la couche {layer.value!r}")
         return kinds
+
+    def fetch_boundary(self, zone: Zone, raw_dir: Path) -> None:
+        """Télécharge le contour de la zone administrative dans `raw_dir/contour.json`."""
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        s = self.settings
+        query = build_boundary_query(zone, s["timeout_s"])
+        log.info("OSM · contour de %s : requête Overpass en cours…", zone.osm_name)
+        raw = _post_any(s["overpass_urls"], query, s["user_agent"], s["timeout_s"], s["retries"])
+        json.loads(raw)  # vérifie que c'est du JSON
+        (raw_dir / BOUNDARY_FILE).write_bytes(raw)
+
+    def load_boundary(self, zone: Zone, raw_dir: Path) -> Zone:
+        """La zone avec son contour, relu depuis `raw_dir/contour.json`."""
+        data = json.loads((raw_dir / BOUNDARY_FILE).read_text(encoding="utf-8"))
+        return zone.with_outline(parse_boundary(data, zone))
 
     def fetch(self, req: SourceRequest) -> None:
         req.raw_dir.mkdir(parents=True, exist_ok=True)

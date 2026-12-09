@@ -112,7 +112,14 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
   sources d'une couche jusqu'à D_max au-delà du bord (le plus grand D_max des règles
   actives dont elle est la source). C'est la condition pour calculer S(j) exactement
   pour toute cible j de la zone. Ces sources sont marquées `hors_zone` et ne comptent
-  pas dans les sites du quartier. Pour une zone OSM (ville entière), pas encore de marge.
+  pas dans les sites du quartier. Même chose pour la ville entière (`--zone ville`) :
+  la zone est le contour officiel de la commune dans OSM (relation
+  `boundary=administrative` de même nom et niveau que `osm_area`), un site est dans la
+  commune s'il est dans ce contour (point dans le polygone, Shimrat 1962), et une
+  source est gardée hors zone si elle est à moins de D_max du bord. Distance au bord :
+  distance au segment le plus proche du contour, dans une projection
+  équirectangulaire locale (Snyder 1987, *Map Projections: A Working Manual*, USGS
+  Professional Paper 1395, p. 90), exacte au mètre près sur quelques kilomètres.
 - Exception de puissance (un poste saturé fait raccorder le site à un poste plus
   éloigné) : non modélisée, la capacité et la charge des postes ne sont pas publiques.
 - La proximité ne dit pas quel poste dessert vraiment un bâtiment : le réseau de

@@ -22,6 +22,9 @@ Options : `--zone ville` (toute la ville), `--port 8001` si le port 8000 est pri
 même façon (`--city geneve`) : la page lit la ville et la zone dans son adresse,
 et leurs noms dans les données.
 
+Avec `--zone ville`, la carte dessine le contour officiel de la commune (OSM) au lieu
+du cercle du quartier, et cadre toute la ville.
+
 Si la carte n'affiche pas le cercle de la zone, relancer
 `uv run cascadelab fetch --city lausanne --offline` : cela réécrit le fichier avec
 les informations de zone, sans retélécharger.

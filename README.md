@@ -116,7 +116,12 @@ uv run cascadelab fetch --city lausanne  # sites OSM du quartier de démo (CHUV)
 uv run cascadelab liens --city lausanne  # liens estimés entre les sites → dependencies.geojson
 uv run cascadelab map --city lausanne    # carte 2D du quartier dans le navigateur (reste en local)
 uv run pytest                            # tests
+```
 
+Toute la ville (contour officiel de la commune dans OSM) : ajouter `--zone ville` à
+`fetch`, `liens`, `build`, `simulate` et `map`.
+
+```bash
 cp .env.example .env
 docker compose --profile core up -d      # Neo4j sur http://localhost:7474
 ```

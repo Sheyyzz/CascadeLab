@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
+
+from cascadelab.core.gpkg import Polygon, point_in_polygon
 
 EARTH_RADIUS_M = 6_371_000.0
 
@@ -40,9 +42,36 @@ def lv95_to_wgs84(e: float, n: float) -> tuple[float, float]:
     return lam * 100 / 36, phi * 100 / 36
 
 
+def distance_to_segment_m(
+    lon: float, lat: float, a: tuple[float, float], b: tuple[float, float]
+) -> float:
+    """Distance en mètres d'un point au segment [a, b] (lon/lat), au mètre près.
+
+    Les trois points sont projetés dans une projection équirectangulaire centrée sur
+    le point (Snyder 1987, « Map Projections: A Working Manual », USGS Professional
+    Paper 1395, p. 90 : x = R·λ·cos φ0, y = R·φ), puis on prend la distance
+    euclidienne au segment (projection orthogonale bornée aux extrémités). Sur
+    quelques kilomètres, l'écart avec la distance sur la sphère est négligeable.
+    """
+    k = math.radians(1) * EARTH_RADIUS_M
+    cos0 = math.cos(math.radians(lat))
+    ax, ay = (a[0] - lon) * k * cos0, (a[1] - lat) * k
+    bx, by = (b[0] - lon) * k * cos0, (b[1] - lat) * k
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / length2))
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
 @dataclass(frozen=True)
 class Zone:
-    """Zone géographique à traiter : un cercle (quartier de démo) ou une zone OSM (ville)."""
+    """Zone géographique à traiter : un cercle (quartier de démo) ou une zone OSM (ville).
+
+    Une zone OSM reçoit son contour officiel (`outline`, relation `boundary=administrative`
+    d'OSM, lue par la source `osm`) : un site est dans la zone s'il est dans ce contour
+    (test du point dans le polygone, Shimrat 1962). `buffer_m` élargit la zone de
+    recherche autour du contour, comme le rayon agrandi du cercle.
+    """
 
     name: str
     # cercle
@@ -52,23 +81,64 @@ class Zone:
     # zone administrative OSM
     osm_name: str | None = None
     admin_level: int | None = None
+    outline: tuple[Polygon, ...] = ()  # polygones (lon, lat) de la commune
+    buffer_m: float = 0.0  # marge de recherche autour du contour
 
     @property
     def is_circle(self) -> bool:
         return self.radius_m is not None
 
     def contains(self, lon: float, lat: float) -> bool:
-        if not self.is_circle:
-            return True  # le filtrage est fait par la source (zone OSM)
-        assert self.lat is not None and self.lon is not None and self.radius_m is not None
-        return distance_m(self.lon, self.lat, lon, lat) <= self.radius_m
+        if self.is_circle:
+            assert self.lat is not None and self.lon is not None and self.radius_m is not None
+            return distance_m(self.lon, self.lat, lon, lat) <= self.radius_m
+        if not self.outline:
+            return True  # contour inconnu : le filtrage est fait par la source (zone OSM)
+        if any(point_in_polygon(lon, lat, poly) for poly in self.outline):
+            return True
+        return self.buffer_m > 0 and self.distance_to_edge_m(lon, lat) <= self.buffer_m
+
+    def distance_to_edge_m(self, lon: float, lat: float) -> float:
+        """Distance du point au bord le plus proche du contour (m)."""
+        best = math.inf
+        # écarte vite les segments entièrement plus loin que la marge (en degrés)
+        dlat = (self.buffer_m + 1000) / (math.radians(1) * EARTH_RADIUS_M)
+        dlon = dlat / math.cos(math.radians(lat))
+        for poly in self.outline:
+            for ring in poly:
+                for a, b in zip(ring, ring[1:] + ring[:1], strict=True):
+                    if (
+                        min(a[1], b[1]) > lat + dlat
+                        or max(a[1], b[1]) < lat - dlat
+                        or min(a[0], b[0]) > lon + dlon
+                        or max(a[0], b[0]) < lon - dlon
+                    ):
+                        continue
+                    best = min(best, distance_to_segment_m(lon, lat, a, b))
+        return best
+
+    def bbox(self) -> tuple[float, float, float, float] | None:
+        """(ouest, sud, est, nord) du contour, élargi de `buffer_m` ; None sans contour."""
+        if not self.outline:
+            return None
+        pts = [p for poly in self.outline for ring in poly for p in ring]
+        lons, lats = [p[0] for p in pts], [p[1] for p in pts]
+        mid = math.radians((min(lats) + max(lats)) / 2)
+        dlat = self.buffer_m / (math.radians(1) * EARTH_RADIUS_M)
+        dlon = dlat / math.cos(mid)
+        return min(lons) - dlon, min(lats) - dlat, max(lons) + dlon, max(lats) + dlat
 
     def expanded(self, buffer_m: float) -> Zone:
-        """Le même cercle, agrandi de `buffer_m` (une zone OSM reste inchangée)."""
-        if not self.is_circle or buffer_m <= 0:
+        """La même zone, agrandie de `buffer_m` (rayon du cercle ou marge autour du contour)."""
+        if buffer_m <= 0:
             return self
-        assert self.radius_m is not None
-        return Zone(self.name, self.lat, self.lon, self.radius_m + buffer_m)
+        if self.is_circle:
+            assert self.radius_m is not None
+            return Zone(self.name, self.lat, self.lon, self.radius_m + buffer_m)
+        return replace(self, buffer_m=self.buffer_m + buffer_m)
+
+    def with_outline(self, outline: list[Polygon]) -> Zone:
+        return replace(self, outline=tuple(outline))
 
     @property
     def slug(self) -> str:
