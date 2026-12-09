@@ -16,7 +16,7 @@ flowchart LR
     P["Pipeline de données<br/>Python · nettoyage<br/>dépendances estimées"]
     G["Graphe de la ville<br/>Neo4j · milliers de nœuds<br/>4 types de dépendances"]
     E["Moteur de cascade<br/>Monte-Carlo vectorisé<br/>probabilités + délais"]
-    M["Carte 3D de Lausanne<br/>deck.gl ou CesiumJS"]
+    M["Carte 3D de Lausanne<br/>deck.gl sur MapLibre"]
 
     subgraph CR["Cyber range isolé (Docker), jamais sur les vrais systèmes"]
         L["Lab Docker<br/>plusieurs cibles : IT communal,<br/>station de pompage (Modbus)…"]

@@ -1,8 +1,8 @@
 # Carte (étapes 1 et 2)
 
 - Étape 1 : carte 2D d'un quartier, la panne se propage en direct.
-- Étape 2 : carte 3D de Lausanne (deck.gl ou CesiumJS, choix à noter dans
-  `docs/adr/`) avec les bâtiments swissBUILDINGS3D.
+- Étape 2 : toute la ville, en 2D ou en 3D (relief et bâtiments swissBUILDINGS3D,
+  deck.gl sur MapLibre, voir `docs/adr/0006-carte-3d-deckgl.md`).
 
 La maquette de référence est sur Figma (fichier « CascadeLab · Interface »,
 écran « Écran · Simulation »). La page suit sa charte : Gantari, #424242,
@@ -51,6 +51,25 @@ les informations de zone, sans retélécharger.
   la ligne « Simulation » dans la fiche. `fetch` et `liens` effacent ce fichier,
   car il ne correspond plus aux sites ou aux liens.
 
+## Étape 2 : ville entière et 3D
+
+- Boutons **2D / 3D** sous le zoom, et **N** pour remettre le nord en haut. En 3D, la
+  carte s'incline, le relief apparaît (Mapterhorn) et les bâtiments de swisstopo
+  (couche « Bâtiments 3D », qu'on peut couper). Les repères se lèvent sur une tige
+  dont le pied marque la position du site. Clic droit + glisser pour tourner.
+- Nouveaux groupes dans Couches : **Eau**, **Télécoms** et **Transports** (sites
+  rangés par leur couche `layer`), **Population** (une case de 100 m par hectare
+  OFS STATPOP, orange pâle si elle est touchée par la simulation). Les habitants
+  sont donnés en fourchette, car l'OFS publie « 3 » pour 1 à 3 habitants.
+- La fiche d'un poste donne les habitants des hectares qu'il dessert, et l'onglet
+  Scénario les personnes touchées (`people_affected` de `simulation.json`).
+- Les liens poste → hectare ne sont pas tracés (trop nombreux) : ils servent aux
+  totaux d'habitants.
+
+La 3D a besoin d'accéder à `3d.geo.admin.ch`, `tiles.mapterhorn.com`,
+`geodesy.geo.admin.ch` et `unpkg.com`. Si les bâtiments ne chargent pas, la page
+le dit ; la 2D marche sans eux.
+
 La frise temporelle et le lancement d'un scénario depuis la page arrivent ensuite.
 
 ## Confidentialité
@@ -61,4 +80,5 @@ brutes, ni le code, ni la liste des fichiers. La carte précise des sites reste
 locale ; la démo publique n'affichera que `data/demo/` (données floutées).
 
 Fichiers : `index.html` (structure), `style.css` (charte), `app.js` (carte
-MapLibre GL, chargée depuis unpkg ; fond de carte sans clé d'API).
+MapLibre GL, chargée depuis unpkg ; fond de carte sans clé d'API), `ville3d.js`
+(vue 3D : relief, bâtiments, deck.gl).

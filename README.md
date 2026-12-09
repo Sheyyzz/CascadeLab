@@ -28,7 +28,7 @@ flowchart LR
     P["Pipeline de données<br/>nettoyage · dépendances estimées"]
     G["Graphe de la ville<br/>Neo4j · 4 types de dépendances"]
     E["Moteur de cascade<br/>Monte-Carlo · probabilités + délais"]
-    M["Carte 3D<br/>deck.gl ou CesiumJS"]
+    M["Carte 3D<br/>deck.gl sur MapLibre"]
     subgraph CR["Cyber range isolé (Docker)"]
         A["Attaque émulée<br/>Caldera"] --> L["Lab<br/>plusieurs cibles"] --> D["Détection<br/>Wazuh · Suricata · Zeek"]
     end
