@@ -620,7 +620,7 @@ a { color: inherit; }
 .deps-rang { position: relative; display: flex; justify-content: space-between; gap: 6px; margin-bottom: 18px; }
 .deps-rang:has(.centre) { justify-content: center; }
 .deps-rang:last-child { margin-bottom: 0; }
-.deps-graphe > p.micro { margin-bottom: -2px; }
+.deps-graphe > p.micro { margin-bottom: 4px; }
 .deps-noeud {
   position: relative; flex: 1 1 0; min-width: 0; max-width: 170px; display: flex; flex-direction: column; align-items: center; gap: 1px;
   font: inherit; color: var(--texte); background: rgba(255, 255, 255, 0.85); border: 1px solid var(--brume);

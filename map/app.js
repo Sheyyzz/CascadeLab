@@ -654,7 +654,7 @@ const DEPS_SLOTS = 4; // nœuds par rang ; au-delà, regroupés par type
 function buildDependances(id, links, allById) {
   const box = el("div", "deps");
   const head = el("div", "row");
-  head.append(el("h2", "section", "Dépendances"), el("span", "micro muted", `${siteName(id)} · sélectionné`));
+  head.append(el("h2", "section", "Dépendances"), el("span", "micro muted", siteName(id)));
   box.append(head);
   if (!links) {
     box.append(el("p", "micro muted", "Liens pas encore estimés : cascadelab liens"));
@@ -782,7 +782,7 @@ function buildDependances(id, links, allById) {
       }
     }
     if (rAval) {
-      const bus = R(rAval).top - 6;
+      const bus = R(rAval).top - 4;
       for (const n of avalNodes) {
         const a = R(n.el);
         path([[cc.x, cc.bottom], [cc.x, bus], [a.x, bus], [a.x, a.top]], n);
