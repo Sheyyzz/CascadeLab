@@ -39,7 +39,7 @@ uv run cascadelab map --sans-ouvrir       # URL dans Firefox, puis « Cyber rang
 ```
 
 `cyber demo` enchaîne : lab → 3 min de trafic normal → apprentissage ML → attaque
-(8 étapes) → détection → pont vers le graphe → cascade → copilote (si Ollama
+(volet OT 8 étapes + volet hôpital) → détection → pont vers le graphe → cascade → copilote (si Ollama
 répond). Pour une démo « en direct », à la place : `cyber lab`, puis
 `cyber pont --suivre` dans un terminal, la carte ouverte sur « Cyber range », et
 `cyber attaque` dans un second terminal : la page se recharge seule quand la
@@ -47,7 +47,7 @@ cascade part.
 
 ## 2. Le lab (1 min)
 
-**Montrer** : onglet Cyber range, panneau Lab (3 cibles saines) et Automates
+**Montrer** : onglet Cyber range, panneau Lab (4 cibles saines) et Automates
 (pompe en marche, disjoncteur fermé). Puis `cyber-range/docker-compose.yml`.
 
 **Dire** : « Un petit réseau communal : un poste de travail, un serveur SCADA
@@ -57,14 +57,16 @@ SCADA est le seul pont entre les deux. Rien ne sort du lab. »
 
 ## 3. L'attaque (1 min 30)
 
-**Montrer** : panneau Attaque (8 étapes avec leur technique ATT&CK) ; avec
+**Montrer** : panneau Attaque (volet OT, 8 étapes ATT&CK, puis volet hôpital) ; avec
 Caldera, l'interface http://127.0.0.1:8888 (red / admin), l'opération.
 
 **Dire** : « L'attaquant est sur le poste de l'employé. Il trouve sur le bureau
 les identifiants de l'IHM SCADA, s'y connecte, arrête la pompe et ouvre le
 disjoncteur du poste, puis chiffre les documents. Le scénario suit le précédent
 documenté de l'Ukraine en 2015 : l'IT d'abord, puis les commandes au SCADA. Dans
-une requête, il glisse une consigne destinée à l'IA du SOC. »
+une requête, il glisse une consigne destinée à l'IA du SOC. Depuis le même
+réseau IT, il pivote vers le poste administratif de l'hôpital et y lance un
+rançongiciel (précédents : Düsseldorf 2020, WannaCry sur le NHS 2017). »
 
 ## 4. La détection (1 min 30)
 
@@ -79,13 +81,14 @@ déclarée compromise par des règles, jamais par l'IA. »
 
 ## 5. La cascade (1 min 30)
 
-**Montrer** : panneau Lab (3 cibles compromises, nœuds du graphe touchés), la
+**Montrer** : panneau Lab (4 cibles compromises, nœuds du graphe touchés), la
 carte (poste électrique en panne de départ, sites touchés en orange), la frise.
 
 **Dire** : « Le pont lit les alertes. La cible "poste électrique" du lab
 correspond, par sélecteur, au poste le plus relié de la ville : il tombe, et le
 moteur de l'étape 2 propage la panne aux hôpitaux, cliniques, pompages et
-antennes qui en dépendent. La station de pompage tombe aussi. L'informatique
+antennes qui en dépendent. La station de pompage tombe aussi. Le rançongiciel
+fait tomber directement l'hôpital le plus relié de la zone. L'informatique
 communale n'a pas de nœud sur la carte : son emplacement n'est pas public. »
 
 ## 6. Le copilote et l'injection de prompt (1 min)

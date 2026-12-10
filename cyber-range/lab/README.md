@@ -16,7 +16,7 @@ ajouter le service au compose. Rien d'autre à changer.
 | `it-communal/` | `poste-it`, `scada` | IT (HTTP, fichiers) | aucun (emplacement non public) |
 | `station-pompage-modbus/` | `plc-pompage` | Modbus/TCP | `eau / water_pumping` |
 | `poste-electrique-modbus/` | `rtu-poste` | Modbus/TCP | `energie / substation` |
-| bâtiment hospitalier | | BACnet | `sante_secours / hospital` (idée) |
+| `hopital-rancongiciel/` | `poste-hopital` | IT (rançongiciel) | `sante_secours / hospital` |
 | réseau télécoms | | SNMP | `telecoms / antenna` (idée) |
 
 Les liens se font par **sélecteur** (couche, type de site, règle de choix) et
@@ -33,8 +33,9 @@ Bibliothèque standard Python seulement, aucune image à construire :
   `../sorties/etat/` ;
 - `scada.py` : scrutation Modbus + IHM web (authentification Basic), journal JSON
   dans `../sorties/journaux/` ;
-- `poste_it.py` : poste de l'employé, documents de test, identifiants SCADA
-  laissés sur le bureau, agent Caldera.
+- `poste_it.py` : poste IT, deux profils (variable `PROFIL`) : `communal`
+  (employé, identifiants SCADA laissés sur le bureau, pivot vers l'OT) et
+  `hopital` (secrétariat, dossiers patients, cible du rançongiciel) ; agent Caldera.
 
 ## Isolation (vérifiée)
 
