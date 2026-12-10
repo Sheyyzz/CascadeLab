@@ -53,10 +53,21 @@ services:
     <<: *lab
     hostname: poste-it
     command: python poste_it.py
-    environment: {<<: *env, CALDERA_URL: "${CALDERA_URL:-}"}
+    environment: {<<: *env, PROFIL: communal, CALDERA_URL: "${CALDERA_URL:-}"}
     volumes: ["./lab/_commun:/lab:ro", "documents:/home/employe/documents"]
     networks: {it: {ipv4_address: 10.10.0.10}}
     extra_hosts: ["scada:10.10.0.20"]
+
+  # Poste administratif d'un hôpital (dossiers patients factices), cible du
+  # rançongiciel. Même script, profil « hopital ». Agent Caldera du groupe
+  # « hopital » : l'adversaire OT (groupe red) ne le touche pas.
+  poste-hopital:
+    <<: *lab
+    hostname: poste-hopital
+    command: python poste_it.py
+    environment: {<<: *env, PROFIL: hopital, CALDERA_URL: "${CALDERA_URL:-}"}
+    volumes: ["./lab/_commun:/lab:ro", "documents-hopital:/home/secretariat/documents"]
+    networks: {it: {ipv4_address: 10.10.0.11}}
 
   # --- Détection (lit le trafic et les journaux, n'émet rien vers les cibles) ---
   # Suricata et Zeek partagent la pile réseau du SCADA (network_mode) : ils
@@ -92,6 +103,7 @@ services:
       - ./detection/wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
       - ./detection/wazuh/local_rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro
       - documents:/lab/poste-it/documents:ro
+      - documents-hopital:/lab/poste-hopital/documents:ro
       - ./sorties/journaux:/lab/scada:ro
 
   # Serveur MITRE Caldera (attaquant). Image construite depuis le dépôt officiel,
@@ -114,6 +126,7 @@ services:
 
 volumes:
   documents:
+  documents-hopital:
 
 networks:
   admin: {}

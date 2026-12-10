@@ -43,6 +43,9 @@ def test_attaque_dans_le_lab_declenche_la_cascade(tmp_path, monkeypatch):
     assert par_id["it-communal"]["noeuds"] == []
     poste = par_id["poste-electrique-modbus"]["noeuds"]
     assert len(poste) == 1 and poste[0]["kind"] == "substation"
+    # Le rançongiciel sur l'hôpital (alerte Wazuh poste-hopital) fait tomber un hôpital.
+    hopital = par_id["hopital-rancongiciel"]["noeuds"]
+    assert len(hopital) == 1 and hopital[0]["kind"] == "hospital"
     assert etat["scenario"] == "cyber-attaque"
 
     sim = json.loads((dossier / "simulation.json").read_text("utf-8"))
