@@ -397,15 +397,20 @@ function buildFiche(f, links) {
 
   const head = el("div", "fiche-head");
   const title = el("div");
-  title.append(el("h3", null, siteName(id)));
+  const h3 = el("h3", null, siteName(id));
+  h3.title = siteName(id);
+  title.append(h3);
   const genere = NAMES.get(id)?.genere;
   const code = NAMES.get(id)?.code;
-  const sub = el("p", "micro muted", `${code ? `${code} · ` : ""}${capitalize(kindLabel(p.kind))} · ${group.label.toLowerCase()}${genere ? " · nom déduit" : ""}`);
-  if (genere) sub.title = genere;
-  title.append(sub);
+  // une ligne : code (ou type) · état ; type complet et origine du nom au survol
+  const sub = el("p", "micro muted", code || capitalize(kindLabel(p.kind)));
+  sub.title = `${capitalize(kindLabel(p.kind))} · ${group.label.toLowerCase()}${genere ? ` · ${genere}` : ""}`;
   const etat = el("span", "etat", state.label);
   etat.style.setProperty("--etat", state.color);
-  head.append(title, etat);
+  const ligne2 = el("div", "fiche-sous");
+  ligne2.append(sub, etat);
+  title.append(ligne2);
+  head.append(title);
   root.append(head, el("hr"));
 
   const dl = el("dl", "fiche-lignes");
@@ -435,12 +440,13 @@ function buildFiche(f, links) {
     if (cellIds.length) {
       // survol : zone desservie en surbrillance ; clic : couche Population et cadrage
       const h = habitants(cellIds.map((i) => hectareOf.get(i)));
-      const b = el("button", "lien-site", h.text);
+      // valeur courte sur une ligne ; fourchette et hectares au survol
+      const b = el("button", "lien-site", approx(h));
       b.title = `${h.title}\nClic : voir la zone desservie sur la carte`;
       b.addEventListener("mouseenter", () => highlightCells(cellIds));
       b.addEventListener("mouseleave", () => highlightCells(null));
       b.addEventListener("click", () => focusCells(cellIds, true));
-      ligne("Habitants desservis", b);
+      ligne("Habitants", b);
     }
     if (up.length) ligne("Dépend de", up.length === 1 ? siteLink(up[0]) : `${up.length} sites`);
     if (down.length) {
