@@ -11,6 +11,12 @@ const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const SLUG = /^[a-z0-9-]+$/;
 
 // Pictogrammes (constantes, jamais construits à partir des données)
+// Icônes des tuiles « Événement initial » (traits, maquette Figma)
+const ICONS_SCENARIO = {
+  eclair: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 2 4.5 11h5l-1 7 7-9h-5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+  bouclier: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.2 16 4.5v4.6c0 3.6-2.6 6.4-6 7.6-3.4-1.2-6-4-6-7.6V4.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+  zone: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.6 2"/><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+};
 const ICONS = {
   eclair: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7 .8 2 7h3.5l-.9 4.2L10 4.8H6.5Z" fill="currentColor"/></svg>',
   croix: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5Z" fill="currentColor"/></svg>',
@@ -1638,20 +1644,23 @@ function renderScenario(features, city, zone) {
   const form = el("form", "scenario-form");
   form.noValidate = true;
 
-  // 1. type d'événement
-  form.append(el("p", "etape-titre", "Type d'événement"));
+  // 1. type d'événement (tuiles : icône + libellé, comme la maquette Figma)
+  form.append(el("p", "etape-titre", "1 · Événement initial"));
   const types = el("div", "tuiles");
   const TYPES = [
-    { id: "panne", label: "Panne", hint: "un site tombe" },
-    { id: "local", label: "Événement local", hint: "tous les sites d'un rayon" },
-    { id: "cyber", label: "Cyberattaque", hint: "cyber range à venir", off: true },
+    { id: "panne", label: "Panne électrique", icon: ICONS_SCENARIO.eclair, hint: "Les sites choisis tombent" },
+    { id: "cyber", label: "Cyberattaque", icon: ICONS_SCENARIO.bouclier, off: true, hint: "Lancée depuis l'onglet Cyber range" },
+    { id: "local", label: "Événement local", icon: ICONS_SCENARIO.zone, hint: "Tous les sites d'un rayon autour de chaque site choisi" },
   ];
   let type = "panne";
   for (const t of TYPES) {
     const b = el("button", `tuile${t.id === type ? " active" : ""}`);
     b.type = "button";
     b.disabled = !!t.off;
-    b.append(el("span", "fort", t.label), el("span", "micro muted", t.hint));
+    b.title = t.hint;
+    const ic = el("span", "tuile-icone");
+    ic.innerHTML = t.icon;
+    b.append(ic, el("span", "tuile-libelle", t.label));
     b.addEventListener("click", () => {
       type = t.id;
       for (const x of types.children) x.classList.toggle("active", x === b);
@@ -1664,7 +1673,10 @@ function renderScenario(features, city, zone) {
 
   // 2. sites en panne au départ (ou centres de l'événement local) : tags, chacun avec
   // son décalage et sa durée ; liste vide = poste électrique le plus relié
-  const origineTitre = el("p", "etape-titre", "Sites en panne");
+  const origineTitre = el("span", null, "2 · Sites en panne");
+  const compte = el("span");
+  const etape2 = el("p", "etape-titre etape-ligne");
+  etape2.append(origineTitre, compte);
   const pick = el("div", "choix-ligne");
   const pickTxt = el("div");
   pickTxt.append(el("span", "petit", "Sélectionner sur la carte"), el("span", "micro muted", "ou Maj + clic, ou clic droit sur un site"));
@@ -1677,9 +1689,10 @@ function renderScenario(features, city, zone) {
   const aide = el("p", "micro muted");
   renderTags = () => {
     inter.setAttribute("aria-checked", String(PICK));
-    origineTitre.textContent = `${type === "local" ? "Centres de l'événement" : "Sites en panne"}${PANNES.length ? ` · ${PANNES.length}` : ""}`;
+    origineTitre.textContent = type === "local" ? "2 · Centres de l'événement" : "2 · Sites en panne";
+    compte.textContent = PANNES.length ? `${PANNES.length} site${PANNES.length > 1 ? "s" : ""}` : "auto";
     tags.replaceChildren();
-    if (!PANNES.length) tags.append(el("span", "tag-panne auto", "Poste électrique le plus relié (auto)"));
+    tags.hidden = !PANNES.length;
     for (const p of PANNES) {
       const t = el("button", "tag-panne");
       t.type = "button";
@@ -1701,40 +1714,62 @@ function renderScenario(features, city, zone) {
       });
       tags.append(t);
     }
-    const plus = el("button", `tag-panne ajouter${PICK ? " actif" : ""}`, PICK ? "Terminer la sélection" : "+ Ajouter sur la carte");
-    plus.type = "button";
-    plus.addEventListener("click", () => setPick(!PICK));
-    tags.append(plus);
     aide.textContent =
       type === "local"
-        ? "Chaque site est le centre d'un événement local, à son décalage."
-        : "Clic sur un tag : décalage et remise en service de ce site.";
+        ? "Liste vide : poste électrique le plus relié (auto). Chaque site est le centre d'un événement local."
+        : "Liste vide : poste électrique le plus relié (auto). Clic sur un tag : décalage et durée.";
   };
-  form.append(origineTitre, pick, tags, aide);
+  form.append(etape2, pick, tags, aide);
 
-  // 3. rayon (événement local) et durée
-  const nombre = (label, attrs, hint) => {
-    const row = el("label", "champ-ligne");
-    const input = el("input", "champ");
-    Object.assign(input, { type: "number", ...attrs });
-    row.append(el("span", "", label), input);
-    if (hint) row.append(el("span", "micro muted", hint));
-    return [row, input];
-  };
-  const [rayonRow, rayon] = nombre("Rayon (m)", { min: 10, max: 5000, step: 10, value: 150 });
+  // rayon de l'événement local
+  const rayonRow = el("label", "champ-ligne");
+  const rayon = el("input", "champ");
+  Object.assign(rayon, { type: "number", min: 10, max: 5000, step: 10, value: 150 });
+  rayonRow.append(el("span", "", "Rayon (m)"), rayon);
   rayonRow.hidden = true;
-  const [dureeRow, dureeIn] = nombre(
-    "Durée par défaut (min)",
-    { min: 1, step: 1, placeholder: "par défaut" },
-    "vide : durée ElCom pour un poste, sinon inconnue",
-  );
-  const [tiragesRow, tirages] = nombre("Tirages", { min: 1, max: 10000, step: 100, value: SIM?.n_runs ?? 1000 });
-  form.append(rayonRow, dureeRow, tiragesRow);
+  form.append(rayonRow);
 
-  const lancer = el("button", "bouton-lancer", "Lancer");
+  // 3. durée par défaut et tirages : deux listes côte à côte
+  const liste = (titre, options, valeur, aideTxt) => {
+    const w = el("label", "champ-liste");
+    const sel = el("select", "champ");
+    for (const [v, t] of options) sel.append(new Option(t, v));
+    sel.value = String(valeur);
+    if (aideTxt) sel.title = aideTxt;
+    w.append(el("span", "etape-titre", titre), sel);
+    return [w, sel];
+  };
+  const [dureeW, dureeIn] = liste(
+    "3 · Durée par défaut",
+    [["", "ElCom (défaut)"], ...[15, 30, 60, 120, 240, 480, 1440].map((m) => [m, duree(m)])],
+    "",
+    "ElCom (2024) : 56 min pour un poste électrique, sinon pas de durée publiée. Un tag peut avoir sa propre durée.",
+  );
+  const n0 = [100, 1000, 10000].includes(SIM?.n_runs) ? SIM.n_runs : 1000;
+  const [tiragesW, tirages] = liste("Tirages", [100, 1000, 10000].map((n) => [n, fmt(n)]), n0, "Nombre de tirages Monte-Carlo");
+  const ligne3 = el("div", "champs-2");
+  ligne3.append(dureeW, tiragesW);
+  form.append(ligne3);
+
+  // Réinitialiser · Lancer la simulation
+  const actions = el("div", "actions-2");
+  const reset = el("button", "bouton-secondaire", "Réinitialiser");
+  reset.type = "button";
+  reset.addEventListener("click", () => {
+    hideTagPop();
+    PANNES = [];
+    savePannes();
+    if (PICK) setPick(false);
+    dureeIn.value = "";
+    tirages.value = "1000";
+    rayon.value = 150;
+    types.querySelector(".tuile")?.click();
+  });
+  const lancer = el("button", "bouton-lancer", "Lancer la simulation");
   lancer.type = "submit";
+  actions.append(reset, lancer);
   const msg = el("p", "micro muted scenario-msg");
-  form.append(lancer, msg);
+  form.append(actions, msg);
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -1782,25 +1817,6 @@ function renderScenario(features, city, zone) {
   panel.append(form);
   renderTags();
 
-  // dernier run
-  const last = el("div", "scenario-dernier");
-  if (!SIM) {
-    last.append(el("p", "micro muted", "Pas encore de simulation pour cette zone."));
-  } else {
-    last.append(el("p", "etape-titre", "Dernier run"));
-    const head = el("div", "scenario-head");
-    head.append(el("span", "fort", SIM.scenario));
-    head.append(
-      el("span", "micro muted", `${fmt(SIM.n_runs)} tirages · graine ${SIM.seed} · horizon ${duree(SIM.horizon_min)}`),
-    );
-    last.append(head);
-    if (SIM.out_of_service_at_start?.length)
-      last.append(
-        el("p", "micro muted", `Hors service dès le départ (pas assez de sources) : ${SIM.out_of_service_at_start.map(siteName).join(", ")}`),
-      );
-    last.append(el("p", "micro muted", `Run ${SIM.run_id}`));
-  }
-  panel.append(last);
 }
 
 function setupTabs() {
