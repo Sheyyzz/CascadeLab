@@ -137,11 +137,12 @@ graine. Le briefing (sous la colonne dans Figma) viendra avec le LLM.
 
 ## Noms, clics et lisibilité
 
-- Noms des sites : nom OSM (ou désignation OFEN), sinon nom OSM du poste fusionné,
-  sinon « Poste — rue OSM la plus proche » (`rue_proche`, écrit par `cascadelab
-  fetch`, voir `cascadelab/pipeline/sources/rues.py`), sinon « Poste électrique #1 ».
-  Un nom généré est signalé dans la fiche (« nom généré », détail au survol). C'est
-  un libellé d'affichage : il n'entre dans aucun calcul.
+- Noms des sites : écrits par `cascadelab fetch` (`cascadelab/pipeline/sources/quartiers.py`).
+  Nom officiel s'il existe (OSM, OFEN, OFSP), sinon « Type — Quartier », numéroté s'il y
+  en a plusieurs du même type dans le même quartier (« Poste — Sous-Gare 2 »). Chaque
+  site a aussi un code `TYP-QUA-NN` (ex. `PST-SOU-01`), en petit dans la fiche. Un nom
+  déduit est signalé (« nom déduit », détail au survol). Quartier = lieu OSM le plus fin
+  qui couvre le site, comme l'adresse de Nominatim. Libellé seulement : aucun calcul.
 - Instants : « Début (0 min) », puis « +56 min », « +1 h 41 ». La chronologie est
   rangée sous des étapes (« Début de la panne », « Propagation », « Rétablissement
   partiel », « Retour à la normale ») qui reprennent les instants médians de
