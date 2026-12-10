@@ -268,7 +268,10 @@ def simulate(
         raise typer.Exit(code=1) from e
     sc, impact, people, hectares = res.scenario, res.impact, res.people, res.hectares
 
-    names = {n.id: f"{n.name or n.id} ({n.kind})" for n in g.nodes}
+    names = {
+        n.id: f"{n.attrs.get('nom') or n.name or n.id} ({n.attrs.get('code') or n.kind})"
+        for n in g.nodes
+    }
     typer.echo(
         f"{sc.name} · {impact.n_runs} tirages · graine {impact.seed} · "
         f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"

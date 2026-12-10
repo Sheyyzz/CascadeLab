@@ -112,7 +112,13 @@ def etat_cyber(
                 "preuve": preuves[0].signature if preuves else None,
                 "preuve_source": preuves[0].source if preuves else None,
                 "noeuds": [
-                    {"id": n.id, "name": n.name, "kind": n.kind, "layer": n.layer.value}
+                    {
+                        "id": n.id,
+                        "name": n.attrs.get("nom") or n.name,
+                        "code": n.attrs.get("code"),
+                        "kind": n.kind,
+                        "layer": n.layer.value,
+                    }
                     for n in noeuds
                 ],
                 "message": msg,

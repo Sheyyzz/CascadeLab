@@ -74,7 +74,7 @@ const MODES = { initiale: "panne de départ", cascade: "par cascade", cause_comm
 let SIM = null; // dernière simulation (simulation.json), ou null
 let T_NOW = null; // instant choisi sur la frise, en minutes depuis T0 (null : pas de frise)
 let hectareOf = new Map(); // id → propriétés des hectares de population
-let NAMES = new Map(); // id → { name, genere } (voir buildNames)
+let NAMES = new Map(); // id → { name, genere, code } (voir buildNames)
 let HIDDEN = new Set();
 let POP_ROW = null; // ligne « Population » du panneau Couches // clés (types de sites, population…) masquées sur la carte
 // Action unifiée au clic sur un lieu (frise, chronologie, liens, fiche), branchée sur la
@@ -108,31 +108,16 @@ const formatVoltage = (v) => {
 };
 const groupOf = (p) => GROUPS.find((g) => g.kinds.includes(p.kind) || (g.layer && g.layer === p.layer)) ?? OTHER;
 const kindLabel = (kind, n = 1) => (KINDS[kind] ?? [kind, kind])[n > 1 ? 1 : 0];
-// Nom affiché d'un site : nom OSM (ou désignation OFEN), sinon nom OSM du poste fusionné,
-// sinon « Poste — rue OSM la plus proche » (`rue_proche`, cascadelab/pipeline/sources/rues.py),
-// sinon « Poste électrique #1 ». Un nom généré est signalé (infobulle « nom généré »).
-const SHORT = { substation: "Poste" };
+// Nom affiché et code d'un site : écrits par `cascadelab fetch`
+// (cascadelab/pipeline/sources/quartiers.py) : nom officiel, sinon « Poste — Quartier 2 ».
+// Un nom déduit du quartier est signalé (infobulle « nom déduit »).
 function buildNames(features) {
   const names = new Map();
-  const seen = new Map();
-  const numero = {};
   for (const f of features) {
     const p = f.properties;
-    let name = p.name || p.osm_name;
-    let genere = null;
-    if (!name && p.rue_proche) {
-      name = `${SHORT[p.kind] ?? capitalize(kindLabel(p.kind))} — ${p.rue_proche}`;
-      const n = (seen.get(name) ?? 0) + 1;
-      seen.set(name, n);
-      if (n > 1) name += ` (${n})`;
-      genere = "Nom généré : pas de nom dans les données, rue OSM la plus proche";
-    }
-    if (!name) {
-      numero[p.kind] = (numero[p.kind] ?? 0) + 1;
-      name = `${capitalize(kindLabel(p.kind))} #${numero[p.kind]}`;
-      genere = "Nom généré : ni nom ni rue proche dans les données (relancer cascadelab fetch)";
-    }
-    names.set(p.id, { name, genere });
+    const name = p.nom || p.name || p.osm_name || p.id;
+    const genere = p.nom_origine === "déduit" ? `Nom déduit : pas de nom dans les données, quartier OSM (${p.quartier})` : null;
+    names.set(p.id, { name, genere, code: p.code ?? null });
   }
   return names;
 }
@@ -375,7 +360,8 @@ function buildFiche(f, links) {
   const title = el("div");
   title.append(el("h3", null, siteName(p.id)));
   const genere = NAMES.get(p.id)?.genere;
-  title.append(el("p", "micro muted", `${capitalize(kindLabel(p.kind))} · ${group.label.toLowerCase()}${genere ? " · nom généré" : ""}`));
+  const code = NAMES.get(p.id)?.code;
+  title.append(el("p", "micro muted", `${code ? `${code} · ` : ""}${capitalize(kindLabel(p.kind))} · ${group.label.toLowerCase()}${genere ? " · nom déduit" : ""}`));
   if (genere) title.lastChild.title = genere;
   title.lastChild.style.margin = "2px 0 0";
   const etat = el("span", "etat", state.label);
@@ -694,10 +680,20 @@ function etapes() {
   const fallen = Object.entries(SIM.sites).filter(([, s]) => s.p > 0);
   const debut = (s) => s.t_min ?? 0;
   const ts = [...new Set(fallen.flatMap(([, s]) => [debut(s), s.r_min]).filter((t) => t != null))];
+  // Dans une étape, la cause avant ses effets : rang = nombre de liens activés depuis la
+  // panne de départ (parcours en largeur). Sans délai publié, toute la cascade tombe à 0 min.
+  const rang = new Map((SIM.initial ?? []).map((id) => [id, 0]));
+  const liens = (SIM.links ?? []).map((lid) => lid.slice(lid.indexOf(":") + 1).split("->"));
+  for (let k = 0, front = [...rang.keys()]; front.length; k++) {
+    const next = liens.filter(([a, b]) => front.includes(a) && !rang.has(b)).map(([, b]) => b);
+    next.forEach((b) => rang.set(b, k + 1));
+    front = [...new Set(next)];
+  }
+  const parRang = (a, b) => (rang.get(a) ?? Infinity) - (rang.get(b) ?? Infinity);
   return ts
     .sort((a, b) => a - b)
     .map((t, i) => {
-      const falls = fallen.filter(([, s]) => debut(s) === t).map(([id]) => id);
+      const falls = fallen.filter(([, s]) => debut(s) === t).map(([id]) => id).sort(parRang);
       const back = fallen.filter(([, s]) => s.r_min === t).map(([id]) => id);
       const encore = fallen.some(([, s]) => debut(s) <= t && (s.r_min == null || s.r_min > t));
       const plusTard = fallen.some(([, s]) => debut(s) > t);
