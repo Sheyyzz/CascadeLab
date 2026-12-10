@@ -85,6 +85,35 @@ let focusCells = () => {};
 let highlightCells = () => {};
 let afterHiddenChange = () => {};
 
+// Sites en panne au départ, choisis dans l'onglet Scénario (tags) ou sur la carte (clic
+// droit, Maj + clic, mode « Sélectionner sur la carte ») : { id, at_min, duration_min }.
+// Gardés le temps de la session, pour les retrouver après « Lancer » (la page se recharge).
+const PANNES_KEY = "cascadelab-pannes";
+let PANNES = [];
+let PICK = false; // mode « Sélectionner sur la carte »
+let renderTags = () => {}; // tags de l'onglet Scénario
+let afterPannes = () => {}; // anneaux des repères, branchés sur la carte dans main()
+let showDeps = () => {}; // onglet Liens : graphe du site, branché dans main()
+let allKinds = new Map(); // id → type de site (kind)
+const isPanne = (id) => PANNES.some((p) => p.id === id);
+const decalage = (min) => (min ? `+${duree(min)}` : "0 min");
+function savePannes() {
+  sessionStorage.setItem(PANNES_KEY, JSON.stringify(PANNES));
+  renderTags();
+  afterPannes();
+}
+function togglePanne(id) {
+  if (isPanne(id)) PANNES = PANNES.filter((p) => p.id !== id);
+  else PANNES.push({ id, at_min: 0, duration_min: null });
+  savePannes();
+}
+function setPick(on) {
+  PICK = on;
+  document.body.classList.toggle("mode-choix", on);
+  $("bandeau-choix").hidden = !on;
+  renderTags();
+}
+
 // Espace occupé par les panneaux, pour cadrer la carte à côté
 const PADDING = { top: 80, bottom: 60, left: 20 + 320 + 40, right: 20 + 44 + 40 };
 
@@ -365,55 +394,52 @@ function linkList(title, items, kinds) {
   return wrap;
 }
 
+// Fiche au clic sur un site, version compacte (maquette Figma « Fiche de site · compacte ») :
+// nom et état, panne, habitants desservis, amont s'il y en a, aval résumé par type ;
+// le reste (adresse, tension, OFSP, source…) replié dans « Détails ».
 function buildFiche(f, links) {
   const p = f.properties;
+  const id = p.id;
   const group = groupOf(p);
   const state = STATES.find((s) => s.id === stateOf(f));
   const root = el("div");
 
   const head = el("div", "fiche-head");
   const title = el("div");
-  title.append(el("h3", null, siteName(p.id)));
-  const genere = NAMES.get(p.id)?.genere;
-  title.append(el("p", "micro muted", `${capitalize(kindLabel(p.kind))} · ${group.label.toLowerCase()}${genere ? " · nom généré" : ""}`));
-  if (genere) title.lastChild.title = genere;
-  title.lastChild.style.margin = "2px 0 0";
+  title.append(el("h3", null, siteName(id)));
+  const genere = NAMES.get(id)?.genere;
+  const code = NAMES.get(id)?.code;
+  const sub = el("p", "micro muted", `${code ? `${code} · ` : ""}${capitalize(kindLabel(p.kind))} · ${group.label.toLowerCase()}${genere ? " · nom généré" : ""}`);
+  if (genere) sub.title = genere;
+  title.append(sub);
   const etat = el("span", "etat", state.label);
   etat.style.setProperty("--etat", state.color);
   head.append(title, etat);
   root.append(head, el("hr"));
 
-  const dl = el("dl");
-  const add = (term, value, muted = false) => {
+  const dl = el("dl", "fiche-lignes");
+  const ligne = (term, value, muted = false) => {
     const wrap = el("div");
     const dd = el("dd", muted ? "muted" : null);
     dd.append(value);
     wrap.append(el("dt", null, term), dd);
     dl.append(wrap);
   };
-  const adresse = formatAddress(p);
-  add("Adresse", adresse || "pas renseignée dans les données", !adresse);
   const sim = simOf(f);
   if (sim && sim.p > 0) {
-    const ci = sim.p < 1 ? ` (IC 95 % ${pct(sim.ci95[0])} – ${pct(sim.ci95[1])})` : "";
-    const quand = sim.t_min != null ? ` · après ${duree(sim.t_min)}` : "";
-    const retour =
-      sim.r_min != null
-        ? ` · rétabli à ${duree(sim.r_min)}${sim.r_share != null && sim.r_share < 1 ? ` (${pct(sim.r_share)} des cas)` : ""}`
-        : " · pas de retour connu avant l'horizon";
-    add(
-      "Simulation",
-      `En panne dans ${pct(sim.p)} des ${fmt(SIM.n_runs)} tirages${ci}${quand}${retour} · ${MODES[sim.mode] ?? sim.mode}`,
-    );
-  } else if (SIM) {
-    add("Simulation", "reste en marche", true);
-  }
-  if (!links) {
-    add("Dépendances", "pas encore estimées : lancer cascadelab liens", true);
-  } else {
-    const id = p.id;
-    const up = links.list.filter((l) => l.properties.target === id);
-    const down = links.list.filter((l) => l.properties.source === id);
+    const fin = sim.r_min != null ? duree(sim.r_min) : "?";
+    const v = `${duree(sim.t_min ?? 0)} → ${fin}${sim.p < 1 ? ` · ${pct(sim.p)}` : ""}`;
+    const span = el("span", null, v);
+    span.title =
+      `${capitalize(MODES[sim.mode] ?? sim.mode)} · en panne dans ${pct(sim.p)} des ${fmt(SIM.n_runs)} tirages` +
+      (sim.r_min == null ? " · pas de retour connu avant l'horizon" : "");
+    ligne("Panne", span);
+  } else if (SIM) ligne("Panne", "reste en marche", true);
+
+  let aval = null;
+  if (links) {
+    const up = links.list.filter((l) => l.properties.target === id).map((l) => l.properties.source);
+    const down = links.list.filter((l) => l.properties.source === id).map((l) => l.properties.target);
     const cellIds = links.served.filter((l) => l.properties.source === id).map((l) => l.properties.target);
     if (cellIds.length) {
       // survol : zone desservie en surbrillance ; clic : couche Population et cadrage
@@ -423,22 +449,45 @@ function buildFiche(f, links) {
       b.addEventListener("mouseenter", () => highlightCells(cellIds));
       b.addEventListener("mouseleave", () => highlightCells(null));
       b.addEventListener("click", () => focusCells(cellIds, true));
-      add("Population desservie", b);
+      ligne("Habitants desservis", b);
     }
-    const item = (l, other) => linkItem(l, other, links.sources);
-    const kindsOf = (ids) => ids.map((i) => links.kinds.get(i) ?? "?");
-    if (up.length || down.length) {
-      dl.append(linkList("Dépend de (amont)", up.map((l) => item(l, l.properties.source)), kindsOf(up.map((l) => l.properties.source))));
-      dl.append(linkList("Alimente / impacte (aval)", down.map((l) => item(l, l.properties.target)), kindsOf(down.map((l) => l.properties.target))));
-    } else add("Dépendances", "aucun lien trouvé par les règles", true);
-  }
+    if (up.length) ligne("Dépend de", up.length === 1 ? siteLink(up[0]) : `${up.length} sites`);
+    if (down.length) {
+      ligne("Sites en aval", fmt(down.length));
+      const counts = {};
+      for (const t of down) {
+        const k = links.kinds.get(t) ?? "?";
+        counts[k] = (counts[k] ?? 0) + 1;
+      }
+      const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      const parts = sorted.slice(0, 3).map(([k, n]) => `${n} ${kindLabel(k, n)}`);
+      const reste = sorted.slice(3).reduce((s, [, n]) => s + n, 0);
+      if (reste) parts.push(`${reste} autres`);
+      aval = el("p", "micro muted fiche-resume", parts.join(" · "));
+    }
+    if (!up.length && !down.length && !cellIds.length) ligne("Liens", "aucun lien trouvé par les règles", true);
+  } else ligne("Liens", "pas encore estimés : cascadelab liens", true);
+  root.append(dl);
+  if (aval) root.append(aval);
+
+  // Détails repliés
+  const det = el("dl");
+  const add = (term, value) => {
+    const wrap = el("div");
+    const dd = el("dd");
+    dd.append(value);
+    wrap.append(el("dt", null, term), dd);
+    det.append(wrap);
+  };
+  const adresse = formatAddress(p);
+  if (adresse) add("Adresse", adresse);
   if (p.operator) add("Exploitant", p.operator);
   if (p.kind === "substation") {
     // OSM : tag voltage en volts ; OFEN : tout poste du jeu est > 36 kV (périmètre du jeu)
     const parts = [];
     if (p.voltage) parts.push(`${formatVoltage(p.voltage)} (OSM)`);
     if (p.tension) parts.push(`${p.tension} (OFEN)`);
-    add("Tension", parts.join(" · ") || "non publiée dans les données", !parts.length);
+    add("Tension", parts.join(" · ") || "non publiée dans les données");
   } else if (p.voltage) add("Tension", formatVoltage(p.voltage));
   // Vérification avec la liste officielle de l'OFSP (cascadelab/pipeline/clean/verif_hopitaux.py)
   if (p.ofsp_statut) {
@@ -447,8 +496,7 @@ function buildFiche(f, links) {
     if (p.ofsp_etablissement) add("Établissement", p.ofsp_etablissement);
     if (p.ofsp_type) add("Type OFS", p.ofsp_type);
   }
-  // antennes (OFCOM)
-  if (p.operateur) add("Opérateur", p.operateur);
+  if (p.operateur) add("Opérateur", p.operateur); // antennes (OFCOM)
   if (p.technologies) add("Technologies", String(p.technologies).replaceAll(",", ", "));
   if (p.puissance) add("Puissance", p.puissance);
   if (p.type_station) add("Type de station", p.type_station);
@@ -456,9 +504,350 @@ function buildFiche(f, links) {
   if (p.beds) add("Lits", String(p.beds));
   if (p.emergency && p.emergency !== "no") add("Urgences", p.emergency === "yes" ? "oui" : p.emergency);
   if (p.hors_zone) add("Hors de la zone", "cherché autour de la zone pour relier les sites proches du bord");
-  add("Source", `${SOURCES[p.source] ?? p.source ?? "?"} · ${p.id}`);
-  root.append(dl);
+  add("Source", `${SOURCES[p.source] ?? p.source ?? "?"} · ${id}`);
+  const details = el("details", "fiche-details");
+  details.append(el("summary", "micro muted", "Détails"), det);
+  root.append(details);
+
+  root.append(el("hr"));
+  const actions = el("div", "fiche-actions");
+  const deps = el("button", "lien-action", "Dépendances ›");
+  deps.addEventListener("click", () => showDeps(id, true));
+  const pan = el("button", "lien-action", isPanne(id) ? "Retirer des pannes" : "Ajouter aux pannes");
+  pan.addEventListener("click", () => {
+    togglePanne(id);
+    pan.textContent = isPanne(id) ? "Retirer des pannes" : "Ajouter aux pannes";
+  });
+  actions.append(deps, pan);
+  root.append(actions);
   return root;
+}
+
+// Anneaux d'un repère choisi comme panne de départ, avec son décalage
+function setRing(pin, id) {
+  const p = PANNES.find((x) => x.id === id);
+  pin.classList.toggle("choisi", !!p);
+  if (p) pin.dataset.decalage = `Panne · ${decalage(p.at_min)}`;
+  else delete pin.dataset.decalage;
+}
+
+// Menu au clic droit sur un site
+let siteMenu = null;
+function hideSiteMenu() {
+  if (siteMenu) siteMenu.hidden = true;
+}
+function showSiteMenu(id, x, y) {
+  if (!siteMenu) {
+    siteMenu = el("div", "menu-site glass");
+    siteMenu.setAttribute("role", "menu");
+    document.body.append(siteMenu);
+    document.addEventListener("click", hideSiteMenu);
+    document.addEventListener("contextmenu", (ev) => {
+      if (!siteMenu.contains(ev.target)) hideSiteMenu();
+    });
+  }
+  const f = NAMES.get(id);
+  siteMenu.replaceChildren(el("p", "micro muted menu-titre", f?.name ?? id));
+  const item = (label, action, extra) => {
+    const b = el("button", "menu-item");
+    b.setAttribute("role", "menuitem");
+    b.append(el("span", null, label));
+    if (extra) b.append(el("span", "micro muted", extra));
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      hideSiteMenu();
+      action();
+    });
+    siteMenu.append(b);
+  };
+  if (isPanne(id)) item("Retirer des sites en panne", () => togglePanne(id));
+  else {
+    item("Ajouter aux sites en panne", () => togglePanne(id), "0 min");
+    item("Ajouter avec un décalage…", () => {
+      togglePanne(id);
+      $("tab-scenario").click();
+      openTagPop(id);
+    });
+  }
+  siteMenu.append(el("hr"));
+  item("Voir ses dépendances", () => {
+    focusSite(id);
+    showDeps(id, true);
+  });
+  item("Ouvrir la fiche", () => focusSite(id));
+  siteMenu.hidden = false;
+  const w = siteMenu.offsetWidth;
+  const h = siteMenu.offsetHeight;
+  siteMenu.style.left = `${Math.min(x + 4, window.innerWidth - w - 8)}px`;
+  siteMenu.style.top = `${Math.min(y + 4, window.innerHeight - h - 8)}px`;
+}
+
+// Fenêtre d'un tag : décalage et remise en service de ce site
+let tagPop = null;
+function hideTagPop() {
+  if (tagPop) tagPop.hidden = true;
+}
+function openTagPop(id) {
+  const tag = document.querySelector(`.tag-panne[data-id="${CSS.escape(id)}"]`);
+  const p = PANNES.find((x) => x.id === id);
+  if (!tag || !p) return;
+  if (!tagPop) {
+    tagPop = el("div", "tag-pop glass");
+    tagPop.addEventListener("click", (ev) => ev.stopPropagation());
+    document.body.append(tagPop);
+    document.addEventListener("click", hideTagPop);
+  }
+  const kind = allKinds.get(id);
+  const head = el("div");
+  head.append(el("p", "fort", siteName(id)), el("p", "micro muted", `${capitalize(kindLabel(kind ?? "?"))} · panne de départ`));
+
+  // décalage par pas de 5 min
+  const val = el("span", "fort", "");
+  const show = () => (val.textContent = p.at_min ? `+${duree(p.at_min)} après le départ` : "dès le départ (0 min)");
+  const pas = (d) => {
+    const b = el("button", "pas", d < 0 ? "−" : "+");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      p.at_min = Math.max(0, (p.at_min ?? 0) + d);
+      show();
+      savePannes();
+    });
+    return b;
+  };
+  show();
+  const stepper = el("div", "stepper");
+  stepper.append(pas(-5), val, pas(5));
+
+  // remise en service : durée par défaut (ElCom pour un poste) ou saisie
+  const seg = el("div", "segmented track mini");
+  const input = el("input", "champ");
+  Object.assign(input, { type: "number", min: 1, step: 1, placeholder: "min" });
+  input.value = p.duration_min ?? "";
+  input.hidden = p.duration_min == null;
+  const segBtn = (label, saisie) => {
+    const b = el("button", `seg${(p.duration_min != null) === saisie ? " active" : ""}`, label);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      for (const x of seg.children) x.classList.toggle("active", x === b);
+      input.hidden = !saisie;
+      p.duration_min = saisie ? Number(input.value) || 60 : null;
+      if (saisie) input.value = p.duration_min;
+      savePannes();
+    });
+    return b;
+  };
+  seg.append(segBtn(kind === "substation" ? "ElCom (défaut)" : "Par défaut", false), segBtn("Durée saisie", true));
+  input.addEventListener("change", () => {
+    p.duration_min = Number(input.value) || null;
+    savePannes();
+  });
+
+  const retirer = el("button", "lien-action", "Retirer des pannes");
+  retirer.addEventListener("click", () => {
+    hideTagPop();
+    togglePanne(id);
+  });
+  const champ = (label, ...nodes) => {
+    const w = el("div", "tag-pop-champ");
+    w.append(el("span", "micro muted", label), ...nodes);
+    return w;
+  };
+  tagPop.replaceChildren(head, champ("Décalage", stepper), champ("Remise en service", seg, input), retirer);
+  tagPop.hidden = false;
+  // placée à droite du panneau, à hauteur du tag (après la mise en page de l'onglet)
+  requestAnimationFrame(() => {
+    const r = tag.getBoundingClientRect();
+    const panel = tag.closest(".panneau")?.getBoundingClientRect() ?? r;
+    tagPop.style.left = `${panel.right + 8}px`;
+    tagPop.style.top = `${Math.max(8, Math.min(r.top - 8, window.innerHeight - tagPop.offsetHeight - 8))}px`;
+  });
+}
+
+// Onglet Liens : graphe amont/aval du site sélectionné (1 niveau), puis ses liens avec
+// leur origine et leur règle. Seuls les nœuds et liens du modèle sont montrés.
+const DEPS_SLOTS = 4; // nœuds par rang ; au-delà, regroupés par type
+function buildDependances(id, links, allById) {
+  const box = el("div", "deps");
+  const head = el("div", "row");
+  head.append(el("h2", "section", "Dépendances"), el("span", "micro muted", `${siteName(id)} · sélectionné`));
+  box.append(head);
+  if (!links) {
+    box.append(el("p", "micro muted", "Liens pas encore estimés : cascadelab liens"));
+    return box;
+  }
+  const actives = new Set(SIM?.links ?? []);
+  const up = links.list.filter((l) => l.properties.target === id);
+  const down = links.list.filter((l) => l.properties.source === id);
+  const cells = links.served.filter((l) => l.properties.source === id);
+  const down2 = (other) => SIM && isDown(SIM.sites[other]);
+
+  // entrées → nœuds : un par site s'il y a la place, sinon par type (+ « autres »)
+  const nodes = (entries, slots) => {
+    const one = (ls, label, sub, onClick) => ({
+      ls,
+      label,
+      sub,
+      onClick,
+      active: ls.some((l) => actives.has(l.id)),
+      estime: ls.some((l) => l.properties.origin !== "donnee"),
+      panne: ls.some((l) => down2(l.other)),
+    });
+    if (entries.length <= slots)
+      return entries.map((l) => one([l], siteName(l.other), kindLabel(links.kinds.get(l.other) ?? "?"), () => focusSite(l.other)));
+    const byKind = new Map();
+    for (const l of entries) {
+      const k = links.kinds.get(l.other) ?? "?";
+      if (!byKind.has(k)) byKind.set(k, []);
+      byKind.get(k).push(l);
+    }
+    const groups = [...byKind].sort((a, b) => b[1].length - a[1].length);
+    const kept = groups.length <= slots ? groups : groups.slice(0, slots - 1);
+    const rest = groups.slice(kept.length).flatMap(([, ls]) => ls);
+    const out = kept.map(([k, ls]) =>
+      ls.length === 1
+        ? one(ls, siteName(ls[0].other), kindLabel(k), () => focusSite(ls[0].other))
+        : one(ls, `${fmt(ls.length)} ${kindLabel(k, ls.length)} ›`, groupOf({ kind: k }).label.toLowerCase(), null),
+    );
+    if (rest.length) out.push(one(rest, `${fmt(rest.length)} autres ›`, "plusieurs types", null));
+    return out;
+  };
+  const withOther = (ls, side) => ls.map((l) => ({ ...l, id: l.id, properties: l.properties, other: l.properties[side] }));
+  const amont = nodes(withOther(up, "source"), DEPS_SLOTS);
+  const avalNodes = nodes(withOther(down, "target"), cells.length ? DEPS_SLOTS - 1 : DEPS_SLOTS);
+  if (cells.length) {
+    const h = habitants(cells.map((l) => hectareOf.get(l.properties.target)));
+    avalNodes.push({
+      ls: cells,
+      label: h.text,
+      sub: "population",
+      onClick: () => focusCells(cells.map((l) => l.properties.target)),
+      active: cells.some((l) => actives.has(l.id)),
+      estime: true,
+      panne: cells.some((l) => down2(l.properties.target)),
+    });
+  }
+
+  const graphe = el("div", "deps-graphe");
+  const noms = el("div", "deps-noms");
+  noms.hidden = true;
+  const rang = (list) => {
+    const r = el("div", "deps-rang");
+    for (const n of list) {
+      const b = el("button", `deps-noeud${n.panne ? " panne" : ""}`);
+      b.append(el("span", "deps-nom", n.label), el("span", "micro muted", n.sub));
+      b.title = n.label.replace(" ›", "");
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (n.onClick) return n.onClick();
+        // groupe : la liste de ses sites sous le graphe
+        noms.replaceChildren(el("p", "micro muted", n.label.replace(" ›", "")), ...n.ls.map((l) => siteLink(l.other)));
+        noms.hidden = false;
+      });
+      n.el = b;
+      r.append(b);
+    }
+    return r;
+  };
+  graphe.append(el("p", "micro muted", "Amont · dépend de"));
+  let rAmont;
+  if (amont.length) graphe.append((rAmont = rang(amont)));
+  else {
+    const vide = el("p", "deps-vide micro muted", allById.get(id)?.properties.kind === "substation"
+      ? "Aucun lien amont : réseau entre postes non modélisé"
+      : "Aucun lien amont dans le modèle");
+    graphe.append(vide);
+  }
+  const centre = el("div", "deps-rang");
+  const c = el("div", `deps-noeud centre`);
+  const sim = SIM?.sites?.[id];
+  c.append(
+    el("span", "deps-nom", siteName(id)),
+    el("span", "micro", `${groupOf(allById.get(id)?.properties ?? {}).label.toLowerCase()}${sim?.p > 0 ? ` · ${MODES[sim.mode] ?? sim.mode}` : ""}`),
+  );
+  centre.append(c);
+  graphe.append(centre, el("p", "micro muted", "Aval · alimente"));
+  let rAval;
+  if (avalNodes.length) graphe.append((rAval = rang(avalNodes)));
+  else graphe.append(el("p", "deps-vide micro muted", "Aucun site en aval"));
+
+  // traits : amont → site → aval, en coudes ; pointillé = estimé, orange = activé
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("deps-traits");
+  graphe.prepend(svg);
+  const draw = () => {
+    const g = graphe.getBoundingClientRect();
+    if (!g.width) return;
+    const R = (e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left - g.left + r.width / 2, top: r.top - g.top, bottom: r.bottom - g.top };
+    };
+    const cc = R(c);
+    let d = [];
+    const path = (pts, n) => {
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", "M" + pts.map((q) => q.join(" ")).join(" L"));
+      p.setAttribute("class", `${n.active ? "active" : ""} ${n.estime ? "estime" : ""}`.trim());
+      d.push(p);
+    };
+    if (rAmont) {
+      const bus = cc.top - 12;
+      for (const n of amont) {
+        const a = R(n.el);
+        path([[a.x, a.bottom], [a.x, bus], [cc.x, bus], [cc.x, cc.top]], n);
+      }
+    }
+    if (rAval) {
+      const bus = R(rAval).top - 6;
+      for (const n of avalNodes) {
+        const a = R(n.el);
+        path([[cc.x, cc.bottom], [cc.x, bus], [a.x, bus], [a.x, a.top]], n);
+      }
+    }
+    svg.replaceChildren(...d);
+  };
+  new ResizeObserver(draw).observe(graphe);
+  box.append(graphe, noms);
+
+  const leg = el("div", "deps-legende micro muted");
+  for (const [cls, label] of [["", "donnée"], ["estime", "estimé · règle"], ["active estime", "activé (simulation)"]]) {
+    const s = el("span");
+    s.innerHTML = `<svg width="18" height="4"><path d="M0 2 L18 2" class="${cls}"/></svg>`;
+    s.append(label);
+    leg.append(s);
+  }
+  box.append(leg);
+
+  // liste des liens du site
+  const tous = [...up, ...down];
+  const liste = el("div", "deps-liste");
+  liste.append(el("p", "fort", `Liens du site · ${fmt(tous.length + (cells.length ? 1 : 0))}`));
+  const row = (l) => {
+    const r = el("div", "deps-lien");
+    const b = el("button", "lien-site", `${siteName(l.properties.source)} → ${siteName(l.properties.target)}`);
+    b.title = "Surligner ce lien sur la carte";
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      focusLink(l.id);
+    });
+    const pr = l.properties;
+    const origin = (ORIGINS[pr.origin] ?? ORIGINS.estime).label;
+    r.append(b, el("span", "micro muted", [origin, pr.method, pr.reference].filter(Boolean).join(" · ")));
+    return r;
+  };
+  const MAX = 6;
+  for (const l of tous.slice(0, MAX)) liste.append(row(l));
+  if (tous.length > MAX) {
+    const more = el("details", "deps-plus");
+    more.append(el("summary", "micro muted", `voir les ${fmt(tous.length - MAX)} autres`), ...tous.slice(MAX).map(row));
+    liste.append(more);
+  }
+  if (cells.length) {
+    const r = el("div", "deps-lien");
+    r.append(el("span", null, `${siteName(id)} → ${fmt(cells.length)} hectares`), el("span", "micro muted", "estimé · population desservie (OFS)"));
+    liste.append(r);
+  }
+  box.append(liste, el("p", "micro muted", "Clic sur un nœud : sélectionner le site (le graphe se recentre)"));
+  return box;
 }
 
 // Panneau Couches : une ligne par couche avec un œil à droite (comme des calques),
@@ -705,15 +1094,20 @@ function etapes() {
       const back = fallen.filter(([, s]) => s.r_min === t).map(([id]) => id);
       const encore = fallen.some(([, s]) => debut(s) <= t && (s.r_min == null || s.r_min > t));
       const plusTard = fallen.some(([, s]) => debut(s) > t);
+      // pannes de départ choisies dans le scénario, éventuellement décalées
+      const departs = falls.filter((id) => (SIM.initial ?? []).includes(id)).length;
       const label =
         i === 0 && falls.length
           ? "Début de la panne"
-          : falls.length
+          : falls.length && departs === falls.length
+            ? "Panne de départ décalée"
+            : falls.length
             ? "Propagation"
             : encore || plusTard
               ? "Rétablissement partiel"
               : "Retour à la normale";
-      return { t, falls, back, label, quand: Math.round(t) === 0 ? "0 min" : ecart(t) };
+      const foyers = departs > 1 ? ` · ${departs} sites en panne initiale` : "";
+      return { t, falls, back, label, quand: (Math.round(t) === 0 ? "0 min" : ecart(t)) + foyers };
     });
 }
 
@@ -1080,8 +1474,13 @@ function renderCascade(features, inside, deps) {
   }
   if (!groups.size) ul.append(el("li", "micro muted", "Aucun lien entre sites dans cette simulation."));
 
-  // Onglets Chronologie / Liens activés
-  const tabs = [[$("vue-chrono"), chrono], [$("vue-liens"), ul]];
+  $("cascade").hidden = false;
+  document.body.classList.add("avec-cascade");
+}
+
+// Onglets Chronologie / Liens de la colonne droite
+function setupCascadeTabs() {
+  const tabs = [[$("vue-chrono"), $("cascade-chrono")], [$("vue-liens"), $("cascade-vue-liens")]];
   for (const [tab] of tabs)
     tab.addEventListener("click", () => {
       for (const [t, panel] of tabs) {
@@ -1090,8 +1489,6 @@ function renderCascade(features, inside, deps) {
         panel.hidden = t !== tab;
       }
     });
-  $("cascade").hidden = false;
-  document.body.classList.add("avec-cascade");
 }
 
 // Onglet Données : d'où vient chaque couche et chaque lien (maquette Figma « Écran ·
@@ -1274,29 +1671,61 @@ function renderScenario(features, city, zone) {
       type = t.id;
       for (const x of types.children) x.classList.toggle("active", x === b);
       rayonRow.hidden = type !== "local";
-      origineTitre.textContent = type === "local" ? "Centre de l'événement" : "Site d'origine";
+      renderTags();
     });
     types.append(b);
   }
   form.append(types);
 
-  // 2. site d'origine (ou centre de l'événement local)
-  const origineTitre = el("p", "etape-titre", "Site d'origine");
-  const site = el("select", "champ");
-  site.append(new Option("Poste électrique le plus relié (auto)", ""));
-  const sites = features.filter((f) => f.properties.kind !== HECTARE);
-  for (const g of [...GROUPS, OTHER]) {
-    const list = sites
-      .filter((f) => groupOf(f.properties).id === g.id)
-      .map((f) => [f.properties.id, siteName(f.properties.id)])
-      .sort((x, y) => x[1].localeCompare(y[1], "fr"));
-    if (!list.length) continue;
-    const og = document.createElement("optgroup");
-    og.label = g.label;
-    for (const [id, name] of list) og.append(new Option(name, id));
-    site.append(og);
-  }
-  form.append(origineTitre, site);
+  // 2. sites en panne au départ (ou centres de l'événement local) : tags, chacun avec
+  // son décalage et sa durée ; liste vide = poste électrique le plus relié
+  const origineTitre = el("p", "etape-titre", "Sites en panne");
+  const pick = el("div", "choix-ligne");
+  const pickTxt = el("div");
+  pickTxt.append(el("span", "petit", "Sélectionner sur la carte"), el("span", "micro muted", "ou Maj + clic, ou clic droit sur un site"));
+  const inter = el("button", "interrupteur");
+  inter.type = "button";
+  inter.setAttribute("role", "switch");
+  inter.addEventListener("click", () => setPick(!PICK));
+  pick.append(pickTxt, inter);
+  const tags = el("div", "tags-pannes");
+  const aide = el("p", "micro muted");
+  renderTags = () => {
+    inter.setAttribute("aria-checked", String(PICK));
+    origineTitre.textContent = `${type === "local" ? "Centres de l'événement" : "Sites en panne"}${PANNES.length ? ` · ${PANNES.length}` : ""}`;
+    tags.replaceChildren();
+    if (!PANNES.length) tags.append(el("span", "tag-panne auto", "Poste électrique le plus relié (auto)"));
+    for (const p of PANNES) {
+      const t = el("button", "tag-panne");
+      t.type = "button";
+      t.dataset.id = p.id;
+      t.title = "Décalage et durée de ce site";
+      t.append(el("span", "point"), el("span", "nom", siteName(p.id)), el("span", "muted", decalage(p.at_min)));
+      if (p.duration_min != null) t.append(el("span", "muted", `· ${duree(p.duration_min)}`));
+      const x = el("span", "retirer", "×");
+      x.title = "Retirer des pannes";
+      x.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        hideTagPop();
+        togglePanne(p.id);
+      });
+      t.append(x);
+      t.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openTagPop(p.id);
+      });
+      tags.append(t);
+    }
+    const plus = el("button", `tag-panne ajouter${PICK ? " actif" : ""}`, PICK ? "Terminer la sélection" : "+ Ajouter sur la carte");
+    plus.type = "button";
+    plus.addEventListener("click", () => setPick(!PICK));
+    tags.append(plus);
+    aide.textContent =
+      type === "local"
+        ? "Chaque site est le centre d'un événement local, à son décalage."
+        : "Clic sur un tag : décalage et remise en service de ce site.";
+  };
+  form.append(origineTitre, pick, tags, aide);
 
   // 3. rayon (événement local) et durée
   const nombre = (label, attrs, hint) => {
@@ -1310,7 +1739,7 @@ function renderScenario(features, city, zone) {
   const [rayonRow, rayon] = nombre("Rayon (m)", { min: 10, max: 5000, step: 10, value: 150 });
   rayonRow.hidden = true;
   const [dureeRow, dureeIn] = nombre(
-    "Durée (min)",
+    "Durée par défaut (min)",
     { min: 1, step: 1, placeholder: "par défaut" },
     "vide : durée ElCom pour un poste, sinon inconnue",
   );
@@ -1324,18 +1753,26 @@ function renderScenario(features, city, zone) {
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const id = site.value;
-    const select = id ? { id } : { layer: "energie", kind: "substation", pick: "most_connected" };
-    const d = dureeIn.value ? Number(dureeIn.value) : null;
+    const defaut = dureeIn.value ? Number(dureeIn.value) : null;
+    // un site par tag (décalage, durée propre sinon celle par défaut) ; aucun : le plus relié
+    const cibles = PANNES.length
+      ? PANNES.map((p) => ({ select: { id: p.id }, at_min: p.at_min ?? 0, d: p.duration_min ?? defaut }))
+      : [{ select: { layer: "energie", kind: "substation", pick: "most_connected" }, at_min: 0, d: defaut }];
+    const avecDuree = (c) => (c.d ? { duration_min: c.d } : {});
     const body = { n_runs: Number(tirages.value) || 1000, seed: 42, horizon_min: 1440 };
     if (type === "panne") {
       body.name = "carte-panne";
-      body.failures = [{ select, at_min: 0, cause: "panne", ...(d ? { duration_min: d } : {}) }];
+      body.failures = cibles.map((c) => ({ select: c.select, at_min: c.at_min, cause: "panne", ...avecDuree(c) }));
     } else {
       body.name = "carte-evenement-local";
-      body.events = [
-        { kind: "evenement-local", center: { select }, radius_m: Number(rayon.value) || 150, ...(d ? { duration_min: d } : {}) },
-      ];
+      const radius_m = Number(rayon.value) || 150;
+      body.events = cibles.map((c) => ({
+        kind: "evenement-local",
+        center: { select: c.select },
+        radius_m,
+        at_min: c.at_min,
+        ...avecDuree(c),
+      }));
     }
     lancer.disabled = true;
     msg.textContent = "Calcul en cours…";
@@ -1358,6 +1795,7 @@ function renderScenario(features, city, zone) {
     }
   });
   panel.append(form);
+  renderTags();
 
   // dernier run
   const last = el("div", "scenario-dernier");
@@ -1424,6 +1862,14 @@ async function main() {
   const hectares = points.filter((f) => f.properties.kind === HECTARE);
   hectareOf = new Map(hectares.map((f) => [f.properties.id, f.properties]));
   NAMES = buildNames(features);
+  allKinds = new Map(features.map((f) => [f.properties.id, f.properties.kind]));
+  try {
+    PANNES = (JSON.parse(sessionStorage.getItem(PANNES_KEY)) ?? []).filter((p) => allKinds.has(p?.id));
+  } catch {
+    PANNES = [];
+  }
+  $("choix-fin").addEventListener("click", () => setPick(false));
+  setupCascadeTabs();
 
   // Liens estimés : facultatifs, la carte marche sans
   let links = null;
@@ -1798,8 +2244,11 @@ async function main() {
   };
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
+      if (PICK) setPick(false);
       clearAll();
       hideStepPop(true);
+      hideSiteMenu();
+      hideTagPop();
     }
   });
   popup.on("close", () => {
@@ -1810,6 +2259,7 @@ async function main() {
     updateLinkFilters();
     restoreTemp();
     placeLabels();
+    showDeps(null, false);
   });
   const allById = new Map(features.map((f) => [f.properties.id, f]));
   const markerOf = new Map(); // id → repère HTML (hors antennes regroupées)
@@ -1821,6 +2271,7 @@ async function main() {
     selected?.classList.add("selected");
     updateLinkFilters();
     popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f, links)).addTo(map);
+    showDeps(f.properties.id, false);
     placeLabels();
   }
   // centre de la partie visible de la carte (entre les panneaux), le site un peu à
@@ -1884,8 +2335,21 @@ async function main() {
     root.append(pin, label);
     pin.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      select(f);
+      // mode « Sélectionner sur la carte » ou Maj + clic : ajouter ou retirer des pannes
+      if (PICK || ev.shiftKey) togglePanne(f.properties.id);
+      else select(f);
     });
+    // Maj + clic : sans ceci, le zoom par cadre de MapLibre (Maj + glisser) démarre et
+    // avale le clic
+    pin.addEventListener("mousedown", (ev) => {
+      if (ev.shiftKey) ev.stopPropagation();
+    });
+    pin.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      showSiteMenu(f.properties.id, ev.clientX, ev.clientY);
+    });
+    setRing(pin, f.properties.id);
     return { root, pin, label };
   }
   for (const f of features.filter((f) => !isGrouped(f))) {
@@ -1945,6 +2409,7 @@ async function main() {
         const site = makeSite(f);
         site.label.classList.add("off"); // nom au survol seulement
         site.root.classList.add("en-groupe");
+        site.root.dataset.id = p.id;
         if (selectedId === p.id) site.pin.classList.add("selected");
         root = site.root;
       }
@@ -1987,6 +2452,39 @@ async function main() {
   }
   map.on("zoomend", placeLabels);
   map.once("idle", placeLabels);
+
+  // Sites choisis comme pannes de départ : anneaux et décalage sur leurs repères
+  afterPannes = () => {
+    for (const m of markers) setRing(m.pin, m.f.properties.id);
+    for (const marker of shownGrouped.values()) {
+      const pin = marker.getElement().querySelector(".pin:not(.groupe)");
+      const id = marker.getElement().dataset.id;
+      if (pin && id) setRing(pin, id);
+    }
+  };
+
+  // Onglet Liens : graphe amont/aval du site sélectionné (colonne de droite)
+  showDeps = (id, open) => {
+    const box = $("cascade-dependances");
+    const col = $("cascade");
+    box.replaceChildren();
+    box.hidden = !id;
+    $("cascade-liens").hidden = !!id;
+    if (id) box.append(buildDependances(id, links, allById));
+    if (!SIM) {
+      // sans simulation, la colonne ne sert qu'aux dépendances
+      col.classList.add("sans-simulation");
+      if (open && id) {
+        col.hidden = false;
+        document.body.classList.add("avec-cascade");
+      }
+      if (!id) {
+        col.hidden = true;
+        document.body.classList.remove("avec-cascade");
+      }
+    }
+    if (open && id) $("vue-liens").click();
+  };
 
   // Onglet Données : carte sans état de panne (repères neutres en CSS)
   afterMode = (donnees) => {

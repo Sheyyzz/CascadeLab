@@ -38,6 +38,16 @@
     </nav>
   </header>
 
+  <!-- Mode « Sélectionner sur la carte » (onglet Scénario) -->
+  <div id="bandeau-choix" class="bandeau-choix glass pill" role="status" hidden>
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#424242" stroke-width="1.4">
+      <circle cx="8" cy="8" r="5" /><path d="M8 0v4M8 12v4M0 8h4M12 8h4" />
+    </svg>
+    <span class="fort">Mode sélection · cliquez sur les sites à mettre en panne</span>
+    <span class="micro muted">Échap pour quitter</span>
+    <button type="button" id="choix-fin" class="bouton-fin">Terminer</button>
+  </div>
+
   <aside class="col-left">
     <section class="glass card panneau" aria-labelledby="tab-couches">
       <div class="segmented track" role="tablist">
@@ -73,7 +83,7 @@
       <button class="seg active" role="tab" id="vue-chrono" aria-selected="true"
               aria-controls="cascade-chrono">Chronologie</button>
       <button class="seg" role="tab" id="vue-liens" aria-selected="false"
-              aria-controls="cascade-liens">Liens activés</button>
+              aria-controls="cascade-vue-liens">Liens</button>
     </div>
     <div class="row">
       <h2 id="cascade-titre" class="section">Cascade</h2>
@@ -81,7 +91,11 @@
     </div>
     <div id="cascade-stats" class="stats"></div>
     <ul id="cascade-chrono" class="chrono" role="tabpanel" aria-labelledby="vue-chrono"></ul>
-    <ul id="cascade-liens" class="chrono" role="tabpanel" aria-labelledby="vue-liens" hidden></ul>
+    <div id="cascade-vue-liens" role="tabpanel" aria-labelledby="vue-liens" hidden>
+      <!-- site sélectionné : graphe amont/aval et ses liens ; sinon les liens activés -->
+      <div id="cascade-dependances" hidden></div>
+      <ul id="cascade-liens" class="chrono"></ul>
+    </div>
   </aside>
 
   <!-- Onglet Données : sources, liens par règle, version des données -->

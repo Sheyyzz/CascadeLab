@@ -496,3 +496,153 @@ a { color: inherit; }
 .chrono > li.vide::before { display: none; }
 .cyber-autres summary { cursor: pointer; padding: 2px 0 8px; }
 .cyber-autres .chrono { margin: 0; padding: 0; list-style: none; }
+
+/* Pannes multiples (maquette Figma « Pannes multiples et graphe de dépendances ») */
+.choix-ligne { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.choix-ligne > div { display: flex; flex-direction: column; gap: 1px; }
+.interrupteur {
+  flex: none; position: relative; width: 34px; height: 20px; border-radius: 999px; border: 0; padding: 0;
+  background: var(--piste); cursor: pointer; transition: background 0.15s;
+}
+.interrupteur::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--blanc); box-shadow: 0 1px 3px rgba(66, 66, 66, 0.25); transition: transform 0.15s;
+}
+.interrupteur[aria-checked="true"] { background: var(--graphite); }
+.interrupteur[aria-checked="true"]::after { transform: translateX(14px); }
+.tags-pannes { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-panne {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  font: inherit; font-size: 12px; color: var(--texte); background: var(--puce);
+  border: 1px solid transparent; border-radius: 999px; padding: 4px 8px 4px 10px; cursor: pointer;
+}
+.tag-panne .nom { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tag-panne .point { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--graphite); }
+.tag-panne .retirer { color: var(--texte-2); font-size: 14px; line-height: 1; padding: 0 2px; }
+.tag-panne .retirer:hover { color: var(--texte); }
+.tag-panne:hover { border-color: rgba(66, 66, 66, 0.3); }
+.tag-panne.auto { color: var(--texte-2); cursor: default; padding-left: 10px; }
+.tag-panne.auto:hover { border-color: transparent; }
+.tag-panne.ajouter { background: none; border: 1px dashed var(--acier); color: var(--texte-2); padding: 4px 10px; }
+.tag-panne.ajouter.actif { border-style: solid; border-color: var(--graphite); color: var(--texte); }
+
+.tag-pop, .menu-site {
+  position: fixed; z-index: 20; background: rgba(248, 250, 251, 0.92); border-radius: var(--r-bouton);
+}
+.tag-pop[hidden], .menu-site[hidden] { display: none; }
+.tag-pop { width: 248px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.tag-pop p { margin: 0; }
+.tag-pop-champ { display: flex; flex-direction: column; gap: 5px; }
+.tag-pop-champ .champ { width: 90px; }
+.stepper {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  background: var(--piste); border-radius: 10px; padding: 3px; font-size: 12px;
+}
+.stepper .pas {
+  font: inherit; font-size: 14px; border: 0; border-radius: 8px; background: var(--blanc);
+  color: var(--texte); width: 30px; height: 24px; cursor: pointer;
+}
+.segmented.mini .seg { min-height: 24px; font-size: 12px; flex: 1; }
+.lien-action {
+  font: inherit; font-size: 12px; color: var(--texte); background: none; border: 0; padding: 0;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer; align-self: flex-start;
+}
+.menu-site { min-width: 220px; padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.menu-site .menu-titre { margin: 2px 8px 4px; }
+.menu-site hr { border: 0; height: 1px; background: var(--brume); margin: 4px 6px; }
+.menu-item {
+  display: flex; justify-content: space-between; gap: 12px; font: inherit; font-size: 12px; color: var(--texte);
+  background: none; border: 0; border-radius: 8px; padding: 6px 8px; text-align: left; cursor: pointer;
+}
+.menu-item:hover { background: var(--puce); }
+
+/* repère choisi : double anneau graphite (couleur de la panne de départ) + décalage */
+.pin.choisi .halo { box-shadow: 0 0 0 2px var(--graphite); }
+.pin.choisi::after {
+  content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid rgba(66, 66, 66, 0.35);
+  background: rgba(66, 66, 66, 0.06); animation: pouls 1.8s ease-out infinite; pointer-events: none;
+}
+.pin.choisi::before {
+  content: attr(data-decalage); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+  background: var(--graphite); color: var(--blanc); font-size: 10px; line-height: 16px; padding: 0 7px;
+  border-radius: 999px; white-space: nowrap; pointer-events: none;
+}
+@keyframes pouls { from { transform: scale(0.85); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pin.choisi::after { animation: none; } }
+
+/* mode « Sélectionner sur la carte » : curseur viseur et bandeau */
+.mode-choix .maplibregl-canvas-container.maplibregl-interactive,
+.mode-choix .pin { cursor: crosshair; }
+.bandeau-choix {
+  position: absolute; z-index: 5; top: calc(var(--marge) + var(--haut) + var(--gouttiere)); left: 50%;
+  transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px;
+  background: var(--verre-fort);
+}
+.bandeau-choix[hidden] { display: none; }
+.bouton-fin {
+  font: inherit; font-size: 12px; font-weight: 500; color: var(--blanc); background: var(--graphite);
+  border: 0; border-radius: 999px; padding: 5px 12px; cursor: pointer;
+}
+
+/* Fiche compacte */
+.maplibregl-popup.fiche .maplibregl-popup-content { width: 240px; padding: 12px 14px; }
+.fiche-head h3 { font-size: 14px; font-weight: 500; }
+.fiche-head .micro { margin: 2px 0 0; }
+.fiche .etat { font-size: 11px; }
+.fiche hr { margin: 8px 0; }
+.fiche-lignes { gap: 6px !important; }
+.fiche-lignes > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.fiche-lignes dt { font-size: 12px !important; }
+.fiche-lignes dd { margin: 0 !important; font-size: 12px !important; font-weight: 500; text-align: right; }
+.fiche-lignes dd.muted { font-weight: 400; }
+.fiche-resume { margin: 6px 0 0; }
+.fiche-details { margin-top: 8px; }
+.fiche-details summary { cursor: pointer; list-style: none; }
+.fiche-details summary::-webkit-details-marker { display: none; }
+.fiche-details summary::after { content: " ›"; }
+.fiche-details[open] summary::after { content: " ⌄"; }
+.fiche-details dl { margin-top: 6px; gap: 6px; }
+.fiche-details dd { font-size: 12px !important; }
+.fiche-actions { display: flex; justify-content: space-between; }
+
+/* Onglet Liens : graphe de dépendances du site sélectionné */
+#cascade-vue-liens { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
+#cascade-vue-liens[hidden], #cascade-dependances[hidden] { display: none; }
+#cascade-vue-liens .chrono[hidden] { display: none; }
+.sans-simulation > .segmented, .sans-simulation > .row, .sans-simulation > .stats { display: none; }
+.deps { display: flex; flex-direction: column; gap: 10px; }
+.deps p { margin: 0; }
+.deps-graphe { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.deps-traits { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.deps-traits path, .deps-legende path { fill: none; stroke: var(--acier); stroke-width: 1.4; }
+.deps-traits path.estime, .deps-legende path.estime { stroke-dasharray: 4 3; }
+.deps-traits path.active, .deps-legende path.active { stroke: var(--crise); }
+.deps-rang { position: relative; display: flex; justify-content: space-between; gap: 6px; margin-bottom: 18px; }
+.deps-rang:has(.centre) { justify-content: center; }
+.deps-rang:last-child { margin-bottom: 0; }
+.deps-graphe > p.micro { margin-bottom: -2px; }
+.deps-noeud {
+  position: relative; flex: 1 1 0; min-width: 0; max-width: 170px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  font: inherit; color: var(--texte); background: rgba(255, 255, 255, 0.85); border: 1px solid var(--brume);
+  border-radius: 10px; padding: 5px 6px; cursor: pointer; margin: 0 auto;
+}
+.deps-noeud:hover { border-color: rgba(66, 66, 66, 0.35); }
+.deps-noeud .deps-nom { font-size: 12px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deps-noeud.panne .deps-nom::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--crise);
+  margin-right: 4px; vertical-align: middle;
+}
+.deps-noeud.centre { flex: none; width: 190px; max-width: none; background: var(--graphite); color: var(--blanc); border-color: var(--graphite); cursor: default; }
+.deps-vide { border: 1px dashed var(--brume); border-radius: 10px; padding: 6px 10px; text-align: center; margin-bottom: 18px !important; }
+.deps-noms { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; }
+.deps-noms[hidden] { display: none; }
+.deps-noms p { width: 100%; }
+.deps-legende { display: flex; gap: 12px; flex-wrap: wrap; }
+.deps-legende span { display: inline-flex; align-items: center; gap: 5px; }
+.deps-liste { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--brume); padding-top: 10px; }
+.deps-lien { display: flex; flex-direction: column; gap: 1px; font-size: 12px; }
+.deps-lien .lien-site { font-size: 12px; text-align: left; }
+.deps-plus { display: flex; flex-direction: column; gap: 8px; }
+.deps-plus summary { cursor: pointer; }
+/* rien ne défile : un repère hors écran amené à la vue (focus) décalait toute la carte */
+html, body, #map { overflow: clip !important; }

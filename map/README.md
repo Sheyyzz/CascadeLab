@@ -195,3 +195,28 @@ l'attaque, les alertes et le résumé du copilote SOC. La carte et la frise mont
 la cascade déclenchée par l'attaque (dernière simulation). L'adresse garde le mode
 (`#cyber`) et, tant que l'onglet est ouvert, la page relit `cyber.json` toutes les
 5 s et se recharge quand le pont lance une nouvelle cascade.
+
+## Pannes multiples, dépendances et fiche compacte
+
+Maquette Figma : section « Pannes multiples et graphe de dépendances ».
+
+- **Sites en panne** (onglet Scénario) : un tag par site, avec son décalage et sa durée.
+  Liste vide = poste électrique le plus relié (auto), comme avant. Clic sur un tag : décalage
+  par pas de 5 min et remise en service (durée par défaut, ElCom pour un poste, ou saisie).
+  Chaque tag devient une panne de départ (`failures` avec `at_min` et `duration_min`) ; en
+  événement local, chaque tag est le centre d'un événement. Les tags sont gardés le temps de
+  la session (ils restent après « Lancer »).
+- **Sur la carte** : clic droit sur un site (ajouter, ajouter avec un décalage, voir ses
+  dépendances, ouvrir la fiche) ; Maj + clic pour ajouter ou retirer ; interrupteur
+  « Sélectionner sur la carte » (curseur viseur, bandeau, Échap ou Terminer). Sites choisis :
+  double anneau graphite (couleur de la panne de départ) et étiquette « Panne · +15 min ».
+- **Onglet Liens** (colonne droite) : avec un site sélectionné, son graphe amont/aval sur un
+  niveau (au-delà de 4 voisins, regroupés par type), puis ses liens avec origine, règle et
+  source. Trait plein = donnée, pointillé = estimé, orange = activé par la simulation. Seuls
+  les nœuds et liens du modèle sont montrés (pas de lien poste → poste). Sans sélection :
+  liens activés, comme avant. Sans simulation, la colonne n'apparaît que pour les dépendances.
+- **Chronologie** : une panne de départ décalée a sa propre étape (« Panne de départ
+  décalée ») ; « N sites en panne initiale » quand plusieurs tombent ensemble.
+- **Fiche compacte** : nom et état, panne (début → retour), habitants desservis, amont s'il
+  y en a, aval résumé par type ; le reste replié dans « Détails » ; liens « Dépendances › » et
+  « Ajouter aux pannes ».
