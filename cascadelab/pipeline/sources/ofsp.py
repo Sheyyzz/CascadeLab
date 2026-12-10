@@ -80,12 +80,16 @@ def _title_fr(resource: dict[str, Any]) -> str:
 
 
 def latest_dataset(packages: list[dict[str, Any]], prefix: str) -> dict[str, Any]:
-    """Jeu le plus récent : suffixe d'année le plus grand dans le nom du jeu."""
+    """Jeu le plus récent : année la plus grande à la fin du nom du jeu.
+
+    Les premiers jeux couvrent deux années (« …-20082009 ») : on lit les 4 derniers
+    chiffres, sinon « 20082009 » passerait devant « 2024 ».
+    """
     years = {}
     for p in packages:
         suffix = p.get("name", "").removeprefix(prefix)
         if p.get("name", "").startswith(prefix) and suffix.isdigit():
-            years[int(suffix)] = p
+            years[int(suffix[-4:])] = p
     if not years:
         raise ValueError(f"Aucun jeu « {prefix}<année> » trouvé sur opendata.swiss")
     return years[max(years)]

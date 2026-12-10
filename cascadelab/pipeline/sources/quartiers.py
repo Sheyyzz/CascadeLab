@@ -163,6 +163,10 @@ def abbreviations(quarters: set[str]) -> dict[str, str]:
 def name_by_quarter(nodes: list[Node], raw_dir: Path) -> list[Node]:
     """Ajoute à chaque site (sauf hectares) `quartier`, `code`, `nom` et `nom_origine`."""
     path = raw_dir / RAW_FILE
+    if not path.exists():
+        log.warning(
+            "Quartiers OSM absents (%s) : sites « hors quartier ». Lancer fetch en ligne.", path
+        )
     places = load_places(json.loads(path.read_text("utf-8"))) if path.exists() else []
     sites = sorted((n for n in nodes if n.kind != "hectare"), key=lambda n: n.id)
     quarter = {n.id: quarter_of(n.lon, n.lat, places) or HORS_QUARTIER for n in sites}
