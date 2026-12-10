@@ -284,6 +284,10 @@ def _pont_une_fois(city: str | None, zone: str | None, deja: set[str]) -> set[st
     if nom is None and precedent.exists():  # garder le nom du dernier scénario cyber
         etat["scenario"] = json.loads(precedent.read_text("utf-8")).get("scenario")
     precedent.write_text(json.dumps(etat, ensure_ascii=False), "utf-8")
+    if nom is not None:  # briefing de la cascade, avec la cible compromise
+        from cascadelab.ai.briefing import ecrire, rediger
+
+        ecrire(dossier, rediger(dossier))
     return set(comp)
 
 
@@ -412,4 +416,16 @@ def demo(
         copilote(test_injection=False)
     except typer.Exit:
         typer.echo("Copilote ignoré (Ollama absent).")
+    from cascadelab.cli import briefing
+
+    try:  # note de crise de la cascade (LLM local s'il répond, sinon faits sans IA)
+        briefing(
+            city=city,
+            zone=zone,
+            sans_llm=False,
+            modele="qwen2.5:3b",
+            ollama="http://127.0.0.1:11434",
+        )
+    except typer.Exit:
+        typer.echo("Briefing ignoré (pas de cascade).")
     typer.echo("\nCarte, onglet Cyber range : cascadelab map, puis bouton « Cyber range »")

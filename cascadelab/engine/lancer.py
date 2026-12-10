@@ -63,6 +63,10 @@ def run_scenario(
         summary["people_affected"] = people
     folder = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
     write_map_summary(folder, summary)
+    # briefing sans IA, tout de suite (le LLM le réécrit à la demande : cascadelab briefing)
+    from cascadelab.ai.briefing import ecrire, rediger
+
+    ecrire(folder, rediger(folder))
     return Lancement(sc, impact, people, hectares, record, out)
 
 

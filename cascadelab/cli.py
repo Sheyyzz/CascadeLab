@@ -7,6 +7,7 @@
     cascadelab map --city lausanne           ouvre la carte du quartier (serveur local)
     cascadelab build --city lausanne         sites + liens estimés → graphe Parquet
     cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo, GNN à venir)
+    cascadelab briefing                      note de crise de la dernière simulation (LLM local)
     cascadelab cyber …                       cyber range isolé (voir cascadelab/cli_cyber.py)
 
 Les commandes marquées « à venir » seront remplies au fil des étapes du plan.
@@ -194,8 +195,19 @@ def carte(
         typer.echo(f"Scénario lancé depuis la carte : {res.record.run_id}")
         return {"run_id": res.record.run_id}
 
+    def rediger_briefing(body: dict) -> dict:
+        """Bouton « Rédiger » de la zone Briefing : LLM local, chiffres vérifiés."""
+        from cascadelab.ai.briefing import appel_ollama, ecrire, rediger
+
+        dossier = data_dir() / "processed" / slug / zone_slug
+        b = rediger(dossier, appel_ollama(), "qwen2.5:3b")
+        ecrire(dossier, b)
+        return {"methode": b["methode"], "message": b["message"]}
+
     try:
-        server = make_server(default_routes(data_dir()), port, simulate=lancer)
+        server = make_server(
+            default_routes(data_dir()), port, simulate=lancer, briefing=rediger_briefing
+        )
     except OSError as e:
         typer.echo(f"Port {port} occupé. Essayer : cascadelab map --port {port + 1}", err=True)
         raise typer.Exit(code=1) from e
@@ -325,6 +337,41 @@ def simulate(
             typer.echo(f"  DR {p['cumulative_risk']:5.2f}  L {p['likelihood']:.2f}  {chemin}")
     typer.echo(f"\nRun : {res.run_file} (version des données {res.record.data_version})")
     typer.echo(f"Sur la carte : cascadelab map --city {city_slug(conf)} --zone {zone}")
+
+
+@app.command()
+def briefing(
+    city: CityOpt = None,
+    zone: ZoneOpt = None,
+    sans_llm: Annotated[
+        bool, typer.Option("--sans-llm", help="Résumé sans IA (faits recopiés).")
+    ] = False,
+    modele: Annotated[str, typer.Option(help="Modèle Ollama.")] = "qwen2.5:3b",
+    ollama: Annotated[str, typer.Option(help="Adresse d'Ollama.")] = "http://127.0.0.1:11434",
+) -> None:
+    """Note de crise de la dernière simulation : faits du moteur + résumé du LLM local."""
+    from cascadelab.ai.briefing import appel_ollama, ecrire, rediger
+    from cascadelab.core.geo import resolve_zone
+    from cascadelab.pipeline.run import city_slug, data_dir
+
+    conf = load_city(city)
+    zone = _zone(conf, zone)
+    dossier = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
+    if not (dossier / "simulation.json").exists():
+        typer.echo("Pas de simulation : lancer d'abord cascadelab simulate <scénario>.", err=True)
+        raise typer.Exit(code=1)
+    appel = None if sans_llm else appel_ollama(ollama, modele)
+    b = rediger(dossier, appel, modele)
+    out = ecrire(dossier, b)
+    typer.echo(b["note"])
+    if b["message"]:
+        typer.echo(
+            f"\n{b['message']} Résumé sans IA gardé. Pour le LLM : "
+            f"docker compose --profile ai up -d, puis "
+            f"docker compose exec ollama ollama pull {modele}",
+            err=True,
+        )
+    typer.echo(f"\nÉcrit : {out} (zone Briefing de la carte)")
 
 
 if __name__ == "__main__":

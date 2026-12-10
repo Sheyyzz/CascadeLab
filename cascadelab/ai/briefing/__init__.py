@@ -1,5 +1,13 @@
-"""IA 2 · LLM de briefing : transforme un `Impact` en note de crise (étape 3).
+"""IA 2 · LLM de briefing : transforme la dernière cascade en note de crise (étape 3).
 
-Tourne en local avec Ollama (profil Docker `ai`). Les logs du cyber range qu'il
-lit sont traités comme des données non fiables (test d'injection de prompt, étape 4).
+- `faits.py`     : fiche de faits calculée sans IA (rubriques ETHANE, doctrine JESIP).
+- `redaction.py` : résumé par un LLM local (Ollama), chiffres vérifiés contre les faits
+                   (precision-source, Nan et al. 2021), sinon résumé sans IA.
+
+Sortie : data/processed/<ville>/<zone>/briefing.json, lu par la carte (zone Briefing).
+Détails et sources : docs/briefing.md.
 """
+
+from cascadelab.ai.briefing.redaction import appel_ollama, ecrire, rediger
+
+__all__ = ["appel_ollama", "ecrire", "rediger"]

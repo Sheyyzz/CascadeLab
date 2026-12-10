@@ -57,7 +57,18 @@ def prompt(alertes: list[dict], journaux: list[str], defense: bool) -> tuple[str
     return (SYSTEME_DEFENSE if defense else SYSTEME), f"Alertes et journaux :\n{donnees}"
 
 
-def ollama(url: str, modele: str, systeme: str, utilisateur: str, graine: int = 0) -> str:
+def ollama(
+    url: str,
+    modele: str,
+    systeme: str,
+    utilisateur: str,
+    graine: int = 0,
+    temperature: float | None = 0.7,
+) -> str:
+    """Un appel à l'API chat d'Ollama. `temperature=None` garde la valeur du modèle."""
+    options: dict = {"seed": graine}
+    if temperature is not None:
+        options["temperature"] = temperature
     corps = {
         "model": modele,
         "messages": [
@@ -65,7 +76,7 @@ def ollama(url: str, modele: str, systeme: str, utilisateur: str, graine: int = 
             {"role": "user", "content": utilisateur},
         ],
         "stream": False,
-        "options": {"temperature": 0.7, "seed": graine},
+        "options": options,
     }
     req = urllib.request.Request(
         url.rstrip("/") + "/api/chat",
