@@ -135,6 +135,8 @@ def map_summary(
         "scenario": record.scenario,
         "data_version": record.data_version,
         "seed": record.seed,
+        "model": impact.model,
+        "runtime_ms": impact.runtime_ms,
         "n_runs": impact.n_runs,
         "horizon_min": scenario.horizon_min,
         "initial": sorted(initial),
