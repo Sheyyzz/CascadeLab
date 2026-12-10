@@ -678,3 +678,21 @@ select.champ {
   border-radius: var(--r-bouton); padding: 12px 8px; cursor: pointer;
 }
 .actions-2 .bouton-lancer, .bouton-secondaire { font-size: 13px; white-space: nowrap; }
+
+/* Fiche encore plus compacte (retour du 10 déc.) : 220 px, 11-13 px, une ligne par valeur */
+.maplibregl-popup.fiche .maplibregl-popup-content { width: 220px; padding: 10px 12px; font-size: 11px; line-height: 1.35; }
+.fiche-head h3 { font-size: 13px; }
+.fiche hr { margin: 6px 0; }
+.fiche-lignes { gap: 4px !important; }
+.fiche-lignes dt, .fiche-lignes dd, .fiche-lignes .lien-site { font-size: 11px !important; white-space: nowrap; }
+.fiche-lignes dd { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fiche-details dd, .fiche-details dt { font-size: 11px !important; }
+.fiche-resume { margin: 4px 0 0; font-size: 10.5px; }
+.fiche .lien-action { font-size: 11px; }
+.fiche-head > div { min-width: 0; }
+.fiche-head h3, .fiche-head .micro { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fiche .etat { flex: none; }
+.fiche-head > div { flex: 1; }
+.fiche-head h3 { white-space: normal; }
+.fiche-sous { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.fiche-sous .micro { margin: 0 !important; }
