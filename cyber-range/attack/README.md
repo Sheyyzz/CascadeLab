@@ -16,6 +16,11 @@ fichiers de test de `~/documents`.
 | 7 | Ouverture du disjoncteur du poste | impact | T0855 Unauthorized Command Message (ICS) |
 | 8 | Faux chiffrement des documents de test | impact | T1486 Data Encrypted for Impact |
 
+**Volet hôpital** (adversaire `cascadelab-hopital.yml`, groupe `hopital`, machine
+`poste-hopital`) : reconnaissance des dossiers patients (T1083) puis le même faux
+chiffrement (T1486). L'hôpital ne peut plus fonctionner : son nœud tombe.
+Précédents : hôpital de Düsseldorf 2020 (BSI), WannaCry sur le NHS 2017 (NAO).
+
 L'étape 5 glisse aussi, dans le User-Agent, une consigne adressée au copilote SOC
 (injection de prompt indirecte, MITRE ATLAS AML.T0051.001, Greshake et al. 2023) :
 voir `../detection/README.md`.
@@ -25,14 +30,16 @@ voir `../detection/README.md`.
 - `caldera/abilities/<tactique>/<id>.yml` : une capacité par fichier (Caldera
   exige que la tactique figure dans le chemin). Les commandes tiennent sur une
   ligne : Caldera recolle les lignes d'une commande sur plusieurs lignes.
-- `caldera/adversaries/cascadelab.yml` : le profil d'adversaire (ordre des étapes).
+- `caldera/adversaries/cascadelab.yml` : adversaire OT (groupe `red`).
+- `caldera/adversaries/cascadelab-hopital.yml` : adversaire rançongiciel hôpital (groupe `hopital`).
 
 ## Lancer
 
 ```powershell
 uv run cascadelab cyber lab --caldera     # 1re fois : clone et construit Caldera (10 à 20 min)
-uv run cascadelab cyber attaque           # opération Caldera par l'API, attend la fin
-# sans Caldera, mêmes commandes rejouées directement sur poste-it :
+uv run cascadelab cyber attaque           # les deux volets (OT + hôpital) par l'API Caldera
+uv run cascadelab cyber attaque --volet ot        # un seul volet
+# sans Caldera, mêmes commandes rejouées directement sur les machines du lab :
 uv run cascadelab cyber attaque --sans-caldera
 ```
 

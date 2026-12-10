@@ -1,0 +1,25 @@
+id: hopital-rancongiciel
+nom: Hôpital (rançongiciel)
+description: >-
+  Poste administratif d'un hôpital, chiffré par un rançongiciel après le pivot
+  depuis l'informatique communale (les deux sont sur le réseau IT du lab). Quand
+  le système de gestion est chiffré, l'hôpital ne peut plus fonctionner : son
+  nœud tombe. Précédents documentés : hôpital universitaire de Düsseldorf,
+  septembre 2020, service d'urgence dérouté pendant le chiffrement (BSI) ;
+  WannaCry sur le NHS britannique, mai 2017, rendez-vous et interventions
+  annulés (National Audit Office, « Investigation: WannaCry cyber attack and the
+  NHS », 2017). Chiffrement du lab : faux, base64 réversible (voir ../README.md).
+protocol: it
+hosts:
+  poste-hopital: 10.10.0.11
+
+# L'hôpital le plus relié de la zone (sélecteur, comme les scénarios). Quand le
+# rançongiciel est confirmé (Wazuh), ce nœud tombe et la cascade suit.
+graph_nodes:
+  - select: {layer: sante_secours, kind: hospital}
+    pick: most_connected
+    effect: failure
+
+detection:
+  sources: [wazuh]
+  min_severity: high

@@ -68,7 +68,7 @@ CascadeLab/
 │   │   └── dependencies/    liens estimés automatiquement par règles
 │   ├── graph/               stockage : export Parquet ou Neo4j
 │   ├── engine/              Monte-Carlo, interface commune avec le GNN, runs rejouables
-│   ├── ai/gnn/              IA 1
+│   ├── ai/gnn/              IA 1 : GNN rapide (docs/gnn.md)
 │   ├── ai/briefing/         IA 2 (Ollama local)
 │   ├── bridge/              alertes du lab → panne dans le graphe
 │   ├── api/                 API HTTP (étape 4)
@@ -124,6 +124,11 @@ Sans `--zone`, `liens`, `build`, `simulate` et `map` reprennent la zone du derni
 
 Démo de fin d'étape 2 (cascade sur toute la ville, personnes touchées), pas à pas :
 [docs/demo-etape2.md](docs/demo-etape2.md).
+
+GNN rapide (IA 1, étape 3) : `uv run cascadelab gnn entrainer` apprend à imiter le
+Monte-Carlo sur des milliers de pannes simulées, puis `simulate --model gnn` ou
+l'onglet Scénario de la carte (« 4 · Moteur ») répondent en moins d'une
+milliseconde. Méthode, sources et mesures : [docs/gnn.md](docs/gnn.md).
 
 LLM de briefing (étape 3, IA 2) : chaque simulation écrit une note de crise sans IA
 (faits du moteur, rubriques ETHANE) ; `uv run cascadelab briefing` fait écrire le

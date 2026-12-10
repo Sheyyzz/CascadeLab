@@ -667,6 +667,8 @@ html, body, #map { overflow: clip !important; }
 .champs-2 { margin-top: 6px; }
 .champ-liste { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .champ-liste .etape-titre { margin-top: 0 !important; }
+.champ-liste[hidden], .champs-2[hidden] { display: none; }
+.scenario-form > .champ-liste { margin-top: 10px; }
 select.champ {
   appearance: none; -moz-appearance: none; cursor: pointer; padding: 9px 30px 9px 12px; border-radius: 12px;
   border-color: transparent;

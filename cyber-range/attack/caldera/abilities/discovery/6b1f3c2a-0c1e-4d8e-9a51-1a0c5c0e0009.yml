@@ -1,0 +1,13 @@
+# Étape de la chaîne d'attaque CascadeLab (format Caldera 5, voir ../../README.md).
+# Volet hôpital : reconnaissance des dossiers patients avant le chiffrement.
+- id: 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0009
+  name: 1 · Dossiers patients de l'hôpital
+  description: Parcourt le poste administratif à la recherche des dossiers patients.
+  tactic: discovery
+  technique:
+    attack_id: T1083
+    name: File and Directory Discovery
+  platforms:
+    linux:
+      sh:
+        command: ls -la ~/documents

@@ -38,16 +38,33 @@ def run_scenario(
     graph: Any,
     runs: int | None = None,
     seed: int | None = None,
+    model: str = "monte_carlo",
 ) -> Lancement:
     """Simule `raw` sur `graph` et écrit le run (data/runs/) et simulation.json.
 
-    Lève ValueError si le scénario est invalide (sélecteur sans site, etc.).
+    `model` : monte_carlo, ou gnn (réseau entraîné par `cascadelab gnn entrainer`).
+    Lève ValueError si le scénario est invalide (sélecteur sans site, etc.),
+    FileNotFoundError si le GNN n'est pas encore entraîné.
     """
     repair = load_repair_defaults(load_repair_conf(), str(conf.get("country", "")))
     sc = scenario_from_dict(
         raw, graph.nodes, graph.dependencies, {"n_runs": runs, "seed": seed}, repair
     )
-    impact = MonteCarloModel(graph.nodes, graph.dependencies, load_impact_conf()).simulate(sc)
+    folder = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
+    if model == "gnn":
+        from cascadelab.ai.gnn.modele import GnnModel, chemin_modele
+
+        try:
+            moteur = GnnModel(graph.nodes, graph.dependencies, chemin_modele(folder), graph.version)
+        except FileNotFoundError as e:
+            raise ValueError(
+                "GNN pas encore entraîné pour cette zone : lancer « cascadelab gnn entrainer »."
+            ) from e
+    elif model == "monte_carlo":
+        moteur = MonteCarloModel(graph.nodes, graph.dependencies, load_impact_conf())
+    else:
+        raise ValueError(f"Modèle inconnu : {model!r} (monte_carlo ou gnn).")
+    impact = moteur.simulate(sc)
     people = people_affected(graph.nodes, impact.failure_probability)
     impact.people_affected = people["max"]
     record, out = save_run(
@@ -61,7 +78,6 @@ def run_scenario(
     summary = map_summary(record, sc, impact, graph.dependencies)
     if hectares:
         summary["people_affected"] = people
-    folder = data_dir() / "processed" / city_slug(conf) / resolve_zone(conf, zone).slug
     write_map_summary(folder, summary)
     # briefing sans IA, tout de suite (le LLM le réécrit à la demande : cascadelab briefing)
     from cascadelab.ai.briefing import ecrire, rediger
@@ -73,6 +89,7 @@ def run_scenario(
 # Champs acceptés depuis la carte (le reste est ignoré : ville et zone sont celles
 # servies par `cascadelab map`).
 MAP_KEYS = ("name", "state", "failures", "events", "n_runs", "horizon_min", "seed")
+MODELES = ("monte_carlo", "gnn")
 MAX_RUNS = 10_000
 
 
@@ -90,3 +107,11 @@ def scenario_from_map(body: Any) -> dict[str, Any]:
         raise ValueError(f"Nombre de tirages entre 1 et {MAX_RUNS}.")
     raw["n_runs"] = n
     return raw
+
+
+def model_from_map(body: Any) -> str:
+    """Moteur choisi dans l'onglet Scénario (Monte-Carlo par défaut)."""
+    model = str(body.get("model") or "monte_carlo") if isinstance(body, dict) else "monte_carlo"
+    if model not in MODELES:
+        raise ValueError(f"Modèle inconnu : {model!r} (monte_carlo ou gnn).")
+    return model

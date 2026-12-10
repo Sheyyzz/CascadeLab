@@ -181,3 +181,16 @@ def test_cascade_du_cyber_range_nomme_la_cible(tmp_path, monkeypatch):
     t = [f["texte"] for f in b["faits"] if f["rubrique"] == "T"]
     assert t and "Cyberattaque émulée" in t[0] and "Poste électrique (Modbus)" in t[0]
     assert "suricata" in t[0]
+
+
+def test_briefing_d_une_prediction_du_gnn(tmp_path, monkeypatch):
+    """Le GNN ne donne ni tirages ni instants : le briefing le dit, sans chiffre inventé."""
+    _, dossier = _zone(tmp_path, monkeypatch)
+    sim = json.loads((dossier / "simulation.json").read_text("utf-8"))
+    sim.update(model="gnn", n_runs=None)
+    for s in sim["sites"].values():
+        s.update(t_min=None, r_min=None)
+    (dossier / "simulation.json").write_text(json.dumps(sim), "utf-8")
+    b = rediger(dossier)
+    textes = " ".join(f["texte"] for f in b["faits"])
+    assert "GNN" in textes and "sans retour" not in textes and "Monte-Carlo de" not in textes

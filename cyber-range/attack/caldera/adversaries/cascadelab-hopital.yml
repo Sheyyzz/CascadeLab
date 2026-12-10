@@ -1,0 +1,12 @@
+# Profil d'adversaire Caldera : rançongiciel sur le poste administratif de
+# l'hôpital (pivot depuis l'IT communal). Réutilise l'étape de faux chiffrement
+# de l'adversaire principal (id ...0008).
+id: 3e2c7a10-5b7d-4f0e-8c1a-0c5cade1ab02
+name: CascadeLab · Rançongiciel hôpital
+description: >-
+  Depuis le réseau IT, reconnaissance puis faux chiffrement des dossiers
+  patients du poste administratif de l'hôpital. L'hôpital ne peut plus
+  fonctionner : son nœud tombe dans le graphe.
+atomic_ordering:
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0009
+  - 6b1f3c2a-0c1e-4d8e-9a51-1a0c5c0e0008

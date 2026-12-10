@@ -15,6 +15,7 @@ from typing import Annotated
 
 import typer
 
+from cascadelab.bridge.attaque import ADVERSAIRE, ADVERSAIRE_HOPITAL
 from cascadelab.bridge.cibles import LAB, charger_cibles
 from cascadelab.core.config import ROOT
 
@@ -122,53 +123,76 @@ def etat() -> None:
         typer.echo(f"  {c.id:<26} {', '.join(c.hosts):<20} → {noeuds}")
 
 
+# Volets de l'attaque : (adversaire, groupe Caldera, machine du lab, utilisateur).
+VOLETS = {
+    "ot": (ADVERSAIRE, "red", "poste-it", "employe"),
+    "hopital": (ADVERSAIRE_HOPITAL, "hopital", "poste-hopital", "secretariat"),
+}
+
+
+def _exec_sur(machine: str, utilisateur: str):
+    """Renvoie un `executer(commande)` qui joue sur la machine du lab via docker exec."""
+
+    def executer(commande: str) -> tuple[int, str]:
+        r = subprocess.run(
+            [
+                "docker",
+                "compose",
+                "-f",
+                str(COMPOSE),
+                "exec",
+                "-T",
+                "-u",
+                utilisateur,
+                machine,
+                "sh",
+                "-c",
+                commande,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        return r.returncode, (r.stdout + r.stderr).strip()
+
+    return executer
+
+
 @app.command()
 def attaque(
+    volet: Annotated[str, typer.Option(help="ot, hopital, ou tout (les deux volets).")] = "tout",
     sans_caldera: Annotated[
-        bool, typer.Option(help="Rejoue les mêmes étapes directement sur poste-it.")
+        bool, typer.Option(help="Rejoue les étapes directement sur les machines du lab.")
     ] = False,
     caldera: Annotated[str, typer.Option(help="Adresse de Caldera.")] = "http://127.0.0.1:8888",
     cle: Annotated[str, typer.Option(help="Clé API rouge de Caldera (--insecure).")] = "ADMIN123",
 ) -> None:
-    """Joue l'attaque émulée : poste IT → IHM SCADA → commandes Modbus → faux chiffrement."""
+    """Joue l'attaque émulée : IT communal → SCADA → Modbus, et rançongiciel sur l'hôpital."""
     from cascadelab.bridge.attaque import lancer_caldera, rejouer
 
+    if volet not in (*VOLETS, "tout"):
+        typer.echo(f"Volet inconnu : {volet} (ot, hopital, tout).", err=True)
+        raise typer.Exit(code=1)
     journal = SORTIES / "attaque.jsonl"
-    if sans_caldera:
-
-        def executer(commande: str) -> tuple[int, str]:
-            r = subprocess.run(
-                [
-                    "docker",
-                    "compose",
-                    "-f",
-                    str(COMPOSE),
-                    "exec",
-                    "-T",
-                    "-u",
-                    "employe",
-                    "poste-it",
-                    "sh",
-                    "-c",
-                    commande,
-                ],
-                capture_output=True,
-                text=True,
-            )
-            return r.returncode, (r.stdout + r.stderr).strip()
-
-        etapes = rejouer(executer, journal)
-    else:
-        try:
-            etapes = lancer_caldera(caldera, cle, journal)
-        except OSError as e:
-            typer.echo(
-                f"Caldera injoignable ({e}). Lancer : cascadelab cyber lab --caldera", err=True
-            )
-            raise typer.Exit(code=1) from e
-    for e in etapes:
-        typer.echo(f"{e['technique']['attack_id']:<10} {e['statut']:<12} {e['name']}")
-    typer.echo(f"Journal : {journal.relative_to(ROOT)}")
+    volets = list(VOLETS) if volet == "tout" else [volet]
+    etapes = []
+    for v in volets:
+        adversaire, groupe, machine, utilisateur = VOLETS[v]
+        if len(volets) > 1:
+            typer.echo(f"\n— Volet {v} ({machine}) —")
+        if sans_caldera:
+            etapes_v = rejouer(_exec_sur(machine, utilisateur), journal, adversaire)
+        else:
+            try:
+                etapes_v = lancer_caldera(caldera, cle, journal, adversaire, groupe)
+            except OSError as e:
+                typer.echo(
+                    f"Caldera injoignable ({e}). Lancer : cascadelab cyber lab --caldera", err=True
+                )
+                raise typer.Exit(code=1) from e
+        for e in etapes_v:
+            typer.echo(f"{e['technique']['attack_id']:<10} {e['statut']:<12} {e['name']}")
+        etapes += etapes_v
+    typer.echo(f"\nJournal : {journal.relative_to(ROOT)}")
 
 
 def _detecter_ml(cibles) -> None:

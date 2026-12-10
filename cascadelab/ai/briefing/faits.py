@@ -233,11 +233,12 @@ def faits(zone: dict[str, Any]) -> list[dict[str, str]]:
                 f"{_nom(sites.get(i, {'id': i}))} : durée de panne inconnue, en panne jusqu'à "
                 f"la fin de la simulation (T + {duree(sim.get('horizon_min', 1440))}).",
             )
+    gnn = sim.get("model") == "gnn"  # le GNN prédit les pannes, pas les instants
     sans_retour = [i for i in touches if etat[i].get("r_min") is None]
-    if touches and not sans_retour:
+    if not gnn and touches and not sans_retour:
         fin = max(etat[i]["r_min"] for i in touches)
         f("H", f"Tous les sites touchés sont revenus à T + {duree(fin)} (médiane).")
-    elif sans_retour:
+    elif not gnn and sans_retour:
         f("H", f"Sites touchés sans retour avant la fin de la simulation : {len(sans_retour)}.")
 
     # A · accès
@@ -268,9 +269,13 @@ def faits(zone: dict[str, Any]) -> list[dict[str, str]]:
     )
 
     # Limites
+    if gnn:
+        moteur = "prédiction du GNN rapide (approximation du Monte-Carlo, sans instants de panne)"
+    else:
+        moteur = f"Monte-Carlo de {entier(sim['n_runs'])} tirages, graine {sim.get('seed')}"
     f(
         "limites",
         f"Liens entre sites estimés par règles (Mühlhofer et al. 2023), pas le réseau réel ; "
-        f"Monte-Carlo de {entier(sim['n_runs'])} tirages, graine {sim.get('seed')}.",
+        f"{moteur}.",
     )
     return out

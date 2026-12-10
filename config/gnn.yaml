@@ -1,0 +1,18 @@
+# Réglages du GNN (cascadelab gnn entrainer), docs/gnn.md.
+# Valeurs de PowerGraph : Varbella et al. (2024), NeurIPS Datasets and Benchmarks,
+# § 4 « Experimental Setting », https://arxiv.org/abs/2402.02827
+couches: [1, 2, 3]          # grille sur le nombre de couches de passage de messages
+neurones: [8, 16, 32]       # grille sur la largeur cachée
+epoques: 50
+lot: 32                     # lots de 32 pour les tâches au niveau des nœuds
+taux: 0.001                 # Adam, taux initial
+decoupage: [0.85, 0.05, 0.10]   # entraînement / validation / test
+# ReduceLROnPlateau : PowerGraph réduit le taux quand la validation stagne ;
+# facteur et patience = valeurs par défaut de PyTorch.
+facteur: 0.1
+patience: 10
+# Taille de la liste de pannes N-2 (libre dans PowerGraph : « we define the size of
+# the outage list »). Budget de calcul, pas un paramètre du modèle.
+n_paires: 1000
+n_tirages: 1000             # tirages Monte-Carlo par scénario si des liens ont p < 1
+graine: 42

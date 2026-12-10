@@ -78,6 +78,11 @@ const STATES = [
 ];
 // Modes de panne du moteur (Rinaldi et al. 2001)
 const MODES = { initiale: "panne de départ", cascade: "par cascade", cause_commune: "événement local" };
+// moteur de la dernière simulation : Monte-Carlo, ou GNN (cascadelab gnn entrainer)
+const moteurTexte = (sim) => {
+  const ms = sim.runtime_ms != null ? ` · ${sim.runtime_ms < 10 ? sim.runtime_ms.toFixed(1) : fmt(Math.round(sim.runtime_ms))} ms` : "";
+  return sim.model === "gnn" ? `GNN${ms}` : `Monte-Carlo · ${fmt(sim.n_runs ?? 0)} tirages${ms}`;
+};
 let SIM = null; // dernière simulation (simulation.json), ou null
 let T_NOW = null; // instant choisi sur la frise, en minutes depuis T0 (null : pas de frise)
 let hectareOf = new Map(); // id → propriétés des hectares de population
@@ -428,7 +433,9 @@ function buildFiche(f, links) {
     const v = `${duree(sim.t_min ?? 0)} → ${fin}${sim.p < 1 ? ` · ${pct(sim.p)}` : ""}`;
     const span = el("span", null, v);
     span.title =
-      `${capitalize(MODES[sim.mode] ?? sim.mode)} · en panne dans ${pct(sim.p)} des ${fmt(SIM.n_runs)} tirages` +
+      (SIM.model === "gnn"
+        ? `${capitalize(MODES[sim.mode] ?? sim.mode)} · probabilité prédite par le GNN : ${pct(sim.p)}`
+        : `${capitalize(MODES[sim.mode] ?? sim.mode)} · en panne dans ${pct(sim.p)} des ${fmt(SIM.n_runs)} tirages`) +
       (sim.r_min == null ? " · pas de retour connu avant l'horizon" : "");
     ligne("Panne", span);
   } else if (SIM) ligne("Panne", "reste en marche", true);
@@ -1623,6 +1630,7 @@ function renderDonnees({ points, deps, meta, dates, version }) {
     ["Sites", `cascadelab fetch · ${dateFr(dates.nodes)}`],
     ["Liens", rules.size ? `cascadelab liens · ${dateFr(dates.liens)}` : "–"],
     ["Simulation", SIM ? `${SIM.scenario} · ${dateFr(runDate(SIM.run_id))}` : "–"],
+    ["Moteur", SIM ? moteurTexte(SIM) : "–"],
   ];
   $("donnees-version-id").textContent = version ?? "";
   const dl = $("donnees-version");
@@ -1767,6 +1775,21 @@ function renderScenario(features, city, zone) {
   ligne3.append(dureeW, tiragesW);
   form.append(ligne3);
 
+  // 4. moteur : Monte-Carlo (exact, plus lent) ou GNN (prédiction rapide, pannes de sites seulement)
+  const [moteurW, moteur] = liste(
+    "4 · Moteur",
+    [["monte_carlo", "Monte-Carlo"], ["gnn", "GNN (rapide)"]],
+    SIM?.model === "gnn" ? "gnn" : "monte_carlo",
+    "GNN : entraîné avec « cascadelab gnn entrainer ». Il prédit les sites touchés, sans délai ni retour, et ne prend pas les événements locaux.",
+  );
+  // le GNN ne tire rien et ne calcule pas de remise en service : durée et tirages masqués
+  const syncMoteur = () => {
+    ligne3.hidden = moteur.value === "gnn";
+  };
+  moteur.addEventListener("change", syncMoteur);
+  syncMoteur();
+  form.append(moteurW);
+
   // Réinitialiser · Lancer la simulation
   const actions = el("div", "actions-2");
   const reset = el("button", "bouton-secondaire", "Réinitialiser");
@@ -1778,6 +1801,8 @@ function renderScenario(features, city, zone) {
     if (PICK) setPick(false);
     dureeIn.value = "";
     tirages.value = "1000";
+    moteur.value = "monte_carlo";
+    syncMoteur();
     rayon.value = 150;
     types.querySelector(".tuile")?.click();
   });
@@ -1795,7 +1820,7 @@ function renderScenario(features, city, zone) {
       ? PANNES.map((p) => ({ select: { id: p.id }, at_min: p.at_min ?? 0, d: p.duration_min ?? defaut }))
       : [{ select: { layer: "energie", kind: "substation", pick: "most_connected" }, at_min: 0, d: defaut }];
     const avecDuree = (c) => (c.d ? { duration_min: c.d } : {});
-    const body = { n_runs: Number(tirages.value) || 1000, seed: 42, horizon_min: 1440 };
+    const body = { n_runs: Number(tirages.value) || 1000, seed: 42, horizon_min: 1440, model: moteur.value };
     if (type === "panne") {
       body.name = "carte-panne";
       body.failures = cibles.map((c) => ({ select: c.select, at_min: c.at_min, cause: "panne", ...avecDuree(c) }));
