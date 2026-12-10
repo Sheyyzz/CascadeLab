@@ -186,7 +186,7 @@ def test_fetch_appelle_overpass(data_dir, monkeypatch):
     monkeypatch.setattr("cascadelab.pipeline.sources.ofen.OfenSource.fetch", lambda self, req: None)
     monkeypatch.setattr("cascadelab.pipeline.sources.ofs.OfsSource.fetch", lambda self, req: None)
     monkeypatch.setattr("cascadelab.pipeline.sources.routes.fetch_roads", lambda *a: None)
-    monkeypatch.setattr("cascadelab.pipeline.sources.rues.fetch_streets", lambda *a: None)
+    monkeypatch.setattr("cascadelab.pipeline.sources.quartiers.fetch_places", lambda *a: None)
     monkeypatch.setattr("cascadelab.pipeline.sources.ofcom.OfcomSource.fetch", lambda s, r: None)
     monkeypatch.setattr("cascadelab.pipeline.sources.gtfs.GtfsSource.fetch", lambda self, req: None)
     report = fetch_city(load_city("lausanne"), "demo")
