@@ -312,7 +312,7 @@ function showTip(li, build) {
   }
   tip.replaceChildren(...build());
   tip.hidden = false;
-  const fiche = li.closest(".maplibregl-popup-content") ?? li;
+  const fiche = li.closest(".fiche") ?? li;
   const r = li.getBoundingClientRect();
   const f = fiche.getBoundingClientRect();
   const top = Math.max(8, Math.min(r.top - 6, window.innerHeight - tip.offsetHeight - 8));
@@ -393,7 +393,7 @@ function buildFiche(f, links) {
   const id = p.id;
   const group = groupOf(p);
   const state = STATES.find((s) => s.id === stateOf(f));
-  const root = el("div");
+  const root = el("div", "fiche fiche-colonne");
 
   const head = el("div", "fiche-head");
   const title = el("div");
@@ -508,16 +508,25 @@ function buildFiche(f, links) {
 
   root.append(el("hr"));
   const actions = el("div", "fiche-actions");
-  const deps = el("button", "lien-action", "Dépendances ›");
-  deps.addEventListener("click", () => showDeps(id, true));
   const pan = el("button", "lien-action", isPanne(id) ? "Retirer des pannes" : "Ajouter aux pannes");
   pan.addEventListener("click", () => {
     togglePanne(id);
     pan.textContent = isPanne(id) ? "Retirer des pannes" : "Ajouter aux pannes";
   });
-  actions.append(deps, pan);
+  actions.append(pan);
   root.append(actions);
   return root;
+}
+
+// Une ligne pour la bulle du site : panne (début → retour) ou état, et sites en aval
+function resumeBulle(f, links) {
+  const parts = [];
+  const sim = simOf(f);
+  if (sim && sim.p > 0) parts.push(`${duree(sim.t_min ?? 0)} → ${sim.r_min != null ? duree(sim.r_min) : "?"}`);
+  else parts.push(STATES.find((s) => s.id === stateOf(f)).label.toLowerCase());
+  const down = links ? links.list.filter((l) => l.properties.source === f.properties.id).length : 0;
+  if (down) parts.push(`${fmt(down)} en aval`);
+  return parts.join(" · ");
 }
 
 // Anneaux d'un repère choisi comme panne de départ, avec son décalage
@@ -2216,15 +2225,9 @@ async function main() {
 
   // Repères des sites
   let selected = null;
-  const popup = new maplibregl.Popup({
-    className: "fiche",
-    anchor: "left",
-    offset: [24, 0],
-    maxWidth: "none",
-    closeButton: false, // on ferme en cliquant sur la carte ou avec Échap
-    closeOnClick: false, // clic sur la carte : voir map.on("click") plus bas
-    focusAfterOpen: false, // sinon le premier lien prend le focus à l'ouverture de la fiche
-  });
+  // Au clic, l'étiquette du site s'ouvre en bulle (maquette Figma « Fiche de site ·
+  // 3 variantes discrètes », variante A) ; la fiche complète va dans la colonne de droite.
+  let bulle = null; // étiquette ouverte
   // Mises en avant : hectares de population (jusqu'au prochain clic sur la carte) et lien
   let cells = [];
   const setCellFilter = (ids) => {
@@ -2248,7 +2251,7 @@ async function main() {
     setKeys([key], true);
   };
   const clearAll = () => {
-    popup.remove();
+    closeSel();
     cells = [];
     setCellFilter(cells);
     setLinkHighlight(null);
@@ -2263,7 +2266,9 @@ async function main() {
       hideTagPop();
     }
   });
-  popup.on("close", () => {
+  function closeSel() {
+    if (selectedId == null && !bulle) return;
+    closeBulle();
     hideTip();
     selected?.classList.remove("selected");
     selected = null;
@@ -2272,7 +2277,40 @@ async function main() {
     restoreTemp();
     placeLabels();
     showDeps(null, false);
-  });
+  }
+  function closeBulle() {
+    if (!bulle) return;
+    const label = bulle;
+    bulle = null;
+    label.classList.remove("ouverte");
+    // le reste se replie (transition CSS), puis l'étiquette redevient un simple nom
+    setTimeout(() => {
+      if (label !== bulle) label.querySelector(".bulle-plus")?.remove();
+    }, 260);
+  }
+  function openBulle(label, f) {
+    if (!label) return;
+    if (bulle !== label) closeBulle();
+    bulle = label;
+    label.querySelector(".bulle-plus")?.remove();
+    const state = STATES.find((s) => s.id === stateOf(f));
+    label.style.setProperty("--etat", state.color);
+    const plus = el("span", "bulle-plus");
+    plus.append(el("span", "bulle-resume", resumeBulle(f, links)));
+    const ouvrir = el("button", "bulle-ouvrir", "›");
+    ouvrir.title = "Fiche et dépendances dans la colonne de droite";
+    ouvrir.setAttribute("aria-label", `Fiche de ${siteName(f.properties.id)}`);
+    plus.append(ouvrir);
+    label.append(plus);
+    // clic sur la bulle : fiche et dépendances dans la colonne de droite
+    label.onclick = (ev) => {
+      ev.stopPropagation();
+      if (bulle === label) showDeps(f.properties.id, true);
+    };
+    // laisser le navigateur poser l'état fermé avant d'animer l'ouverture
+    label.getBoundingClientRect();
+    requestAnimationFrame(() => label.classList.add("ouverte"));
+  }
   const allById = new Map(features.map((f) => [f.properties.id, f]));
   const markerOf = new Map(); // id → repère HTML (hors antennes regroupées)
   const pinOf = (id) => markerOf.get(id)?.pin ?? shownGrouped.get(id)?.getElement().querySelector(".pin") ?? null;
@@ -2282,13 +2320,13 @@ async function main() {
     selected = pinOf(selectedId);
     selected?.classList.add("selected");
     updateLinkFilters();
-    popup.setLngLat(f.geometry.coordinates).setDOMContent(buildFiche(f, links)).addTo(map);
+    openBulle(selected?.parentElement.querySelector(".pin-label"), f);
     showDeps(f.properties.id, false);
     placeLabels();
   }
   // centre de la partie visible de la carte (entre les panneaux), le site un peu à
   // gauche pour laisser la place à sa fiche
-  const offset = () => [(PADDING.left - PADDING.right) / 2 - 140, (PADDING.top - PADDING.bottom) / 2];
+  const offset = () => [(PADDING.left - PADDING.right) / 2 - 60, (PADDING.top - PADDING.bottom) / 2];
 
   // Clic sur un lieu, depuis n'importe quel panneau : fiche, carte centrée (grappe
   // dégroupée), liens amont et aval tracés, couche montrée si elle était masquée
@@ -2308,7 +2346,7 @@ async function main() {
   focusLink = (lid) => {
     const l = links?.list.find((x) => x.id === lid);
     if (!l) return;
-    popup.remove();
+    closeSel();
     cells = [];
     setCellFilter(cells);
     showTemp(allById.get(l.properties.source));
@@ -2321,7 +2359,7 @@ async function main() {
   focusCells = (ids, keep = false) => {
     if (!ids.length || !map.getSource("population")) return;
     hideStepPop(true);
-    if (!keep) popup.remove();
+    if (!keep) closeSel();
     setLinkHighlight(null);
     if (hiddenKeys.has("population")) {
       POP_ROW?.setOn(true);
@@ -2342,7 +2380,8 @@ async function main() {
     const pin = el("button", `pin ${state === "normal" ? "" : state} ${outside(f) ? "hors-zone" : ""}`.trim());
     pin.setAttribute("aria-label", `${name}, ${kindLabel(f.properties.kind)}`);
     pin.innerHTML = `<span class="halo"></span><span class="dot">${group.icon}</span>`;
-    const label = el("span", "pin-label", name);
+    const label = el("span", "pin-label");
+    label.append(el("span", "pin-nom", name));
     label.title = name;
     root.append(pin, label);
     pin.addEventListener("click", (ev) => {
@@ -2422,7 +2461,11 @@ async function main() {
         site.label.classList.add("off"); // nom au survol seulement
         site.root.classList.add("en-groupe");
         site.root.dataset.id = p.id;
-        if (selectedId === p.id) site.pin.classList.add("selected");
+        if (selectedId === p.id) {
+          site.pin.classList.add("selected");
+          selected = site.pin;
+          openBulle(site.label, f);
+        }
         root = site.root;
       }
       shownGrouped.set(key, new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(coords).addTo(map));
@@ -2482,7 +2525,7 @@ async function main() {
     box.replaceChildren();
     box.hidden = !id;
     $("cascade-liens").hidden = !!id;
-    if (id) box.append(buildDependances(id, links, allById));
+    if (id) box.append(buildFiche(allById.get(id), links), buildDependances(id, links, allById));
     if (!SIM) {
       // sans simulation, la colonne ne sert qu'aux dépendances
       col.classList.add("sans-simulation");
@@ -2559,7 +2602,7 @@ async function main() {
       shownGrouped.clear();
       map.getSource("groupes").setData(groupedData());
     }
-    if (!on && markers.some((m) => m.pin === selected && keys.includes(m.key))) popup.remove();
+    if (!on && markers.some((m) => m.pin === selected && keys.includes(m.key))) closeSel();
     placeLabels();
   };
 }
