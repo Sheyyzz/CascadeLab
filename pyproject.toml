@@ -10,6 +10,7 @@ dependencies = [
     "pyarrow>=15",   # export Parquet du graphe
     "pyyaml>=6.0",
     "scikit-learn>=1.4",
+    "scipy>=1.11",   # matrices creuses du GNN (déjà installé avec scikit-learn)
     "typer>=0.12",
 ]
 
@@ -18,7 +19,7 @@ dependencies = [
 pipeline = []   # étape 1 : osmnx / overpass, geopandas, gtfs-kit…
 graph = []      # neo4j (optionnel, plus tard)
 engine = []     # étape 2 : scipy si besoin
-ai = []         # étape 3 : torch, torch-geometric, ollama
+ai = []         # étape 3 : le GNN n'a besoin que de numpy et scipy
 api = []        # étape 4 : fastapi, uvicorn
 
 [project.scripts]

@@ -1,15 +1,14 @@
 """Commande unique `cascadelab` : pilote tout le projet sans manipulation manuelle.
 
-    cascadelab villes                        liste les villes configurées
-    cascadelab config --city geneve          affiche la configuration d'une ville
-    cascadelab fetch --city lausanne         sources → nettoyage → nodes.geojson
-    cascadelab liens --city lausanne         estime les liens entre sites → dependencies.geojson
-    cascadelab map --city lausanne           ouvre la carte du quartier (serveur local)
-    cascadelab build --city lausanne         sites + liens estimés → graphe Parquet
-    cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo, GNN à venir)
-    cascadelab cyber …                       cyber range isolé (voir cascadelab/cli_cyber.py)
-
-Les commandes marquées « à venir » seront remplies au fil des étapes du plan.
+cascadelab villes                        liste les villes configurées
+cascadelab config --city geneve          affiche la configuration d'une ville
+cascadelab fetch --city lausanne         sources → nettoyage → nodes.geojson
+cascadelab liens --city lausanne         estime les liens entre sites → dependencies.geojson
+cascadelab map --city lausanne           ouvre la carte du quartier (serveur local)
+cascadelab build --city lausanne         sites + liens estimés → graphe Parquet
+cascadelab simulate scenarios/x.yaml     lance un scénario (Monte-Carlo, ou --model gnn)
+cascadelab gnn entrainer                 entraîne le GNN rapide sur les simulations
+cascadelab cyber …                       cyber range isolé (voir cascadelab/cli_cyber.py)
 """
 
 from __future__ import annotations
@@ -22,17 +21,14 @@ import typer
 import yaml
 
 from cascadelab.cli_cyber import app as cyber_app
+from cascadelab.cli_gnn import app as gnn_app
 from cascadelab.core.config import available_cities, load_city
 
 CityOpt = Annotated[str | None, typer.Option(help="Nom de la ville (cities/<nom>.yaml).")]
 
 app = typer.Typer(help="CascadeLab : jumeau numérique et cascades entre infrastructures.")
 app.add_typer(cyber_app, name="cyber")
-
-
-def _a_venir(etape: str) -> None:
-    typer.echo(f"Pas encore implémenté ({etape}).", err=True)
-    raise typer.Exit(code=2)
+app.add_typer(gnn_app, name="gnn")
 
 
 @app.command()
@@ -186,11 +182,11 @@ def carte(
 
     def lancer(body: dict) -> dict:
         """Bouton « Lancer » de l'onglet Scénario : même calcul que `simulate`."""
-        from cascadelab.engine.lancer import run_scenario, scenario_from_map
+        from cascadelab.engine.lancer import model_from_map, run_scenario, scenario_from_map
         from cascadelab.graph.build import load_graph
 
         raw = {**scenario_from_map(body), "city": slug}
-        res = run_scenario(raw, conf, zone, load_graph(conf, zone))
+        res = run_scenario(raw, conf, zone, load_graph(conf, zone), model=model_from_map(body))
         typer.echo(f"Scénario lancé depuis la carte : {res.record.run_id}")
         return {"run_id": res.record.run_id}
 
@@ -243,7 +239,9 @@ def build(city: CityOpt = None, zone: ZoneOpt = None) -> None:
 @app.command()
 def simulate(
     scenario: Annotated[Path, typer.Argument(exists=True, help="Fichier scenarios/*.yaml.")],
-    model: Annotated[str, typer.Option(help="monte_carlo (gnn à l'étape 3).")] = "monte_carlo",
+    model: Annotated[
+        str, typer.Option(help="monte_carlo, ou gnn (après « cascadelab gnn entrainer »).")
+    ] = "monte_carlo",
     city: CityOpt = None,
     zone: ZoneOpt = None,
     runs: Annotated[int | None, typer.Option(help="Nombre de tirages (remplace n_runs).")] = None,
@@ -255,16 +253,14 @@ def simulate(
     from cascadelab.engine.scenario import load_scenario_file
     from cascadelab.pipeline.run import city_slug
 
-    if model != "monte_carlo":
-        _a_venir("étape 3 : GNN")
     raw = load_scenario_file(scenario)
     conf = load_city(city or raw.get("city"))
     zone = _zone(conf, zone)
     g = _graph_or_exit(conf, zone)
     try:
-        res = run_scenario(raw, conf, zone, g, runs, seed)
-    except ValueError as e:
-        typer.echo(f"Scénario invalide : {e}", err=True)
+        res = run_scenario(raw, conf, zone, g, runs, seed, model=model)
+    except (ValueError, KeyError) as e:
+        typer.echo(f"Impossible de lancer : {e}", err=True)
         raise typer.Exit(code=1) from e
     sc, impact, people, hectares = res.scenario, res.impact, res.people, res.hectares
 
@@ -272,10 +268,13 @@ def simulate(
         n.id: f"{n.attrs.get('nom') or n.name or n.id} ({n.attrs.get('code') or n.kind})"
         for n in g.nodes
     }
-    typer.echo(
-        f"{sc.name} · {impact.n_runs} tirages · graine {impact.seed} · "
-        f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"
-    )
+    if impact.model == "gnn":
+        typer.echo(f"{sc.name} · GNN · horizon {sc.horizon_min:g} min · {impact.runtime_ms:.1f} ms")
+    else:
+        typer.echo(
+            f"{sc.name} · {impact.n_runs} tirages · graine {impact.seed} · "
+            f"horizon {sc.horizon_min:g} min · {impact.runtime_ms:.0f} ms"
+        )
     for f in sc.failures:
         if f.duration_min is not None:
             typer.echo(
@@ -298,11 +297,20 @@ def simulate(
             for i, p in impact.failure_probability.items()
             if p > 0 and i not in impact.out_of_service_at_start and i not in hectares
         ),
-        key=lambda i: (-impact.failure_probability[i], impact.time_to_failure_min[i], names[i]),
+        key=lambda i: (
+            -impact.failure_probability[i],
+            impact.time_to_failure_min.get(i, 0.0),
+            names[i],
+        ),
     )
     if not touched:
         typer.echo("  aucun")
+    if impact.model == "gnn":
+        typer.echo("  (GNN : probabilité prédite ; pas de délai, d'intervalle ni de retour)")
     for i in touched[:top]:
+        if impact.model == "gnn":
+            typer.echo(f"  {impact.failure_probability[i]:6.1%}  {names[i]}")
+            continue
         lo, hi = impact.confidence_95[i]
         mode = impact.failure_mode[i].value
         back = impact.restored_at_min.get(i)
