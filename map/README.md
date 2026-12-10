@@ -221,3 +221,11 @@ Maquette Figma : section « Pannes multiples et graphe de dépendances ».
 - **Fiche compacte** : nom et état, panne (début → retour), habitants desservis, amont s'il
   y en a, aval résumé par type ; le reste replié dans « Détails » ; liens « Dépendances › » et
   « Ajouter aux pannes ».
+
+## Bulle du site sélectionné
+
+Au clic sur un repère, sa petite étiquette glisse à droite et s'ouvre en pilule
+translucide : point d'état, nom, une ligne (panne début → retour, sites en aval) et « › »
+(maquette Figma « Fiche de site · 3 variantes discrètes », variante A). Rien d'autre ne
+couvre la carte. Un clic sur la bulle ouvre la fiche complète dans la colonne de droite
+(onglet Liens), au-dessus du graphe des dépendances. Échap ou un clic sur la carte referme.
