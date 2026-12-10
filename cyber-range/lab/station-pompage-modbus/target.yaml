@@ -1,4 +1,5 @@
 id: station-pompage-modbus
+nom: Station de pompage
 description: Station de pompage pilotée en Modbus/TCP, émulée dans le lab.
 protocol: modbus
 hosts:

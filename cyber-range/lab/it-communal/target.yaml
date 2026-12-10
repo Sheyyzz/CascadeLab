@@ -1,4 +1,5 @@
 id: it-communal
+nom: Informatique communale
 description: Informatique communale (poste de travail, serveur SCADA à cheval sur IT et OT).
 protocol: it
 hosts:                      # machines du lab (adresses de ../docker-compose.yml)

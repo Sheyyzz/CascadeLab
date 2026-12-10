@@ -494,3 +494,5 @@ a { color: inherit; }
 .cyber-copilote { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(66, 66, 66, 0.1); padding-top: 10px; max-height: 40%; overflow-y: auto; scrollbar-width: none; }
 .chrono > li.vide { display: block; padding: 0; }
 .chrono > li.vide::before { display: none; }
+.cyber-autres summary { cursor: pointer; padding: 2px 0 8px; }
+.cyber-autres .chrono { margin: 0; padding: 0; list-style: none; }
