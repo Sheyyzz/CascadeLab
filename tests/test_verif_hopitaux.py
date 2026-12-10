@@ -75,6 +75,7 @@ def test_jeu_le_plus_recent():
     prefix = "kennzahlen-der-schweizer-spitaler-"
     packages = [
         {"name": prefix + "2023"},
+        {"name": prefix + "20082009"},  # jeu sur deux années : lu 2009, pas 20 082 009
         {"name": prefix + "2024", "resources": [
             {"format": "PDF", "title": {"fr": "Publication"}, "url": "a.pdf"},
             {"format": "XLS", "title": {"fr": "Données « Chiffres-clés 2024 »"}, "url": "d.xlsx"},

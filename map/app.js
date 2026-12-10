@@ -1847,6 +1847,11 @@ async function main() {
   const hectares = points.filter((f) => f.properties.kind === HECTARE);
   hectareOf = new Map(hectares.map((f) => [f.properties.id, f.properties]));
   NAMES = buildNames(features);
+  // Fichier écrit avant les noms par quartier : les sites sans nom n'affichent que leur identifiant
+  if (features.length && !features.some((f) => f.properties.code)) {
+    const cmd = el("code", null, `cascadelab fetch --city ${city} --zone ${zone}`);
+    showError("Données d'avant les noms par quartier : relancer ", cmd, ", puis liens, build et simulate.");
+  }
   allKinds = new Map(features.map((f) => [f.properties.id, f.properties.kind]));
   try {
     PANNES = (JSON.parse(sessionStorage.getItem(PANNES_KEY)) ?? []).filter((p) => allKinds.has(p?.id));
