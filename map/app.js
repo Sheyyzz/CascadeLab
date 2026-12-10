@@ -680,20 +680,14 @@ function etapes() {
   const fallen = Object.entries(SIM.sites).filter(([, s]) => s.p > 0);
   const debut = (s) => s.t_min ?? 0;
   const ts = [...new Set(fallen.flatMap(([, s]) => [debut(s), s.r_min]).filter((t) => t != null))];
-  // Dans une étape, la cause avant ses effets : rang = nombre de liens activés depuis la
-  // panne de départ (parcours en largeur). Sans délai publié, toute la cascade tombe à 0 min.
-  const rang = new Map((SIM.initial ?? []).map((id) => [id, 0]));
-  const liens = (SIM.links ?? []).map((lid) => lid.slice(lid.indexOf(":") + 1).split("->"));
-  for (let k = 0, front = [...rang.keys()]; front.length; k++) {
-    const next = liens.filter(([a, b]) => front.includes(a) && !rang.has(b)).map(([, b]) => b);
-    next.forEach((b) => rang.set(b, k + 1));
-    front = [...new Set(next)];
-  }
-  const parRang = (a, b) => (rang.get(a) ?? Infinity) - (rang.get(b) ?? Infinity);
+  // Ordre causal à même minute : pannes de départ d'abord, puis l'aval par profondeur
+  // de cascade (parcours en largeur sur les liens activés de la simulation)
+  const prof = profondeurs();
+  const causal = (a, b) => (prof.get(a) ?? Infinity) - (prof.get(b) ?? Infinity);
   return ts
     .sort((a, b) => a - b)
     .map((t, i) => {
-      const falls = fallen.filter(([, s]) => debut(s) === t).map(([id]) => id).sort(parRang);
+      const falls = fallen.filter(([, s]) => debut(s) === t).map(([id]) => id).sort(causal);
       const back = fallen.filter(([, s]) => s.r_min === t).map(([id]) => id);
       const encore = fallen.some(([, s]) => debut(s) <= t && (s.r_min == null || s.r_min > t));
       const plusTard = fallen.some(([, s]) => debut(s) > t);
@@ -707,6 +701,28 @@ function etapes() {
               : "Retour à la normale";
       return { t, falls, back, label, quand: Math.round(t) === 0 ? "0 min" : ecart(t) };
     });
+}
+
+// Profondeur de chaque site dans la cascade : 0 pour les pannes de départ (scénario ou
+// hors service dès le départ), puis +1 à chaque lien activé « source->cible »
+function profondeurs() {
+  const aval = new Map();
+  for (const lid of SIM.links ?? []) {
+    const [source, target] = lid.slice(lid.indexOf(":") + 1).split("->");
+    if (!aval.has(source)) aval.set(source, []);
+    aval.get(source).push(target);
+  }
+  const departs = Object.entries(SIM.sites).filter(([, s]) => s.mode === "initiale").map(([id]) => id);
+  const prof = new Map([...(SIM.initial ?? []), ...departs].map((id) => [id, 0]));
+  const file = [...prof.keys()];
+  for (let i = 0; i < file.length; i++) {
+    for (const c of aval.get(file[i]) ?? []) {
+      if (prof.has(c)) continue;
+      prof.set(c, prof.get(file[i]) + 1);
+      file.push(c);
+    }
+  }
+  return prof;
 }
 
 // Sites d'une liste en boutons ; les hectares en un seul bouton « Population · ~X hab. »

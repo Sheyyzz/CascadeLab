@@ -143,8 +143,6 @@ graine. Le briefing (sous la colonne dans Figma) viendra avec le LLM.
   site a aussi un code `TYP-QUA-NN` (ex. `PST-SOU-01`), en petit dans la fiche. Un nom
   déduit est signalé (« nom déduit », détail au survol). Quartier = lieu OSM le plus fin
   qui couvre le site, comme l'adresse de Nominatim. Libellé seulement : aucun calcul.
-- Chronologie : dans une même étape, la panne de départ vient d'abord, puis les sites
-  dans l'ordre de la cascade (nombre de liens activés depuis le départ).
 - Instants : « Début (0 min) », puis « +56 min », « +1 h 41 ». La chronologie est
   rangée sous des étapes (« Début de la panne », « Propagation », « Rétablissement
   partiel », « Retour à la normale ») qui reprennent les instants médians de
