@@ -141,8 +141,8 @@ graine. Le briefing (sous la colonne dans Figma) viendra avec le LLM.
   Nom officiel s'il existe (OSM, OFEN, OFSP), sinon « Type — Quartier », numéroté s'il y
   en a plusieurs du même type dans le même quartier (« Poste — Sous-Gare 2 »). Chaque
   site a aussi un code `TYP-QUA-NN` (ex. `PST-SOU-01`), en petit dans la fiche. Un nom
-  déduit est signalé (« nom déduit », détail au survol). Quartier = lieu OSM le plus fin
-  qui couvre le site, comme l'adresse de Nominatim. Libellé seulement : aucun calcul.
+  déduit est signalé (« nom déduit », détail au survol). Quartier = quartier OSM de la
+  commune du site (sinon la commune), comme l'adresse de Nominatim. Libellé seulement : aucun calcul.
 - Instants : « Début (0 min) », puis « +56 min », « +1 h 41 ». La chronologie est
   rangée sous des étapes (« Début de la panne », « Propagation », « Rétablissement
   partiel », « Retour à la normale ») qui reprennent les instants médians de

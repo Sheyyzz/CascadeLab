@@ -9,15 +9,19 @@ Règle de nommage (choix de la personne, 10 déc. 2026) :
 Les numéros suivent l'ordre des identifiants d'origine : ils ne changent pas d'un fetch à
 l'autre tant que les données sources ne changent pas.
 
-Quartier d'un site : comme Nominatim construit l'adresse d'un point (documentation
-Nominatim, « Place Ranking ») :
-- lieux candidats : `place=city|town|village|suburb|quarter` d'OSM ;
-- un lieu dessiné en surface couvre son contour ; un lieu dessiné en point couvre un
-  cercle dont le rayon dépend de son rang (colonne « extent » de Nominatim) ;
-- parmi les lieux qui couvrent le site, on garde le plus fin (rang le plus haut), puis le
-  plus proche. Hors de tout lieu : « hors quartier ».
-Rangs : `settings/address-levels.json` de Nominatim (valeurs par défaut, pas de règle
-propre à la Suisse). Ce n'est qu'un libellé : il n'entre dans aucun calcul.
+Quartier d'un site, en deux temps, comme Nominatim construit l'adresse d'un point
+(documentation Nominatim, « Place Ranking ») : chaque partie de l'adresse doit contenir
+le point.
+1. Commune : contour `boundary=administrative` du niveau de la commune (`admin_level` de
+   la ville, 8 en Suisse) qui contient le site.
+2. Quartier : lieux `place=suburb|quarter` d'OSM de cette même commune. Un lieu dessiné
+   en surface couvre son contour ; un lieu dessiné en point couvre un cercle dont le
+   rayon dépend de son rang (colonne « extent » de Nominatim : 2 km pour `suburb`,
+   1 km pour `quarter`). On garde le plus fin (rang le plus haut), puis le plus proche.
+Sans quartier, le site prend le nom de sa commune ; hors de toute commune connue :
+« hors quartier ». Un site de Lausanne ne peut donc pas prendre le nom de Prilly.
+Rangs : `settings/address-levels.json` de Nominatim (valeurs par défaut).
+Ce n'est qu'un libellé : il n'entre dans aucun calcul.
 Données brutes : `<raw_dir>/quartiers.json` (réponse Overpass, `out geom`).
 """
 
@@ -42,15 +46,9 @@ log = logging.getLogger(__name__)
 RAW_FILE = "quartiers.json"
 
 # place → (rang Nominatim, rayon couvert par un point en m)
-# Rangs : address-levels.json ; rayons : table « extent » de Nominatim
-# (rang 16 : 15 km, 17-18 : 4 km, 19 : 2 km, 20 : 1 km).
-PLACES = {
-    "city": (16, 15_000),
-    "town": (18, 4_000),
-    "village": (19, 2_000),
-    "suburb": (19, 2_000),
-    "quarter": (20, 1_000),
-}
+# Rangs : address-levels.json ; rayons : table « extent » de Nominatim (19 : 2 km, 20 : 1 km)
+PLACES = {"suburb": (19, 2_000), "quarter": (20, 1_000)}
+ADMIN_LEVEL = 8  # commune en Suisse (wiki OSM « Tag:boundary=administrative »)
 HORS_QUARTIER = "hors quartier"
 
 # type de site → (code, nom court affiché)
@@ -72,17 +70,20 @@ TYPES = {
 
 
 def build_places_query(zone: Zone, timeout_s: int = 90) -> str:
-    """Requête Overpass QL des lieux nommés de la zone (rectangle englobant)."""
+    """Requête Overpass QL des communes et quartiers de la zone (rectangle englobant)."""
     bbox = zone.bbox()
     if bbox is None:  # cercle : carré qui le contient
         dlat = math.degrees(zone.radius_m / EARTH_RADIUS_M)
         dlon = dlat / math.cos(math.radians(zone.lat))
         bbox = zone.lon - dlon, zone.lat - dlat, zone.lon + dlon, zone.lat + dlat
     west, south, east, north = bbox
+    box = f"({south:.6f},{west:.6f},{north:.6f},{east:.6f})"
     places = "|".join(PLACES)
+    level = zone.admin_level or ADMIN_LEVEL
     return (
         f"[out:json][timeout:{timeout_s}];\n"
-        f'nwr["place"~"^({places})$"]["name"]({south:.6f},{west:.6f},{north:.6f},{east:.6f});\n'
+        f'(nwr["place"~"^({places})$"]["name"]{box};\n'
+        f' rel["boundary"="administrative"]["admin_level"="{level}"]["name"]{box};);\n'
         "out geom;\n"
     )
 
@@ -103,43 +104,75 @@ def fetch_places(zone: Zone, raw_dir: Path, settings: dict[str, Any] | None = No
     done.write_text(query, encoding="utf-8")
 
 
-def load_places(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Lieux : nom, rang, et contour (surface) ou point + rayon."""
+def load_places(data: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(communes, quartiers) : nom, contour (surface) ou point + rayon, rang."""
     shapes = outlines(data)
-    out = []
+    communes, quarters = [], []
     for el in data.get("elements", []):
         tags = el.get("tags") or {}
-        if tags.get("place") not in PLACES or not tags.get("name"):
-            continue
-        rank, radius = PLACES[tags["place"]]
-        place = {"name": tags["name"], "rank": rank}
         shape = shapes.get(f"{el['type']}/{el['id']}")
-        if shape:
-            place["outline"] = shape
-        elif "lat" in el:
-            place.update(lon=el["lon"], lat=el["lat"], radius=radius)
-        else:
-            continue
-        out.append(place)
-    return out
+        if tags.get("boundary") == "administrative" and shape:
+            communes.append({"name": tags["name"], "outline": shape})
+        elif tags.get("place") in PLACES and tags.get("name"):
+            rank, radius = PLACES[tags["place"]]
+            place = {"name": tags["name"], "rank": rank}
+            if shape:
+                place["outline"] = shape
+            elif "lat" in el:
+                place.update(lon=el["lon"], lat=el["lat"], radius=radius)
+            else:
+                continue
+            quarters.append(place)
+    return communes, quarters
 
 
-def quarter_of(lon: float, lat: float, places: list[dict[str, Any]]) -> str | None:
-    """Lieu le plus fin qui couvre le point (puis le plus proche), ou None."""
+def _bbox(outline: list) -> tuple[float, float, float, float]:
+    pts = [p for poly in outline for ring in poly for p in ring]
+    return (
+        min(p[0] for p in pts),
+        min(p[1] for p in pts),
+        max(p[0] for p in pts),
+        max(p[1] for p in pts),
+    )
+
+
+def _inside(lon: float, lat: float, place: dict[str, Any]) -> bool:
+    if "bbox" not in place:  # rectangle englobant, calculé une fois : test rapide d'abord
+        place["bbox"] = _bbox(place["outline"])
+    w, s, e, n = place["bbox"]
+    if not (w <= lon <= e and s <= lat <= n):
+        return False
+    return any(point_in_polygon(lon, lat, poly) for poly in place["outline"])
+
+
+def commune_of(lon: float, lat: float, communes: list[dict[str, Any]]) -> str | None:
+    return next((c["name"] for c in communes if _inside(lon, lat, c)), None)
+
+
+def quarter_of(
+    lon: float, lat: float, communes: list[dict[str, Any]], quarters: list[dict[str, Any]]
+) -> str | None:
+    """Quartier de la commune du site qui le couvre (le plus fin, puis le plus proche),
+    sinon le nom de la commune, sinon None."""
+    commune = commune_of(lon, lat, communes)
     best = None
-    for p in places:
+    for p in quarters:
         if "outline" in p:
-            if not any(point_in_polygon(lon, lat, poly) for poly in p["outline"]):
+            if not _inside(lon, lat, p):
                 continue
             d = 0.0
         else:
             d = distance_m(lon, lat, p["lon"], p["lat"])
             if d > p["radius"]:
                 continue
+            if "commune" not in p:
+                p["commune"] = commune_of(p["lon"], p["lat"], communes)
+            if p["commune"] != commune:
+                continue
         key = (-p["rank"], d)
         if best is None or key < best[0]:
             best = (key, p["name"])
-    return best[1] if best else None
+    return best[1] if best else commune
 
 
 def _letters(name: str) -> str:
@@ -167,9 +200,11 @@ def name_by_quarter(nodes: list[Node], raw_dir: Path) -> list[Node]:
         log.warning(
             "Quartiers OSM absents (%s) : sites « hors quartier ». Lancer fetch en ligne.", path
         )
-    places = load_places(json.loads(path.read_text("utf-8"))) if path.exists() else []
+    communes, quarters = (
+        load_places(json.loads(path.read_text("utf-8"))) if path.exists() else ([], [])
+    )
     sites = sorted((n for n in nodes if n.kind != "hectare"), key=lambda n: n.id)
-    quarter = {n.id: quarter_of(n.lon, n.lat, places) or HORS_QUARTIER for n in sites}
+    quarter = {n.id: quarter_of(n.lon, n.lat, communes, quarters) or HORS_QUARTIER for n in sites}
     abbr = {**abbreviations(set(quarter.values()) - {HORS_QUARTIER}), HORS_QUARTIER: "HQ"}
 
     groups: dict[tuple[str, str], list[Node]] = defaultdict(list)

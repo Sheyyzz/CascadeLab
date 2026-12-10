@@ -22,13 +22,13 @@ Dernière vérification : 9 décembre 2026.
 
 | Source | État | Éditeur | Licence | Accès | Mise à jour |
 |---|---|---|---|---|---|
-| OpenStreetMap `place=city`, `town`, `village`, `suburb`, `quarter` | utilisée (`quartiers`, nom « Type — Quartier » et code `TYP-QUA-NN` des sites sans nom) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
+| OpenStreetMap `boundary=administrative` (niveau commune) et `place=suburb`, `quarter` | utilisée (`quartiers`, nom « Type — Quartier » et code `TYP-QUA-NN` des sites sans nom) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
 
-Le quartier d'un site est choisi comme dans l'adresse de Nominatim : lieu le plus fin
-(rang de `settings/address-levels.json`) qui couvre le site, par son contour s'il est
-dessiné en surface, sinon par un cercle dont le rayon suit la table « extent » de la
-page « Place Ranking » (ville 15 km, bourg 4 km, village et `suburb` 2 km, `quarter`
-1 km). Rien n'est propre à Lausanne : la même requête marche pour une autre ville.
+Comme dans l'adresse de Nominatim (page « Place Ranking »), chaque partie doit contenir
+le site : d'abord la commune dont le contour officiel contient le site, puis le quartier
+le plus fin de cette commune qui le couvre (contour s'il est dessiné en surface, sinon
+cercle de la table « extent » : 2 km pour `suburb`, 1 km pour `quarter`). Sans quartier,
+le nom de la commune. Rien n'est propre à Lausanne : la même requête marche ailleurs.
 
 ## Énergie
 

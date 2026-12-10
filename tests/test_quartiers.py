@@ -12,15 +12,30 @@ from cascadelab.pipeline.sources.quartiers import (
     quarter_of,
 )
 
+
+def _carre(w, s, e, n):
+    return [
+        {"lon": w, "lat": s},
+        {"lon": e, "lat": s},
+        {"lon": e, "lat": n},
+        {"lon": w, "lat": n},
+        {"lon": w, "lat": s},
+    ]  # noqa: E501
+
+
+def _commune(id_, name, *bbox):
+    return {
+        "type": "relation",
+        "id": id_,
+        "tags": {"boundary": "administrative", "admin_level": "8", "name": name},
+        "members": [{"type": "way", "role": "outer", "geometry": _carre(*bbox)}],
+    }
+
+
 LIEUX = {
     "elements": [
-        {
-            "type": "node",
-            "id": 1,
-            "lat": 46.50,
-            "lon": 6.60,
-            "tags": {"place": "city", "name": "Lausanne"},
-        },  # noqa: E501
+        _commune(10, "Lausanne", 6.60, 46.50, 6.70, 46.56),
+        _commune(11, "Prilly", 6.55, 46.50, 6.60, 46.56),
         {
             "type": "node",
             "id": 2,
@@ -29,17 +44,18 @@ LIEUX = {
             "tags": {"place": "quarter", "name": "Sous-Gare"},
         },  # noqa: E501
         {
+            "type": "node",
+            "id": 4,
+            "lat": 46.53,
+            "lon": 6.59,
+            "tags": {"place": "suburb", "name": "Prilly-Centre"},
+        },  # noqa: E501
+        {
             "type": "way",
             "id": 3,
             "tags": {"place": "suburb", "name": "Chailly"},
-            "geometry": [
-                {"lon": 6.65, "lat": 46.52},
-                {"lon": 6.67, "lat": 46.52},
-                {"lon": 6.67, "lat": 46.54},
-                {"lon": 6.65, "lat": 46.54},
-                {"lon": 6.65, "lat": 46.52},
-            ],
-        },
+            "geometry": _carre(6.65, 46.52, 6.67, 46.54),
+        },  # noqa: E501
     ]
 }
 
@@ -48,12 +64,14 @@ def _site(id_, lon, lat, name=None, kind="substation"):
     return Node(id=id_, layer=Layer.ENERGIE, kind=kind, lon=lon, lat=lat, name=name)
 
 
-def test_le_lieu_le_plus_fin_gagne():
-    places = load_places(LIEUX)
-    assert quarter_of(6.631, 46.511, places) == "Sous-Gare"  # quartier (1 km) plutôt que ville
-    assert quarter_of(6.66, 46.53, places) == "Chailly"  # dans le contour
-    assert quarter_of(6.60, 46.45, places) == "Lausanne"  # ville seule (15 km)
-    assert quarter_of(9.0, 47.0, places) is None
+def test_quartier_de_la_commune_du_site():
+    communes, quartiers = load_places(LIEUX)
+    assert quarter_of(6.631, 46.511, communes, quartiers) == "Sous-Gare"  # point, 1 km
+    assert quarter_of(6.66, 46.53, communes, quartiers) == "Chailly"  # dans le contour
+    # à 900 m de Prilly-Centre mais dans Lausanne : jamais le nom d'une autre commune
+    assert quarter_of(6.601, 46.53, communes, quartiers) == "Lausanne"
+    assert quarter_of(6.585, 46.53, communes, quartiers) == "Prilly-Centre"
+    assert quarter_of(9.0, 47.0, communes, quartiers) is None
 
 
 def test_noms_numeros_et_codes(tmp_path):
@@ -93,4 +111,5 @@ def test_codes_de_quartier_distincts():
 
 def test_requete_des_lieux():
     q = build_places_query(Zone("demo", lat=46.5, lon=6.6, radius_m=1000))
-    assert 'nwr["place"~"^(city|town|village|suburb|quarter)$"]["name"]' in q and "out geom" in q
+    assert 'nwr["place"~"^(suburb|quarter)$"]["name"]' in q and "out geom" in q
+    assert '["admin_level"="8"]' in q
