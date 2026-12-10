@@ -14,63 +14,126 @@ const el = (tag, cls, text) => {
 const heure = (ts) =>
   ts ? new Date(ts * 1000).toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
 
-function ligne(ul, { point, titre, detail, sous }) {
+const AUTOMATES = { pompage: "Pompe de la station", poste: "Disjoncteur du poste" };
+let SITES = { nom: (id) => id, voir: () => {} }; // fournis par app.js
+
+function ligne(ul, { point, titre, detail, sous, survol, clic }) {
   const li = el("li");
   li.append(el("span", `chrono-point ${point ?? ""}`));
   const txt = el("div", "chrono-txt");
-  txt.append(el("div", "chrono-titre", titre));
+  const t = el("div", "chrono-titre", titre);
+  if (survol) t.title = survol;
+  txt.append(t);
   if (detail) txt.append(el("span", "chrono-detail micro muted", detail));
-  if (sous) txt.append(el("span", "chrono-detail micro muted", sous));
+  if (sous) txt.append(sous instanceof Node ? sous : el("span", "chrono-detail micro muted", sous));
   li.append(txt);
+  if (clic) {
+    li.classList.add("cliquable");
+    li.addEventListener("click", clic);
+  }
   ul.append(li);
+  return li;
 }
 
-function rendre(c) {
+// Bande « histoire » : attaque → détection → ville
+function histoire(c, sim) {
+  const reussies = c.attaque.filter((e) => e.statut === "réussie").length;
+  const touchees = c.cibles.filter((x) => x.compromise).length;
+  const sites = sim ? Object.values(sim.sites).filter((x) => x.p > 0).length : null;
+  const hectares = sim ? Object.keys(sim.sites).filter((id) => id.startsWith("ofs:")).length : 0;
+  const pa = sim?.people_affected;
+  const cases = [
+    ["Attaque", `${reussies} / ${c.attaque.length || 8}`, "étapes réussies"],
+    ["Détection", `${touchees} / ${c.cibles.length}`, "cibles compromises"],
+    [
+      "Ville",
+      sites == null ? "–" : String(sites - hectares),
+      pa ? `sites · ~${Math.round(pa.max).toLocaleString("fr-CH")} pers.` : "sites touchés",
+    ],
+  ];
+  const bande = $("cyber-histoire");
+  bande.replaceChildren();
+  for (const [titre, chiffre, legende] of cases) {
+    const d = el("div");
+    d.append(el("span", "micro muted", titre), el("span", "chiffre", chiffre), el("span", "micro muted", legende));
+    bande.append(d);
+  }
+}
+
+// Alertes identiques (même source, signature, machine) regroupées en « ×n »
+function regrouper(alertes) {
+  const g = new Map();
+  for (const a of alertes) {
+    const k = [a.source, a.signature.replace(/score [0-9.]+/, ""), a.machine].join("|");
+    const x = g.get(k);
+    if (x) x.n += 1;
+    else g.set(k, { ...a, n: 1 });
+  }
+  return [...g.values()].sort((a, b) => a.horodatage - b.horodatage);
+}
+
+function rendre(c, sim) {
+  histoire(c, sim);
   const cibles = $("cyber-cibles");
   cibles.replaceChildren();
-  const touchees = c.cibles.filter((x) => x.compromise).length;
-  $("cyber-cibles-total").textContent = `${touchees} / ${c.cibles.length} compromises`;
   for (const x of c.cibles) {
-    const noeuds = x.noeuds.map((n) => n.name || n.kind).join(", ");
+    const site = x.noeuds[0];
+    const nomSite = site ? SITES.nom(site.id) : null;
     ligne(cibles, {
       point: x.compromise ? "" : "sain",
-      titre: `${x.id} · ${x.compromise ? "compromise" : "saine"}`,
-      detail: x.compromise ? `${heure(x.depuis)} · ${x.preuve_source} : ${x.preuve}` : x.machines.join(", "),
-      sous: noeuds ? `Graphe : ${noeuds}` : x.message,
+      titre: `${x.nom ?? x.id} · ${x.compromise ? "compromise" : "saine"}`,
+      detail: x.compromise ? `${heure(x.depuis)} · ${x.preuve_source}` : null,
+      survol: x.compromise ? x.preuve : x.description,
+      sous: nomSite ? `Sur la carte : ${nomSite}` : "Pas de site sur la carte",
+      clic: site ? () => SITES.voir(site.id) : null,
     });
   }
   const aut = $("cyber-automates");
   aut.replaceChildren();
   for (const a of c.automates) {
     const ok = a.role === "pompage" ? a.pompe_en_marche : a.disjoncteur_ferme;
-    const etat =
-      a.role === "pompage"
-        ? `${ok ? "pompe en marche" : "pompe arrêtée"} · ${a.debit_l_s} l/s · réservoir ${a.niveau_pct} %`
-        : `${ok ? "disjoncteur fermé" : "disjoncteur ouvert"} · ${a.puissance_kw} kW`;
-    ligne(aut, { point: ok ? "sain" : "", titre: a.nom, detail: etat });
+    const etat = a.role === "pompage" ? (ok ? "en marche" : "arrêtée") : ok ? "fermé" : "ouvert";
+    ligne(aut, { point: ok ? "sain" : "", titre: `${AUTOMATES[a.role] ?? a.nom} · ${etat}`, survol: a.nom });
   }
   if (!c.automates.length) aut.append(el("li", "vide micro muted", "Lab arrêté : cascadelab cyber lab"));
 
   const etapes = $("cyber-etapes");
   etapes.replaceChildren();
-  for (const e of c.attaque)
+  for (const e of c.attaque) {
+    const ok = e.statut === "réussie";
     ligne(etapes, {
-      point: e.statut === "réussie" ? "" : "sain",
+      point: ok ? "" : "sain",
       titre: e.etape,
-      detail: `${heure(e.horodatage)} · ${e.technique} ${e.technique_nom} · ${e.statut}`,
+      detail: `${e.technique} · ${heure(e.horodatage)}${ok ? "" : ` · ${e.statut}`}`,
+      survol: `${e.technique} ${e.technique_nom} (${e.tactique})`,
     });
+  }
   if (!c.attaque.length) etapes.append(el("li", "vide micro muted", "Pas d'attaque : cascadelab cyber attaque"));
-  $("cyber-etapes-total").textContent = c.attaque.length ? `${c.attaque.length} étapes` : "";
 
+  // Alertes : d'abord celles qui prouvent l'attaque (high), le reste replié
   const alertes = $("cyber-alertes");
   alertes.replaceChildren();
-  for (const a of [...c.alertes].reverse())
-    ligne(alertes, {
+  const groupes = regrouper(c.alertes);
+  const ligneAlerte = (ul, a) =>
+    ligne(ul, {
       point: a.severite === "high" ? "" : "sain moyen",
-      titre: a.signature,
-      detail: `${heure(a.horodatage)} · ${a.source} · ${a.severite} · ${a.machine || "?"}`,
+      titre: a.signature.replace(/^CascadeLab - /, "") + (a.n > 1 ? ` ×${a.n}` : ""),
+      detail: `${heure(a.horodatage)} · ${a.source} · ${a.machine || "?"}`,
+      survol: a.detail,
     });
-  $("cyber-alertes-total").textContent = `${c.alertes.length} alertes`;
+  for (const a of groupes.filter((x) => x.severite === "high")) ligneAlerte(alertes, a);
+  const autres = groupes.filter((x) => x.severite !== "high");
+  if (autres.length) {
+    const li = el("li", "vide");
+    const det = el("details", "cyber-autres");
+    det.append(el("summary", "micro muted", `+ ${autres.length} autres alertes (medium, low)`));
+    const ul = el("ul", "chrono");
+    for (const a of autres) ligneAlerte(ul, a);
+    det.append(ul);
+    li.append(det);
+    alertes.append(li);
+  }
+  if (!groupes.length) alertes.append(el("li", "vide micro muted", "Aucune alerte"));
 
   const cop = $("cyber-copilote");
   cop.replaceChildren();
@@ -106,14 +169,16 @@ function onglets() {
     });
 }
 
-export async function initCyber(city, zone, runId) {
+export async function initCyber(city, zone, runId, sites) {
+  if (sites) SITES = sites;
   onglets();
   const url = `/data/processed/${city}/${zone}/`;
   let actif = false;
   async function lire() {
     try {
       const res = await fetch(url + "cyber.json", { cache: "no-store" });
-      if (res.ok) rendre(await res.json());
+      const sim = await fetch(url + "simulation.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
+      if (res.ok) rendre(await res.json(), sim?.run_id === runId ? sim : null);
     } catch {
       /* pas encore de cyber.json : texte d'aide affiché */
     }

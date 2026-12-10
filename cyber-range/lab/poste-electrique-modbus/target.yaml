@@ -1,4 +1,5 @@
 id: poste-electrique-modbus
+nom: Poste électrique
 description: >-
   Poste électrique télécommandé depuis le SCADA (ouverture du disjoncteur).
   Précédent documenté : Ukraine, décembre 2015, disjoncteurs de postes ouverts

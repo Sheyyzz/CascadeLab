@@ -17,6 +17,7 @@ SEVERITES = ("low", "medium", "high")  # ordre croissant
 @dataclass(frozen=True)
 class Cible:
     id: str
+    nom: str  # nom lisible, affiché sur la carte
     description: str
     protocol: str
     hosts: dict[str, str]  # nom de machine → adresse IP
@@ -38,6 +39,7 @@ def charger_cibles(lab: Path = LAB) -> list[Cible]:
         cibles.append(
             Cible(
                 id=t["id"],
+                nom=str(t.get("nom") or t["id"]),
                 description=str(t.get("description", "")).strip(),
                 protocol=t.get("protocol", ""),
                 hosts={str(k): str(v) for k, v in (t.get("hosts") or {}).items()},

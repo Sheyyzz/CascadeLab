@@ -1459,7 +1459,10 @@ async function main() {
   }
   renderDonnees({ points, deps, meta, dates, version });
   let afterMode = () => {};
-  const cyberMode = await initCyber(city, zone, SIM?.run_id);
+  const cyberMode = await initCyber(city, zone, SIM?.run_id, {
+    nom: (id) => siteName(id),
+    voir: (id) => focusSite(id),
+  });
   setupModes((donnees, mode) => {
     cyberMode(mode);
     afterMode(donnees);

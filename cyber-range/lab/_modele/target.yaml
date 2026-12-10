@@ -1,5 +1,6 @@
 # Modèle de cible. Copier ce dossier pour ajouter un point d'entrée au lab.
 id: nom-de-la-cible
+nom: Nom lisible (affiché sur la carte)
 description: Ce que représente la cible dans la ville.
 protocol: ""          # ex. modbus, iec104, dnp3, bacnet, it
 hosts: {}             # nom du service : adresse IP fixe (../docker-compose.yml)

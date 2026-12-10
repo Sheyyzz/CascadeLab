@@ -103,6 +103,7 @@ def etat_cyber(
         lignes.append(
             {
                 "id": c.id,
+                "nom": c.nom,
                 "description": c.description,
                 "protocol": c.protocol,
                 "machines": list(c.hosts),
