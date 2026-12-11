@@ -13,8 +13,9 @@ const el = (tag, cls, text) => {
 };
 
 // `etapes` : [{ t, ... }] ; `recit(etape, i)` → { quand, titre, texte } ;
-// `placer(t)` : place la frise ; `cadrer(etape, i)` : déplace la caméra.
-export function initVisite(panneau, sousTitre, { etapes, recit, placer, cadrer }) {
+// `placer(t)` : place la frise ; `cadrer(etape, i)` : déplace la caméra ;
+// `surligner(ids, etat)` : jeu de lumière sur les sites de l'étape.
+export function initVisite(panneau, sousTitre, { etapes, recit, placer, cadrer, surligner }) {
   let i = 0;
   let enCours = false;
   let vitesse = "lent";
@@ -90,6 +91,7 @@ export function initVisite(panneau, sousTitre, { etapes, recit, placer, cadrer }
     if (bouger) {
       placer(e.t);
       cadrer(e, i);
+      surligner(e.falls.length ? e.falls : e.back, r.etat);
     }
     prec.disabled = i === 0;
     suiv.disabled = i === etapes.length - 1;

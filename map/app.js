@@ -2474,6 +2474,22 @@ async function main() {
     for (const id of ids) pinOf(id)?.classList.add("surligne");
   };
   const pinOf = (id) => markerOf.get(id)?.pin ?? shownGrouped.get(id)?.getElement().querySelector(".pin") ?? null;
+  // Visite guidée : jeu de lumière sur les sites de l'étape (ambre quand ils tombent,
+  // vert quand ils reviennent) ; leurs couches masquées sont montrées le temps de l'étape,
+  // et leurs hectares de population surlignés de la même couleur
+  const VERT = ramp("171, 229, 167");
+  const lumiere = (ids, etat) => {
+    for (const p of document.querySelectorAll(".pin.visite-panne, .pin.visite-retour"))
+      p.classList.remove("visite-panne", "visite-retour");
+    restoreTemp();
+    const sites = ids.filter((id) => !hectareOf.has(id));
+    for (const id of sites) showTemp(allById.get(id));
+    const classe = etat === "retour" ? "visite-retour" : "visite-panne";
+    setTimeout(() => sites.forEach((id) => pinOf(id)?.classList.add(classe)), 60);
+    if (map.getLayer("population-surligne"))
+      map.setPaintProperty("population-surligne", "heatmap-color", etat === "retour" ? VERT : AMBRE);
+    setCellFilter(ids.filter((id) => hectareOf.has(id)));
+  };
   function select(f) {
     selected?.classList.remove("selected");
     selectedId = f.properties.id;
@@ -2830,8 +2846,13 @@ async function main() {
       recit,
       placer: (t) => placerFrise(t),
       cadrer: (e, i) => cadrer(e.falls.length ? e.falls : e.back, { duree: 2600, tour: i === 0 ? 0 : 18 }),
+      surligner: lumiere,
     });
-    pauseVisite = visite.pause;
+    // quitter l'onglet : visite en pause et lumières éteintes
+    pauseVisite = () => {
+      visite.pause();
+      lumiere([]);
+    };
   }
 
   setupRails();
