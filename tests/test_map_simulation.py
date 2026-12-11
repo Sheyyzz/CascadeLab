@@ -148,3 +148,41 @@ def test_sans_moteur_pas_de_post(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_couches_masquees_hors_du_calcul(tmp_path, monkeypatch):
+    """Option « Ignorer les couches masquées » : les sites masqués ne comptent plus."""
+    from cascadelab.core.config import load_city
+    from cascadelab.engine.lancer import exclure_from_map, run_scenario, scenario_from_map
+    from cascadelab.graph.build import load_graph
+
+    runner, folder = _prepare(tmp_path, monkeypatch)
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    conf = load_city("lausanne")
+    g = load_graph(conf, "demo")
+    body = {"failures": [{"select": {"id": "osm:node/1"}, "at_min": 0}], "n_runs": 20, "seed": 1}
+
+    def lancer(extra):
+        b = {**body, "name": "t" + "-".join(extra.get("exclure", [])), **extra}
+        run_scenario(scenario_from_map(b), conf, "demo", g, exclure=exclure_from_map(b))
+        return json.loads((folder / "simulation.json").read_text(encoding="utf-8"))
+
+    assert "osm:node/12" in lancer({})["sites"]  # la clinique tombe avec son poste
+    sim = lancer({"exclure": ["clinic"]})
+    assert "osm:node/12" not in sim["sites"]
+    assert sim["exclus"] == {"couches": ["clinic"], "sites": 1}
+    assert not any(lid.endswith("->osm:node/12") for lid in sim["links"])
+    # liens masqués : la panne ne se propage plus
+    sim = lancer({"exclure": ["liens"]})
+    assert set(sim["sites"]) == {"osm:node/1"} and sim["links"] == []
+    # site d'origine masqué : refusé avec un message clair
+    import pytest
+
+    with pytest.raises(ValueError, match="couche masquée"):
+        lancer({"exclure": ["substation"]})
+    with pytest.raises(ValueError):
+        exclure_from_map({"exclure": "clinic"})
+    # le briefing le dit
+    lancer({"exclure": ["clinic"], "name": "briefing"})
+    b = json.loads((folder / "briefing.json").read_text(encoding="utf-8"))
+    assert "couches masquées" in json.dumps(b, ensure_ascii=False)

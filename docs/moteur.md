@@ -123,6 +123,23 @@ de ces tirages parmi ceux où il tombe). La carte les affiche dans la fiche du s
 - 48 h de panne majeure d'un poste > 36 kV, 1 h d'éclairage de secours, autonomie
   des batteries d'antennes, réserves d'eau : aucune source officielle trouvée.
 
+## 4. Couches masquées hors du calcul (option de la carte)
+
+Onglet Scénario, interrupteur « Ignorer les couches masquées » (coupé par défaut).
+Quand il est coché, les couches à l'œil fermé dans l'onglet Couches ne comptent plus :
+
+- les sites des types masqués (ou « Hors zone ») gardent leur place dans le graphe,
+  mais tous leurs liens sont retirés : ils ne tombent pas et ne transmettent rien ;
+- « Population » masquée : les hectares ne sont pas comptés dans les personnes touchées ;
+- « Liens » masqués en entier : aucun lien, la panne reste sur les sites de départ ;
+- un événement local qui couvre un site masqué ne le compte pas non plus.
+
+Le résultat (`simulation.json`, champ `exclus`), la chronologie, les chiffres et le
+briefing (rubrique Limites) suivent. Ce n'est pas une méthode publiée : c'est un
+filtre d'affichage appliqué au graphe, pour explorer « et si cette couche n'existait
+pas ». Attention : au lancement, « Hors zone » est masqué, donc les postes > 36 kV
+hors de la zone qui alimentent les hôpitaux sont retirés si l'option est cochée.
+
 ## Ce qui n'a pas encore de source
 
 - **Probabilité et délai de chaque lien** (`probability`, `delay_min`). Ils

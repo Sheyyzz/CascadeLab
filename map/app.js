@@ -96,6 +96,8 @@ let focusLink = () => {};
 let focusCells = () => {};
 let highlightCells = () => {};
 let afterHiddenChange = () => {};
+let afterHiddenScenario = () => {}; // onglet Scénario : nombre de sites masqués
+const IGNORER_KEY = "cascadelab-ignorer-masques"; // option « Ignorer les couches masquées »
 
 // Sites en panne au départ, choisis dans l'onglet Scénario (tags) ou sur la carte (clic
 // droit, Maj + clic, mode « Sélectionner sur la carte ») : { id, at_min, duration_min }.
@@ -1375,6 +1377,11 @@ function renderCascade(features, inside, deps) {
     d.append(value, label);
     stats.append(d);
   }
+  if (SIM.exclus) {
+    const n = SIM.exclus.sites;
+    const note = el("p", "micro muted", `Calculé sans les couches masquées (${fmt(n)} site${n > 1 ? "s" : ""}${SIM.exclus.couches.includes("population") ? ", population" : ""}${SIM.exclus.couches.includes("liens") ? ", liens" : ""})`);
+    stats.after(note);
+  }
   afterHiddenChange = () => {
     const masques = touched.filter((id) => HIDDEN.has(siteKey(byId.get(id)))).length;
     sitesLabel.textContent = masques ? `touchés · dont ${fmt(masques)} masqués` : "sites touchés";
@@ -1790,6 +1797,40 @@ function renderScenario(features, city, zone) {
   syncMoteur();
   form.append(moteurW);
 
+  // Option (coupée par défaut) : les couches masquées (œil fermé dans Couches) ne
+  // comptent plus dans le calcul, ni dans les chiffres, la chronologie et le briefing
+  const ignorer = el("div", "choix-ligne");
+  const ignorerTxt = el("div");
+  const ignorerAide = el("span", "micro muted");
+  ignorerTxt.append(el("span", "petit", "Ignorer les couches masquées"), ignorerAide);
+  const ignorerInter = el("button", "interrupteur");
+  ignorerInter.type = "button";
+  ignorerInter.setAttribute("role", "switch");
+  ignorerInter.setAttribute("aria-label", "Ignorer les couches masquées dans le calcul");
+  const ignorerOn = () => ignorerInter.getAttribute("aria-checked") === "true";
+  ignorerInter.setAttribute("aria-checked", String(localStorage.getItem(IGNORER_KEY) === "1"));
+  ignorerInter.addEventListener("click", () => {
+    ignorerInter.setAttribute("aria-checked", String(!ignorerOn()));
+    localStorage.setItem(IGNORER_KEY, ignorerOn() ? "1" : "0");
+    afterHiddenScenario();
+  });
+  ignorer.append(ignorerTxt, ignorerInter);
+  form.append(ignorer);
+  // clés envoyées au moteur : types de sites, hors_zone, population ; « liens » si
+  // toute la couche Liens est masquée (bâtiments 3D : affichage seulement)
+  const clesMasquees = () => {
+    const cles = [...HIDDEN].filter((k) => k !== "batiments" && !k.startsWith("liens-"));
+    if (HIDDEN.has("liens-panne") && HIDDEN.has("liens-autres")) cles.push("liens");
+    return cles;
+  };
+  afterHiddenScenario = () => {
+    const n = features.filter((f) => HIDDEN.has(siteKey(f))).length;
+    const extra = [HIDDEN.has("population") && "population", clesMasquees().includes("liens") && "liens"].filter(Boolean);
+    const quoi = [`${fmt(n)} site${n > 1 ? "s" : ""}`, ...extra].join(", ");
+    ignorerAide.textContent = ignorerOn() ? `Hors du calcul : ${quoi}` : `Coupé : tout compte (${quoi} masqués)`;
+    ignorerAide.title = "Couches à l'œil fermé dans l'onglet Couches. Le site d'origine doit rester affiché.";
+  };
+
   // Réinitialiser · Lancer la simulation
   const actions = el("div", "actions-2");
   const reset = el("button", "bouton-secondaire", "Réinitialiser");
@@ -1821,6 +1862,7 @@ function renderScenario(features, city, zone) {
       : [{ select: { layer: "energie", kind: "substation", pick: "most_connected" }, at_min: 0, d: defaut }];
     const avecDuree = (c) => (c.d ? { duration_min: c.d } : {});
     const body = { n_runs: Number(tirages.value) || 1000, seed: 42, horizon_min: 1440, model: moteur.value };
+    if (ignorerOn()) body.exclure = clesMasquees();
     if (type === "panne") {
       body.name = "carte-panne";
       body.failures = cibles.map((c) => ({ select: c.select, at_min: c.at_min, cause: "panne", ...avecDuree(c) }));
@@ -2007,6 +2049,7 @@ async function main() {
     for (const m of markers) if (keys.includes(m.key)) m.root.classList.toggle("hidden", !on);
     afterToggle(keys, on);
     afterHiddenChange();
+    afterHiddenScenario();
   };
   const hiddenAtStart = renderLayers(features, hectares, links, (keys, on) => {
     for (const k of keys) tempKeys.delete(k); // choix de la personne : plus temporaire
@@ -2014,6 +2057,7 @@ async function main() {
   });
   HIDDEN = new Set(hiddenAtStart);
   afterHiddenChange();
+  afterHiddenScenario();
 
   if (!hasWebGL2()) {
     showWebGLHelp();
