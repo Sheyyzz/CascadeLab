@@ -119,6 +119,12 @@ le panneau ainsi qu'un sous-titre sur la carte racontent ce qui se passe. Le ré
 reprend que les faits de la simulation (sites, types, habitants OFS), sans IA. ‹ et ›
 passent d'une étape à l'autre.
 
+Les sites de l'étape portent une lueur floue qui respire, ambre quand ils tombent et
+verte quand ils reviennent. Les liens activés qui mènent à ces sites sont tracés de la
+même couleur, avec des tirets qui avancent de la source vers la cible. La caméra cadre
+aussi ces sources. Avec « réduire les animations » du système, la lueur et les liens
+restent fixes.
+
 ## Vue 3D
 
 En 3D, les bâtiments swissBUILDINGS3D sont blanc cassé, et ambre dans les hectares

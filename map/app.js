@@ -2337,6 +2337,24 @@ async function main() {
           filter: ["in", ["get", "lid"], ["literal", []]],
           paint: { "line-color": "#424242", "line-width": 4 },
         });
+        // visite guidée : liens qui mènent aux sites de l'étape, lueur floue + tirets qui
+        // avancent de la source vers la cible (ambre : propagation, vert : rétablissement)
+        const visiteFiltre = ["in", ["get", "lid"], ["literal", []]];
+        map.addLayer({
+          id: "liens-visite-lueur",
+          type: "line",
+          source: "liens",
+          filter: visiteFiltre,
+          layout: { "line-cap": "round" },
+          paint: { "line-color": "#d7a252", "line-width": 6, "line-blur": 4, "line-opacity": 0.4 },
+        });
+        map.addLayer({
+          id: "liens-visite",
+          type: "line",
+          source: "liens",
+          filter: visiteFiltre,
+          paint: { "line-color": "#d7a252", "line-width": 2.5, "line-dasharray": [0, 4, 3] },
+        });
         setLinksVisible();
       } catch (err) {
         console.error("CascadeLab : liens non affichés", err);
@@ -2478,10 +2496,40 @@ async function main() {
   // vert quand ils reviennent) ; leurs couches masquées sont montrées le temps de l'étape,
   // et leurs hectares de population surlignés de la même couleur
   const VERT = ramp("171, 229, 167");
+  // tirets qui avancent : suite de motifs de la doc MapLibre (exemple « animer une ligne »)
+  const TIRETS = [
+    [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+    [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5],
+  ];
+  const calme = matchMedia("(prefers-reduced-motion: reduce)");
+  let tiretsAnim = 0;
+  const liensVisite = (ids, couleur) => {
+    if (!map.getLayer("liens-visite")) return;
+    const cibles = new Set(ids);
+    const lids = (SIM.links ?? []).filter((lid) => cibles.has(lid.split("->").pop()));
+    const filtre = ["in", ["get", "lid"], ["literal", lids]];
+    for (const id of ["liens-visite-lueur", "liens-visite"]) {
+      map.setFilter(id, filtre);
+      map.setPaintProperty(id, "line-color", couleur);
+    }
+    cancelAnimationFrame(tiretsAnim);
+    if (!lids.length || calme.matches) {
+      map.setPaintProperty("liens-visite", "line-dasharray", [1, 0]);
+      return;
+    }
+    let pas = -1;
+    const tourner = (ts) => {
+      const n = Math.floor(ts / 60) % TIRETS.length;
+      if (n !== pas) map.setPaintProperty("liens-visite", "line-dasharray", TIRETS[(pas = n)]);
+      tiretsAnim = requestAnimationFrame(tourner);
+    };
+    tiretsAnim = requestAnimationFrame(tourner);
+  };
   const lumiere = (ids, etat) => {
     for (const p of document.querySelectorAll(".pin.visite-panne, .pin.visite-retour"))
       p.classList.remove("visite-panne", "visite-retour");
     restoreTemp();
+    liensVisite(ids, etat === "retour" ? "#78c873" : "#d7a252");
     const sites = ids.filter((id) => !hectareOf.has(id));
     for (const id of sites) showTemp(allById.get(id));
     const classe = etat === "retour" ? "visite-retour" : "visite-panne";
@@ -2845,7 +2893,12 @@ async function main() {
       etapes: etapesVisite,
       recit,
       placer: (t) => placerFrise(t),
-      cadrer: (e, i) => cadrer(e.falls.length ? e.falls : e.back, { duree: 2600, tour: i === 0 ? 0 : 18 }),
+      // cadrer aussi les sources de l'étape : leurs liens animés restent à l'écran
+      cadrer: (e, i) => {
+        const ids = e.falls.length ? e.falls : e.back;
+        const sources = ids.flatMap((id) => [...(amont.get(id) ?? [])]);
+        cadrer([...new Set([...ids, ...sources])], { duree: 2600, tour: i === 0 ? 0 : 18 });
+      },
       surligner: lumiere,
     });
     // quitter l'onglet : visite en pause et lumières éteintes
