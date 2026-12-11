@@ -49,6 +49,9 @@ rules:
   # closest element of the respective source type, irrespective of its distance »).
   # Sans cette règle, la panne d'un poste > 36 kV ne descendait pas vers les quartiers.
   # Comparaison avec 4 pannes réelles de Lausanne : docs/liens-automatiques.md.
+  # Un poste OSM dont les tags disent > 36 kV (voltage > 36000, ou
+  # substation=transmission) reçoit aussi tension "> 36 kV" (sources/osm.py) : il
+  # n'est pas un poste de quartier mais une source, même hors du jeu OFEN.
   - id: poste-quartier-depend-poste-ht
     target: {layer: energie, kind: [substation], attrs_not: {tension: "> 36 kV"}}
     source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}}

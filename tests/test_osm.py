@@ -14,7 +14,14 @@ from cascadelab.core.model import Layer, Node
 from cascadelab.pipeline.clean import deduplicate
 from cascadelab.pipeline.run import fetch_city
 from cascadelab.pipeline.sources import REGISTRY, SourceRequest
-from cascadelab.pipeline.sources.osm import OsmSource, build_query, classify, load_tag_config
+from cascadelab.pipeline.sources.osm import (
+    OsmSource,
+    build_query,
+    classify,
+    haute_tension,
+    load_tag_config,
+    parse_elements,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "osm"
 CHUV = Zone(name="test", lat=46.5256, lon=6.6419, radius_m=1500)
@@ -231,3 +238,39 @@ def test_eau_reliee_au_poste_le_plus_proche(data_dir):
     # le réservoir (osm:way/21) n'a pas de règle
     assert eau == {("osm:way/2", "osm:node/20"), ("osm:node/1", "osm:node/22")}
     assert not any(d.target == "osm:way/21" for d in deps)
+
+
+def test_poste_osm_haute_tension_par_ses_tags():
+    """Tension OSM > 36 kV (seuil OFEN) ou substation=transmission ; jamais par le nom."""
+    assert haute_tension({"voltage": "132000"})
+    assert haute_tension({"voltage": "132000;16000"})  # poste qui transforme 132 → 16 kV
+    assert haute_tension({"substation": "transmission"})
+    assert not haute_tension({"voltage": "36000"})  # seuil OFEN : strictement supérieur
+    assert not haute_tension({"voltage": "16000;400"})
+    assert not haute_tension({"voltage": "medium"})
+    assert not haute_tension({"name": "Unterwerk Engehalde"})  # le nom ne compte pas
+    assert not haute_tension({})
+
+
+def test_parse_marque_les_postes_osm_haute_tension():
+    data = {
+        "elements": [
+            {
+                "type": "way",
+                "id": 1,
+                "center": {"lat": 46.9, "lon": 7.4},
+                "tags": {"power": "substation", "voltage": "132000;16000"},
+            },
+            {
+                "type": "node",
+                "id": 2,
+                "lat": 46.9,
+                "lon": 7.41,
+                "tags": {"power": "substation", "voltage": "16000"},
+            },
+        ]
+    }
+    kinds = {"substation": ["power=substation"]}
+    nodes = {n.id: n for n in parse_elements(data, Layer.ENERGIE, kinds, ["voltage"])}
+    assert nodes["osm:way/1"].attrs["tension"] == "> 36 kV"
+    assert "tension" not in nodes["osm:node/2"].attrs
