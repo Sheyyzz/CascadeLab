@@ -290,3 +290,24 @@ def test_regles_sante_et_secours_du_projet_ont_un_repli():
     ids = {r["id"] for r in load_dependency_rules() if r.get("repli")}
     assert {"hopital-depend-poste-ht", "clinique-depend-poste-proche"} <= ids
     assert "secours-depend-poste-proche" in ids
+
+
+def test_poste_osm_haute_tension_hors_regle_poste_quartier():
+    """Ex. Berne : « Lastverteilerwerk Neubrück » (132 kV dans OSM, absent de l'OFEN)
+    n'est pas un poste de quartier ; il alimente les postes de quartier proches."""
+    rule = next(r for r in load_dependency_rules() if r["id"] == "poste-quartier-depend-poste-ht")
+    ofen = Node("ofen/1", Layer.ENERGIE, "substation", 6.70, LAT, attrs={"tension": "> 36 kV"})
+    ht_osm = Node(
+        "osm:way/329659200",
+        Layer.ENERGIE,
+        "substation",
+        6.60,
+        LAT,
+        attrs={"voltage": "132000", "tension": "> 36 kV"},
+    )
+    quartier = poste("osm/q", 6.61)
+    links, report = apply_rule(rule, [ofen, ht_osm, quartier])
+    assert [(lk.dependency.source, lk.dependency.target) for lk in links] == [
+        ("osm:way/329659200", "osm/q")
+    ]
+    assert report.targets == 1

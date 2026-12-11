@@ -506,7 +506,11 @@ function buildFiche(f, links) {
     // OSM : tag voltage en volts ; OFEN : tout poste du jeu est > 36 kV (périmètre du jeu)
     const parts = [];
     if (p.voltage) parts.push(`${formatVoltage(p.voltage)} (OSM)`);
-    if (p.tension) parts.push(`${p.tension} (OFEN)`);
+    // un poste OSM marqué > 36 kV (tags voltage ou substation=transmission) n'est pas
+    // dans le jeu OFEN : sa tension OSM suffit
+    if (p.tension && p.source === "osm") {
+      if (!p.voltage) parts.push(`${p.tension} (OSM, substation=transmission)`);
+    } else if (p.tension) parts.push(`${p.tension} (OFEN)`);
     add("Tension", parts.join(" · ") || "non publiée dans les données");
   } else if (p.voltage) add("Tension", formatVoltage(p.voltage));
   // Vérification avec la liste officielle de l'OFSP (cascadelab/pipeline/clean/verif_hopitaux.py)

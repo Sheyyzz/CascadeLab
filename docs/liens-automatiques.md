@@ -122,7 +122,8 @@ méthode publiée n'a pas été choisie. Un lien de repli est seulement étiquet
 
 ## Écart avec l'article et limites connues
 
-- Postes de quartier : chacun dépend du poste > 36 kV (jeu OFEN) le plus proche,
+- Postes de quartier : chacun dépend du poste > 36 kV (jeu OFEN, ou poste OSM
+  marqué > 36 kV, voir ci-dessous) le plus proche,
   sans seuil (règle `poste-quartier-depend-poste-ht`, sélecteur `attrs_not` pour
   exclure les postes OFEN des cibles). Le réseau moyenne tension est alimenté par les
   postes de transformation depuis la haute tension (C-MT, ci-dessous) ; son tracé
@@ -131,6 +132,26 @@ méthode publiée n'a pas été choisie. Un lien de repli est seulement étiquet
   était le poste le plus proche. Il n'y a pas de lien entre postes > 36 kV : le
   réseau 50/125 kV est maillé, et un modèle de connexité par les lignes OFEN ne
   change presque rien (voir « Comparaison avec des pannes réelles »).
+- Postes OSM déjà marqués haute tension : le jeu OFEN est incomplet ou un poste OSM
+  n'y est pas rapproché (ex. Berne, « Lastverteilerwerk Neubrück », osm:way/329659200,
+  132 kV dans OSM, absent de l'OFEN). Sans correction, il était traité comme un poste
+  de quartier et rattaché au poste OFEN le plus proche. Un poste OSM reçoit donc
+  `tension: "> 36 kV"`, comme les postes OFEN, quand ses propres tags le disent
+  (`cascadelab/pipeline/sources/osm.py`, `haute_tension`) :
+  - `voltage` > 36 000 V, pour l'une au moins des valeurs séparées par « ; » (un poste
+    qui transforme porte ses deux tensions, ex. « 132000;16000 »). Seuil = périmètre
+    du jeu OFEN (« tension nominale supérieure à 36 kV ») ;
+  - ou `substation=transmission` : poste du réseau de transport, en Suisse le réseau
+    220/380 kV de Swissgrid (niveau de réseau 1).
+
+  Aucune déduction par le nom (« Unterwerk », « Umspannwerk »…) : un poste sans ces
+  tags reste un poste de quartier. Effets : ce poste sort des cibles de
+  `poste-quartier-depend-poste-ht` et devient une source, pour les postes de quartier
+  comme pour les hôpitaux (même catégorie > 36 kV que l'OFEN). Limite : si un poste
+  est à la fois dans l'OFEN et dans OSM sans être fusionné (point OFEN hors du contour
+  OSM), il compte deux fois ; pour un hôpital, la règle N-1 peut alors choisir ces deux
+  copies et surestimer la redondance. La fiche de la carte affiche alors la tension OSM
+  (« 132 kV (OSM) »), pas « (OFEN) ».
 - Hôpitaux : reliés seulement aux postes > 36 kV du jeu OFEN (sélecteur
   `attrs: {tension: "> 36 kV"}`), pas aux petits postes de quartier d'OSM. Source :
   SiL, [conditions de raccordement au réseau moyenne tension (C-MT)](https://www.Lausanne.ch/dam/jcr:5915ada2-dca5-4c76-9ffe-76eb0fda5325/conditions-raccordement-reseau-electricite-moyenne-tension-c-mt.pdf),

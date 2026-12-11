@@ -216,6 +216,31 @@ def outlines(data: dict[str, Any]) -> dict[str, list[list[list[tuple[float, floa
 
 OUTLINE_KEY = "_outline"  # attribut interne, retiré avant l'écriture des fichiers
 
+# Seuil du jeu OFEN (installations « d'une tension nominale supérieure à 36 kV »,
+# voir ofen.py) : un poste OSM au-dessus est classé comme les postes OFEN.
+SEUIL_HT_V = 36_000
+TENSION_HT = "> 36 kV"
+
+
+def haute_tension(tags: dict[str, Any]) -> bool:
+    """Le poste OSM est-il déjà marqué > 36 kV par ses propres tags ?
+
+    - `voltage` : en volts, plusieurs valeurs séparées par « ; » pour un poste qui
+      transforme (ex. « 132000;16000 ») ; une valeur > 36 000 V suffit.
+    - `substation=transmission` : poste du réseau de transport, en Suisse le réseau
+      220/380 kV de Swissgrid (niveau de réseau 1).
+    Aucune déduction par le nom. Voir docs/liens-automatiques.md.
+    """
+    if tags.get("substation") == "transmission":
+        return True
+    volts = []
+    for v in str(tags.get("voltage") or "").split(";"):
+        try:
+            volts.append(float(v.strip()))
+        except ValueError:
+            continue  # valeur non numérique (« medium », vide…) : ignorée
+    return any(v > SEUIL_HT_V for v in volts)
+
 
 def parse_elements(
     data: dict[str, Any],
@@ -240,6 +265,8 @@ def parse_elements(
         lon, lat = coords
         attrs: dict[str, object] = {k: v for k, v in tags.items() if k in keep}
         attrs["osm_type"] = el["type"]
+        if kind == "substation" and haute_tension(tags):
+            attrs["tension"] = TENSION_HT  # même catégorie que les postes OFEN
         shape = shapes.get(f"{el['type']}/{el['id']}")
         if shape:
             attrs[OUTLINE_KEY] = shape
