@@ -121,8 +121,7 @@ passent d'une étape à l'autre.
 
 Les sites de l'étape portent une lueur floue qui respire, ambre quand ils tombent et
 verte quand ils reviennent. Les liens activés qui mènent à ces sites sont tracés de la
-même couleur, avec des tirets qui avancent de la source vers la cible. La caméra cadre
-aussi ces sources. Les couleurs s'accumulent d'une étape à l'autre : un site tombé
+même couleur, avec des tirets qui avancent de la source vers la cible. Les couleurs s'accumulent d'une étape à l'autre : un site tombé
 reste ambre et un site revenu reste vert, avec une lueur fixe et plus douce que celle
 de l'étape en cours. Pendant la visite, les repères, les liens de la panne, la population
 et les compteurs de la frise suivent les étapes, et non plus l'instant de la frise : avec

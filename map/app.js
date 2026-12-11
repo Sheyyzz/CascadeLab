@@ -2952,12 +2952,7 @@ async function main() {
       etapes: etapesVisite,
       recit,
       placer: (t) => placerFrise(t),
-      // cadrer aussi les sources de l'étape : leurs liens animés restent à l'écran
-      cadrer: (e, i) => {
-        const ids = e.falls.length ? e.falls : e.back;
-        const sources = ids.flatMap((id) => [...(amont.get(id) ?? [])]);
-        cadrer([...new Set([...ids, ...sources])], { duree: 2600, tour: i === 0 ? 0 : 18 });
-      },
+      cadrer: (e, i) => cadrer(e.falls.length ? e.falls : e.back, { duree: 2600, tour: i === 0 ? 0 : 18 }),
       surligner: lumiere,
     });
     // quitter l'onglet : visite en pause et lumières éteintes
