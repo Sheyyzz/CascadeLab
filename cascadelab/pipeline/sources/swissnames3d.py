@@ -8,7 +8,8 @@ Fiche STAC : https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.sw
 
 On lit les noms de lieux habités (classe `TLM_SIEDLUNGSNAME_ZENTRUM` du fichier de points,
 un point par nom) de quatre types d'objet, du plus fin au plus large :
-`Quartierteil` (sous-quartier), `Quartier`, `Ortsteil`, `Ort` (localité). Exemples
+`Quartierteil` (sous-quartier), `Quartier`, `Ortsteil`, `Ort` (localité). Le site prend le
+plus proche des trois premiers dans sa commune, sinon la localité la plus proche. Exemples
 (jeu 2026) : Béthusy, La Sallaz, Chailly (Lausanne) ; Clarens, Territet (Montreux, `Ort`).
 
 L'archive CSV (~33 Mo, LV95) est téléchargée une fois dans `data/raw/_commun/swissnames3d/`.
@@ -43,8 +44,13 @@ DEFAULTS: dict[str, Any] = {
 
 POINTS_FILE = "swissNAMES3D_PKT.csv"
 CLASS = "TLM_SIEDLUNGSNAME_ZENTRUM"
-# Type d'objet → rang : plus il est haut, plus le nom est fin (gardé en priorité)
-RANKS = {"Quartierteil": 4, "Quartier": 3, "Ortsteil": 2, "Ort": 1}
+# Type d'objet → rang (gardé en priorité s'il est plus haut). Les trois niveaux sous la
+# localité ont le même rang : le site prend le plus proche d'entre eux. Avec un rang par
+# niveau, un sous-quartier lointain battait un quartier tout proche, car les points n'ont
+# pas de rayon (à Berne, presque tout est `Quartier` : les postes du Wyler, à 150 m du
+# point « Wylerholz », prenaient « Waldau », seul `Quartierteil` de la commune, à 2,4 km).
+# La localité (`Ort`) ne sert que si la commune n'a aucun de ces noms.
+RANKS = {"Quartierteil": 2, "Quartier": 2, "Ortsteil": 2, "Ort": 1}
 
 
 def path(shared_dir: Path, settings: dict[str, Any] | None = None) -> Path:

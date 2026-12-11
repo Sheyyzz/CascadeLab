@@ -2,9 +2,9 @@
 
 Source des noms de quartier (clé `noms` de la config, choix de la personne, 11 déc. 2026) :
 - `swissnames3d` (Suisse, par défaut) : sous-quartiers, quartiers et localités officiels de
-  swisstopo (pipeline/sources/swissnames3d.py). Le site prend le nom le plus fin de sa
-  commune (sous-quartier, puis quartier, puis localité), et parmi eux le plus proche,
-  comme « le poste le plus proche » pour les liens ;
+  swisstopo (pipeline/sources/swissnames3d.py). Le site prend le sous-quartier, quartier
+  ou partie de localité le plus proche dans sa commune, comme « le poste le plus proche »
+  pour les liens, sinon la localité la plus proche ;
 - `osm` (partout, et repli si swissNAMES3D manque) : lieux `place=suburb|quarter`, règle
   ci-dessous.
 

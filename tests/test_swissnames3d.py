@@ -40,18 +40,18 @@ def test_lieux_lus_et_filtres(tmp_path):
         ],
     )
     places = swissnames3d.load(shared, (6.5, 46.4, 6.8, 46.6))
-    assert [(p["name"], p["rank"]) for p in places] == [("Béthusy", 4), ("Hôpitaux", 3)]
+    assert [(p["name"], p["rank"]) for p in places] == [("Béthusy", 2), ("Hôpitaux", 2)]
     assert swissnames3d.load(tmp_path / "vide", (6.5, 46.4, 6.8, 46.6)) is None
 
 
-def test_sous_quartier_le_plus_proche_de_la_commune(tmp_path):
+def test_quartier_le_plus_proche_de_la_commune(tmp_path):
     (tmp_path / "quartiers.json").write_text(json.dumps(LIEUX), encoding="utf-8")
     shared = _archive(
         tmp_path / "commun",
         [
             _ligne("Béthusy", "Quartierteil", 2_538_000, 1_152_500),
             _ligne("Chailly", "Quartierteil", 2_540_000, 1_153_000),
-            _ligne("Hôpitaux", "Quartier", 2_538_050, 1_152_500),  # plus proche, moins fin
+            _ligne("Hôpitaux", "Quartier", 2_536_500, 1_152_500),
             _ligne("Prilly-Centre", "Quartierteil", 2_535_300, 1_153_000),
         ],
     )
@@ -64,6 +64,25 @@ def test_sous_quartier_le_plus_proche_de_la_commune(tmp_path):
         Node(id="osm/b", layer=Layer.ENERGIE, kind="substation", lon=plon, lat=plat),
     ]
     out = {n.id: n.attrs for n in name_by_quarter(nodes, tmp_path, places)}
-    assert out["osm/a"]["nom"] == "Poste — Béthusy 1"  # deux postes : numérotés
+    assert out["osm/a"]["nom"] == "Poste — Béthusy"
     assert out["osm/a"]["code"] == "PST-BET-01"
-    assert out["osm/b"]["nom"] == "Poste — Béthusy 2"  # jamais le nom d'une autre commune
+    # Hôpitaux (quartier, 700 m) bat Prilly-Centre (500 m, autre commune)
+    assert out["osm/b"]["nom"] == "Poste — Hôpitaux"
+
+
+def test_quartier_proche_bat_sous_quartier_lointain(tmp_path):
+    """Cas de Berne : un `Quartier` à 150 m passe avant un `Quartierteil` à 2,4 km."""
+    (tmp_path / "quartiers.json").write_text(json.dumps(LIEUX), encoding="utf-8")
+    shared = _archive(
+        tmp_path / "commun",
+        [
+            _ligne("Waldau", "Quartierteil", 2_540_460, 1_152_500),
+            _ligne("Wylerholz", "Quartier", 2_538_210, 1_152_500),
+            _ligne("Lausanne", "Ort", 2_538_060, 1_152_500),  # localité : seulement en repli
+        ],
+    )
+    places = swissnames3d.load(shared, (6.5, 46.4, 6.8, 46.6))
+    lon, lat = lv95_to_wgs84(2_538_060, 1_152_500)
+    node = Node(id="osm/a", layer=Layer.ENERGIE, kind="substation", lon=lon, lat=lat)
+    (out,) = name_by_quarter([node], tmp_path, places)
+    assert out.attrs["nom"] == "Poste — Wylerholz"

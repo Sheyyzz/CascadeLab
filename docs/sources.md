@@ -27,14 +27,19 @@ Dernière vérification : 9 décembre 2026 (swissNAMES3D : 11 décembre 2026).
 | OpenStreetMap `place=suburb`, `quarter` | utilisée hors de Suisse (`noms: osm`) et en repli si swissNAMES3D manque | contributeurs OSM | ODbL 1.0 | API Overpass | continue |
 
 **swissNAMES3D (Suisse)** : on lit le fichier de points (classe
-`TLM_SIEDLUNGSNAME_ZENTRUM`, un point par nom). Le site prend le nom le plus fin de sa
-commune (sous-quartier `Quartierteil`, sinon `Quartier`, sinon `Ortsteil` puis `Ort`), et
-parmi eux le plus proche, sans seuil, comme « le poste le plus proche » pour les liens.
-Dans le jeu 2026, le centre de Lausanne compte 16 quartiers et 106 sous-quartiers
+`TLM_SIEDLUNGSNAME_ZENTRUM`, un point par nom). Le site prend, dans sa commune, le point
+le plus proche parmi les sous-quartiers (`Quartierteil`), quartiers (`Quartier`) et
+parties de localité (`Ortsteil`), sans seuil, comme « le poste le plus proche » pour les
+liens ; sans aucun de ces noms dans la commune, la localité (`Ort`) la plus proche.
+Les trois niveaux ne sont pas classés entre eux : les points n'ont pas de rayon, et un
+classement « le plus fin d'abord » faisait gagner un sous-quartier lointain sur un
+quartier tout proche (Berne, jeu 2026 : presque tout est `Quartier`, et les postes du
+Wyler prenaient « Waldau », seul `Quartierteil` de la commune, à 2,4 km, au lieu de
+« Wylerholz » à 150 m). Le centre de Lausanne compte 16 quartiers et 106 sous-quartiers
 (Béthusy, La Sallaz, Chailly, Hôpitaux…). Montreux a surtout des sous-quartiers
-(Basset, Jaman…) et des localités (`Ort` : Clarens, Territet, Chernex) ; comme les
-sous-quartiers passent d'abord, un site de Clarens prend en général le nom d'un
-sous-quartier voisin. Archive téléchargée une fois dans `data/raw/_commun/swissnames3d/`.
+(Basset, Jaman…) et des localités (`Ort` : Clarens, Territet, Chernex) ; un site de
+Clarens prend donc en général le nom d'un sous-quartier voisin. Archive téléchargée une
+fois dans `data/raw/_commun/swissnames3d/`.
 
 **OSM (partout, et repli)** : comme dans l'adresse de Nominatim (page « Place Ranking »),
 chaque partie doit contenir le site : d'abord la commune dont le contour officiel contient le site, puis le quartier
