@@ -2,8 +2,12 @@
 
 Transforme la dernière cascade (`simulation.json`) en note de crise. Code :
 [`cascadelab/ai/briefing/`](../cascadelab/ai/briefing/). Sortie :
-`data/processed/<ville>/<zone>/briefing.json`, affichée dans la zone « Briefing » de
-la carte.
+`data/processed/<ville>/<zone>/briefing.json`, affichée dans l'onglet « Briefing » de
+la colonne droite de la carte ([`map/briefing.js`](../map/briefing.js), maquette Figma
+« Briefing complet », variante B) : chiffres clés, schéma de la cascade (origine →
+familles de sites touchés, survol = sites surlignés sur la carte), déroulé (clic = la
+frise se place à cet instant), résumé, puis les rubriques ETHANE dépliables, listes de
+sites longues repliées. Chiffres, schéma et déroulé viennent de `simulation.json`, sans IA.
 
 Règle du projet : le LLM n'invente aucun chiffre. Il ne calcule rien. Il reformule
 des faits calculés sans IA, et sa sortie est vérifiée avant d'être gardée.

@@ -84,6 +84,8 @@
               aria-controls="cascade-chrono">Chronologie</button>
       <button class="seg" role="tab" id="vue-liens" aria-selected="false"
               aria-controls="cascade-vue-liens">Liens</button>
+      <button class="seg" role="tab" id="vue-briefing" aria-selected="false"
+              aria-controls="cascade-briefing" hidden>Briefing</button>
     </div>
     <div class="row">
       <h2 id="cascade-titre" class="section">Cascade</h2>
@@ -96,28 +98,10 @@
       <div id="cascade-dependances" hidden></div>
       <ul id="cascade-liens" class="chrono"></ul>
     </div>
+    <!-- note de crise de la dernière simulation (map/briefing.js) -->
+    <div id="cascade-briefing" class="briefing" role="tabpanel" aria-labelledby="vue-briefing" hidden></div>
   </aside>
 
-  <!-- Briefing (sous la colonne Cascade) : note de crise de la dernière simulation -->
-  <section id="briefing" class="glass card briefing" aria-labelledby="briefing-titre" hidden>
-    <div class="row">
-      <div class="briefing-titre">
-        <h2 id="briefing-titre" class="fort">Briefing</h2>
-        <span id="briefing-sous-titre" class="micro muted"></span>
-      </div>
-      <button type="button" id="briefing-exporter" class="bouton-clair" title="Télécharger la note complète (Markdown)">
-        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M6 1.5v6M3.5 4 6 1.5 8.5 4M2 8.5v2h8v-2" />
-        </svg>
-        Exporter
-      </button>
-    </div>
-    <p id="briefing-texte" class="petit briefing-texte"></p>
-    <div class="row briefing-pied">
-      <span id="briefing-etat" class="micro muted"></span>
-      <button type="button" id="briefing-rediger" class="lien-site micro">Rédiger avec le LLM local</button>
-    </div>
-  </section>
   <!-- Onglet Données : sources, liens par règle, version des données -->
   <aside class="donnees-gauche glass card" aria-labelledby="sources-titre">
     <div class="row">
