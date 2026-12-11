@@ -38,6 +38,9 @@
     </nav>
   </header>
 
+  <!-- Sous-titre de la visite guidée, en haut de la carte -->
+  <div id="sous-titre" class="sous-titre" role="status" aria-live="polite"></div>
+
   <!-- Mode « Sélectionner sur la carte » (onglet Scénario) -->
   <div id="bandeau-choix" class="bandeau-choix glass pill" role="status" hidden>
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#424242" stroke-width="1.4">
@@ -67,6 +70,9 @@
     </button>
     <button type="button" data-onglet="vue-briefing" aria-label="Briefing" title="Briefing">
       <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 2.5h6l3 3v10h-9z" /><path d="M7 9h4.5M7 12h4.5" /></svg>
+    </button>
+    <button type="button" data-onglet="vue-visite" aria-label="Visite guidée" title="Visite guidée">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" /><path d="M7.5 6v6l4.5-3z" /></svg>
     </button>
   </nav>
 
@@ -112,6 +118,8 @@
               aria-controls="cascade-vue-liens">Liens</button>
       <button class="seg" role="tab" id="vue-briefing" aria-selected="false"
               aria-controls="cascade-briefing" hidden>Briefing</button>
+      <button class="seg" role="tab" id="vue-visite" aria-selected="false"
+              aria-controls="cascade-visite">Visite guidée</button>
     </div>
     <div class="row">
       <h2 id="cascade-titre" class="section">Cascade</h2>
@@ -126,6 +134,8 @@
     </div>
     <!-- note de crise de la dernière simulation (map/briefing.js) -->
     <div id="cascade-briefing" class="briefing" role="tabpanel" aria-labelledby="vue-briefing" hidden></div>
+    <!-- visite guidée : frise lente, caméra, récit des faits (map/visite.js) -->
+    <div id="cascade-visite" class="visite" role="tabpanel" aria-labelledby="vue-visite" hidden></div>
   </aside>
 
   <!-- Onglet Données : sources, liens par règle, version des données -->

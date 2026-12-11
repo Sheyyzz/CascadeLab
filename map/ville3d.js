@@ -8,13 +8,21 @@ const DECK_URL = "https://unpkg.com/deck.gl@9.4.2/dist.min.js";
 const BUILDINGS_URL = "https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json";
 // Relief : tuiles libres Mapterhorn (swissALTI3D en Suisse), TileJSON officiel
 const TERRAIN_URL = "https://tiles.mapterhorn.com/tilejson.json";
-// Couleur unie des bâtiments : #D5DEE3 de la charte (au lieu des toits et façades
-// colorés de swisstopo), mat et non métallique (matériau PBR de glTF 2.0)
-const BUILDING_MATERIAL = { baseColorFactor: [0xd5 / 255, 0xde / 255, 0xe3 / 255, 1], metallicFactor: 0, roughnessFactor: 1 };
+// Couleur unie des bâtiments (au lieu des toits et façades colorés de swisstopo), mate et
+// non métallique (matériau PBR de glTF 2.0) : blanc cassé, ou ambre (--crise de la
+// charte, éclairci) dans les hectares privés de courant à l'instant de la frise
+const matiere = (r, g, b) => ({ baseColorFactor: [r / 255, g / 255, b / 255, 1], metallicFactor: 0, roughnessFactor: 1 });
+const BLANC_CASSE = matiere(0xf4, 0xf3, 0xef);
+const AMBRE = matiere(0xe3, 0xb6, 0x76);
+// Lumière douce : ambiance forte et un soleil bas venant du sud-ouest (façades nuancées)
+const LUMIERE = { ambiante: 0.75, soleil: 1.1, direction: [1, 1, -1.2] };
 const PITCH_3D = 60; // inclinaison de la caméra en 3D (limite par défaut de MapLibre : 60°)
 
 let overlay = null;
 let buildingsProps = null; // props du calque des bâtiments, une fois prêts
+let buildingsOn = false;
+let zones = []; // hectares privés de courant : carrés [lon, lat] (masque deck.gl)
+let masque = null; // MaskExtension, créée une fois
 let creating = null;
 let deckLoading = null;
 
@@ -48,15 +56,83 @@ async function createBuildings(map, onError) {
     onError: (err) => onError(new Error(`bâtiments 3D non chargés (${err?.message ?? err})`)),
   });
   map.addControl(overlay);
+  const { LightingEffect, AmbientLight, DirectionalLight, MaskExtension } = deck;
+  overlay.setProps({
+    effects: [
+      new LightingEffect({
+        ambiante: new AmbientLight({ color: [255, 255, 255], intensity: LUMIERE.ambiante }),
+        soleil: new DirectionalLight({ color: [255, 250, 240], intensity: LUMIERE.soleil, direction: LUMIERE.direction }),
+      }),
+    ],
+  });
+  masque = new MaskExtension();
   buildingsProps = {
-    id: "batiments",
     data: BUILDINGS_URL,
-    // même matériau pour toute la tuile, avant que deck.gl ne la dessine
-    onTileLoad: (tile) => {
-      for (const m of tile.content?.gltf?.materials ?? []) m.pbrMetallicRoughness = { ...BUILDING_MATERIAL };
-    },
     onTileError: (tile, url, msg) => console.warn("CascadeLab : tuile 3D non chargée", url, msg),
   };
+}
+
+// même matériau pour toute la tuile, avant que deck.gl ne la dessine
+const peindre = (mat) => (tile) => {
+  for (const m of tile.content?.gltf?.materials ?? []) m.pbrMetallicRoughness = { ...mat };
+};
+
+// Deux calques des mêmes bâtiments : blanc cassé hors des zones touchées, ambre dedans.
+// Le partage se fait par un masque deck.gl (MaskExtension) dessiné avec les hectares.
+function calques() {
+  const { Tile3DLayer, SolidPolygonLayer } = window.deck;
+  const avecZones = buildingsOn && zones.length > 0;
+  const layers = [];
+  if (avecZones)
+    layers.push(new SolidPolygonLayer({ id: "zones-touchees", data: zones, getPolygon: (d) => d, operation: "mask" }));
+  layers.push(
+    new Tile3DLayer({
+      ...buildingsProps,
+      id: "batiments",
+      visible: buildingsOn,
+      onTileLoad: peindre(BLANC_CASSE),
+      ...(avecZones ? { extensions: [masque], maskId: "zones-touchees", maskInverted: true } : {}),
+    }),
+    new Tile3DLayer({
+      ...buildingsProps,
+      id: "batiments-touches",
+      visible: avecZones,
+      onTileLoad: peindre(AMBRE),
+      extensions: [masque],
+      maskId: "zones-touchees",
+    }),
+  );
+  return layers;
+}
+
+// Hectares privés de courant à l'instant de la frise : [lon, lat] des centres, 100 m de côté
+export function setZonesTouchees(centres) {
+  zones = centres.map(([lon, lat]) => {
+    const dLat = 50 / 111_320;
+    const dLon = 50 / (111_320 * Math.cos((lat * Math.PI) / 180));
+    return [[lon - dLon, lat - dLat], [lon + dLon, lat - dLat], [lon + dLon, lat + dLat], [lon - dLon, lat + dLat]];
+  });
+  if (overlay && buildingsProps) overlay.setProps({ layers: calques() });
+}
+
+// Moins de bruit en 3D : numéros de routes, noms de rues, points d'intérêt et numéros
+// d'adresse du fond de carte masqués ; remis en 2D
+const BRUIT = /shield|housenumber|poi|highway_name|road_label|transportation_name|_ref/;
+const bruitCache = new Map();
+export function setCalme(map, on) {
+  let couches = [];
+  try {
+    couches = map.getStyle()?.layers ?? [];
+  } catch {
+    return; // fond de carte pas encore chargé : rien à masquer
+  }
+  for (const l of couches) {
+    if (l.type !== "symbol" || !BRUIT.test(l.id)) continue;
+    if (on) {
+      bruitCache.set(l.id, map.getLayoutProperty(l.id, "visibility") ?? "visible");
+      map.setLayoutProperty(l.id, "visibility", "none");
+    } else if (bruitCache.has(l.id)) map.setLayoutProperty(l.id, "visibility", bruitCache.get(l.id));
+  }
 }
 
 // Passe la carte en 3D (relief, bâtiments si `withBuildings`, caméra inclinée) ou en 2D.
@@ -65,11 +141,12 @@ export async function setView3d(map, on, withBuildings, onError) {
   if (on) {
     if (!map.getSource("relief")) map.addSource("relief", { type: "raster-dem", url: TERRAIN_URL });
     map.setTerrain({ source: "relief" });
-    map.easeTo({ pitch: PITCH_3D });
+    map.easeTo({ pitch: PITCH_3D, duration: 1200 });
   } else {
     map.setTerrain(null);
-    map.easeTo({ pitch: 0, bearing: 0 });
+    map.easeTo({ pitch: 0, bearing: 0, duration: 900 });
   }
+  setCalme(map, on);
   await setBuildings(map, on && withBuildings, onError);
 }
 
@@ -84,5 +161,6 @@ export async function setBuildings(map, on, onError) {
   // deck.gl : un nouveau calque à chaque mise à jour (même id, l'état est repris), et
   // masqué par `visible` plutôt que retiré, sinon ses sous-calques déjà détruits
   // seraient réutilisés (« assertion failed » à l'initialisation du ScenegraphLayer).
-  overlay.setProps({ layers: [new window.deck.Tile3DLayer({ ...buildingsProps, visible: on })] });
+  buildingsOn = on;
+  overlay.setProps({ layers: calques() });
 }

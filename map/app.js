@@ -4,7 +4,8 @@
 // Ouvrir avec `cascadelab map --city <ville>` : la carte reste sur cette machine.
 
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.mjs";
-import { setView3d, setBuildings } from "./ville3d.js";
+import { setView3d, setBuildings, setZonesTouchees } from "./ville3d.js";
+import { initVisite } from "./visite.js";
 import { initCyber } from "./cyber.js";
 import { initBriefing } from "./briefing.js";
 
@@ -110,6 +111,7 @@ let afterPannes = () => {}; // anneaux des repères, branchés sur la carte dans
 let showDeps = () => {}; // onglet Liens : graphe du site, branché dans main()
 let surligner = () => {}; // onglet Briefing : sites surlignés sur la carte, branché dans main()
 let placerFrise = () => {}; // onglet Briefing : frise placée à un instant (renderFrise)
+let pauseVisite = () => {}; // visite guidée mise en pause quand on quitte son onglet
 let allKinds = new Map(); // id → type de site (kind)
 const isPanne = (id) => PANNES.some((p) => p.id === id);
 const decalage = (min) => (min ? `+${duree(min)}` : "0 min");
@@ -1500,6 +1502,7 @@ function setupCascadeTabs() {
     [$("vue-chrono"), $("cascade-chrono")],
     [$("vue-liens"), $("cascade-vue-liens")],
     [$("vue-briefing"), $("cascade-briefing")],
+    [$("vue-visite"), $("cascade-visite")],
   ];
   for (const [tab] of tabs)
     tab.addEventListener("click", () => {
@@ -1508,7 +1511,9 @@ function setupCascadeTabs() {
         t.setAttribute("aria-selected", String(t === tab));
         panel.hidden = t !== tab;
       }
-      $("cascade").classList.toggle("vue-briefing", tab === $("vue-briefing"));
+      // Briefing et Visite ont leur propre en-tête : celui de la Cascade est masqué
+      $("cascade").classList.toggle("vue-briefing", tab === $("vue-briefing") || tab === $("vue-visite"));
+      if (tab !== $("vue-visite")) pauseVisite();
       ouvrirPanneau("droite", tab);
     });
 }
@@ -1936,7 +1941,10 @@ function ouvrirPanneau(cote, tab) {
     const col = cote === "gauche" ? document.querySelector(".col-left") : $("cascade");
     col.querySelector(".panneau-titre").textContent = tab.textContent.trim();
     if (cote === "droite") document.querySelector(".rail-point").hidden = true;
-  } else body.classList.remove(`${cote}-ouverte`);
+  } else {
+    body.classList.remove(`${cote}-ouverte`);
+    if (cote === "droite") pauseVisite();
+  }
   const rail = document.querySelector(`.rail-${cote === "gauche" ? "gauche" : "droit"}`);
   for (const b of rail.querySelectorAll("button"))
     b.classList.toggle("active", !!tab && b.dataset.onglet === tab.id);
@@ -1955,13 +1963,17 @@ function setupRails() {
   }
   for (const b of document.querySelectorAll("[data-fermer]"))
     b.addEventListener("click", () => ouvrirPanneau(b.dataset.fermer, null));
-  // le bouton Briefing du rail suit l'onglet (montré par briefing.js s'il y a un briefing)
-  const briefing = $("vue-briefing");
-  const suivre = () => {
-    document.querySelector('.rail [data-onglet="vue-briefing"]').hidden = briefing.hidden;
-  };
-  new MutationObserver(suivre).observe(briefing, { attributes: true, attributeFilter: ["hidden"] });
-  suivre();
+  // les boutons Briefing et Visite du rail suivent leur onglet (Briefing montré par
+  // briefing.js s'il y a un briefing ; Visite seulement avec une simulation)
+  $("vue-visite").hidden = !SIM;
+  for (const id of ["vue-briefing", "vue-visite"]) {
+    const tab = $(id);
+    const suivre = () => {
+      document.querySelector(`.rail [data-onglet="${id}"]`).hidden = tab.hidden;
+    };
+    new MutationObserver(suivre).observe(tab, { attributes: true, attributeFilter: ["hidden"] });
+    suivre();
+  }
   // panneaux ouverts à la dernière visite
   const etat = JSON.parse(localStorage.getItem(RAIL_CLE) ?? "{}");
   if (etat.gauche) $(etat.gauche)?.click();
@@ -2351,6 +2363,14 @@ async function main() {
     map.getContainer().classList.toggle("vue-3d", on);
     $("credits-3d").hidden = !on;
     setView3d(map, on, buildingsOn, show3dError).catch(show3dError);
+    majChaleur();
+  };
+  // En 3D avec les bâtiments, les zones touchées se lisent sur les bâtiments (ambre) :
+  // la carte de chaleur de la population est alors masquée (rendu seulement)
+  const majChaleur = () => {
+    if (!map.getLayer("population")) return;
+    const cachee = hiddenKeys.has("population") || (is3d && buildingsOn && !!SIM);
+    map.setLayoutProperty("population", "visibility", cachee ? "none" : "visible");
   };
   $("vue-2d").addEventListener("click", () => set3d(false));
   $("vue-3d").addEventListener("click", () => set3d(true));
@@ -2690,13 +2710,91 @@ async function main() {
       map.setFilter("population", donnees || !SIM ? ["==", 1, 1] : ["get", "touche"]);
     }
   };
+  // Caméra : vole vers des sites (un seul : gros plan ; plusieurs : tous dans le cadre,
+  // en laissant la place des panneaux ouverts). Inclinée et tournée un peu en 3D.
+  const coordsDe = (id) => allById.get(id)?.geometry.coordinates ?? cellCoords.get(id);
+  const cadrer = (ids, { duree = 2200, tour = 0 } = {}) => {
+    const sites = ids.filter((id) => !hectareOf.has(id));
+    const pts = (sites.length ? sites : ids).map(coordsDe).filter(Boolean);
+    if (!pts.length) return;
+    const cam = { duration: duree, pitch: is3d ? 55 : 0, bearing: is3d ? map.getBearing() + tour : 0, essential: true };
+    if (pts.length === 1) return map.flyTo({ ...cam, center: pts[0], zoom: 16 });
+    const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
+    for (const p of pts) b.extend(p);
+    const body = document.body.classList;
+    const padding = {
+      top: 90,
+      bottom: 100,
+      left: body.contains("gauche-ouverte") ? 400 : 100,
+      right: body.contains("droite-ouverte") ? 440 : 120,
+    };
+    map.fitBounds(b, { ...cam, padding, maxZoom: 16 });
+  };
+
+  // Visite guidée : étapes de la frise racontées avec les faits de la simulation
+  if (SIM) {
+    const kindDe = (id) => (hectareOf.has(id) ? HECTARE : allById.get(id)?.properties.kind ?? "?");
+    const tLabel = (t) => `T + ${Math.round(t) === 0 ? "0 min" : ecart(t).slice(1)}`;
+    // « 113 antennes, 4 cliniques et 3 postes de police » (hectares à part)
+    const liste = (ids) => {
+      const parType = new Map();
+      for (const id of ids.filter((x) => !hectareOf.has(x))) parType.set(kindDe(id), (parType.get(kindDe(id)) ?? 0) + 1);
+      const morceaux = [...parType].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${fmt(n)} ${kindLabel(k, n)}`);
+      return morceaux.length > 1 ? `${morceaux.slice(0, -1).join(", ")} et ${morceaux.at(-1)}` : (morceaux[0] ?? "");
+    };
+    const hab = (ids) => {
+      const cells = ids.filter((id) => hectareOf.has(id)).map((id) => hectareOf.get(id));
+      return cells.length ? `${approx(habitants(cells))} habitants dans les zones desservies (OFS).` : "";
+    };
+    const recit = (e) => {
+      const initiaux = e.falls.filter((id) => (SIM.initial ?? []).includes(id));
+      const cascade = e.falls.filter((id) => !initiaux.includes(id));
+      const quand = tLabel(e.t);
+      if (e.falls.length) {
+        const titre = initiaux.length === 1
+          ? `${siteName(initiaux[0])} tombe en panne`
+          : initiaux.length > 1 ? `${fmt(initiaux.length)} sites tombent en panne` : `${liste(cascade)} tombent par cascade`;
+        const texte = [
+          initiaux.length ? "Panne de départ du scénario." : "",
+          initiaux.length && liste(cascade) ? `Par cascade (liens de la simulation) : ${liste(cascade)}.` : "",
+          !initiaux.length ? "Ils dépendent de sites déjà en panne (liens de la simulation)." : "",
+          hab(e.falls),
+        ].filter(Boolean).join(" ");
+        return { quand, titre, texte, etat: initiaux.length ? "depart" : "" };
+      }
+      const toutRetabli = e.label === "Retour à la normale";
+      const ids = e.back.filter((id) => !hectareOf.has(id));
+      return {
+        quand,
+        titre: toutRetabli ? "Tout est rétabli" : `${liste(e.back)} rétablis`,
+        texte: [
+          ids.length ? `Remise en service : ${liste(e.back)}.` : "",
+          toutRetabli ? "Plus aucun site en panne dans la simulation." : "Une partie des sites reste en panne.",
+        ].filter(Boolean).join(" "),
+        etat: "retour",
+      };
+    };
+    const etapesVisite = etapes();
+    const visite = initVisite($("cascade-visite"), $("sous-titre"), {
+      etapes: etapesVisite,
+      recit,
+      placer: (t) => placerFrise(t),
+      cadrer: (e, i) => cadrer(e.falls.length ? e.falls : e.back, { duree: 2600, tour: i === 0 ? 0 : 18 }),
+    });
+    pauseVisite = visite.pause;
+  }
+
   setupRails();
-  // juste après « Lancer » : la page apparaît en fondu et la frise joue la cascade
+  // juste après « Lancer » : la page apparaît en fondu, la caméra survole la panne de
+  // départ puis recule en plan large, et la frise joue la cascade
   if (sessionStorage.getItem("cascadelab-lancement")) {
     sessionStorage.removeItem("cascadelab-lancement");
     document.body.classList.add("lancement");
     if (SIM && !$("frise").hidden) {
       $("vue-chrono").click();
+      const touches = Object.keys(SIM.sites).filter((id) => SIM.sites[id].p > 0);
+      cadrer(SIM.initial ?? [], { duree: 2000 });
+      setTimeout(() => cadrer(touches, { duree: 2500, tour: 20 }), 2300);
       setTimeout(() => $("frise-lecture").click(), 450);
     }
   }
@@ -2713,6 +2811,8 @@ async function main() {
     document.body.classList.toggle("attenue", sig !== "");
     for (const m of markers) m.pin.classList.toggle("panne", stateOf(m.f) === "panne");
     if (map.getSource("population")) map.getSource("population").setData(popData());
+    // bâtiments 3D en ambre dans les hectares privés de courant à cet instant
+    setZonesTouchees(hectares.filter((f) => isDown(SIM.sites[f.properties.id])).map((f) => f.geometry.coordinates));
     cascadeIds = ["literal", cascadeNow()];
     updateLinkFilters();
     if (map.getSource("groupes")) {
@@ -2734,12 +2834,13 @@ async function main() {
     if (groupId === "population") {
       if (on) hiddenKeys.delete("population");
       else hiddenKeys.add("population");
-      if (map.getLayer("population")) map.setLayoutProperty("population", "visibility", on ? "visible" : "none");
+      majChaleur();
       return;
     }
     if (groupId === "batiments") {
       buildingsOn = on;
       if (is3d) setBuildings(map, on, show3dError).catch(show3dError);
+      majChaleur();
       return;
     }
     for (const k of keys) {

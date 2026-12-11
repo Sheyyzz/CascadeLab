@@ -797,7 +797,7 @@ select.champ {
 .pin-label.ouverte .pin-nom { max-width: 160px; }
 
 /* Onglet Briefing de la colonne droite (maquette Figma « Briefing complet », variante B) */
-#cascade.vue-briefing > .row, #cascade.vue-briefing > .stats, #cascade.vue-briefing > .stats + p { display: none; }
+#cascade.vue-briefing > .row:not(.panneau-tete), #cascade.vue-briefing > .stats, #cascade.vue-briefing > .stats + p { display: none; }
 .briefing {
   flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none;
   display: flex; flex-direction: column; gap: 14px;
@@ -918,3 +918,51 @@ body.sortie { opacity: 0; transition: opacity 0.2s; }
 @media (prefers-reduced-motion: reduce) {
   .col-left, .col-right, [role="tabpanel"], .pin .halo, body.lancement, .bouton-lancer.en-cours { animation: none !important; }
 }
+
+/* 3D : tiges des sites hors panne retirées pendant une simulation (moins de bruit),
+   bâtiments lointains en fondu (brume claire en haut de l'écran) */
+.attenue .vue-3d .site:has(.pin:not(.panne):not(.selected))::before,
+.attenue .vue-3d .site:has(.pin:not(.panne):not(.selected))::after,
+.vue-3d .site.en-groupe::before, .vue-3d .site.en-groupe::after { display: none; }
+#map.vue-3d::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 32%; pointer-events: none; z-index: 1;
+  background: linear-gradient(to bottom, rgba(238, 241, 243, 0.95), rgba(238, 241, 243, 0.6) 40%, rgba(238, 241, 243, 0));
+}
+
+/* Visite guidée (Figma « 3D lisible + Visite guidée ») */
+.visite { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+.visite[hidden] { display: none; }
+.visite p { margin: 0; }
+.visite-etape { background: rgba(255, 255, 255, 0.6); border-radius: var(--r-bouton); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.visite-titre { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; }
+.visite-commandes { display: flex; align-items: center; gap: 8px; }
+.visite-bouton {
+  border: 0; border-radius: var(--r-pilule); background: rgba(255, 255, 255, 0.7); padding: 6px 12px;
+  font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color 0.18s;
+}
+.visite-bouton:disabled { opacity: 0.4; cursor: default; }
+.visite-bouton.fort-bouton { background: var(--graphite); color: var(--blanc); }
+.visite-vitesse { margin-left: auto; padding: 3px; }
+.visite-vitesse .seg { min-height: 24px; font-size: 12px; padding: 0 9px; }
+.visite-vitesse .seg.active { background: var(--blanc); color: var(--texte); }
+.visite-liste { list-style: none; margin: 0; padding: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 2px; }
+.visite-liste li { display: grid; grid-template-columns: 8px 1fr; gap: 10px; align-items: start; }
+.visite-liste .chrono-point { margin-top: 9px; }
+.visite-liste button {
+  border: 0; background: none; padding: 4px 0; text-align: left; font-size: 13px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 1px; border-radius: 8px;
+}
+.visite-liste li.actif button > span:last-child { font-weight: 600; }
+.chrono-point.depart { background: var(--graphite); }
+.chrono-point.retour { background: var(--normal); }
+/* sous-titre sur la carte pendant la visite */
+.sous-titre {
+  position: absolute; top: calc(var(--marge) + var(--haut) + var(--gouttiere)); left: 50%; transform: translateX(-50%);
+  max-width: min(640px, 50vw);
+  display: none; align-items: center; gap: 8px; padding: 8px 14px; border-radius: var(--r-pilule);
+  background: rgba(66, 66, 66, 0.88); color: var(--blanc); font-size: 13px; font-weight: 500; z-index: 2;
+  -webkit-backdrop-filter: var(--flou); backdrop-filter: var(--flou); box-shadow: var(--ombre);
+}
+.sous-titre .chrono-point { margin: 0; flex: none; align-self: center; }
+.sous-titre span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-visite .sous-titre:not(:empty) { display: flex; animation: fondu 0.3s ease-out; }
