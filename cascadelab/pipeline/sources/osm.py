@@ -79,7 +79,9 @@ def build_query(
         west, south, east, north = bbox
         where = f"({south:.6f},{west:.6f},{north:.6f},{east:.6f})"
     else:
-        header = f'area["name"="{zone.osm_name}"]["admin_level"="{zone.admin_level}"]->.zone;\n'
+        pays, dans = _pays(zone)
+        nom = f'area["name"="{zone.osm_name}"]["admin_level"="{zone.admin_level}"]'
+        header = pays + f"{nom}{dans}->.zone;\n"
         where = "(area.zone)"
     lines = [f"  nwr{_filter_ql(tag)}{where};" for tags in kinds.values() for tag in tags]
     query = (
@@ -100,12 +102,22 @@ def build_query(
 BOUNDARY_FILE = "contour.json"
 
 
+def _pays(zone: Zone) -> tuple[str, str]:
+    """Filtre Overpass sur le pays de la zone (frontière nationale OSM, admin_level 2,
+    clé ISO3166-1) : (ligne qui définit l'aire `.pays`, filtre à ajouter à la requête)."""
+    if not zone.country:
+        return "", ""
+    return f'area["ISO3166-1"="{zone.country}"]["admin_level"="2"]->.pays;\n', "(area.pays)"
+
+
 def build_boundary_query(zone: Zone, timeout_s: int = 90) -> str:
     """Requête Overpass QL du contour de la zone administrative (relation OSM)."""
+    pays, dans = _pays(zone)
     return (
         f"[out:json][timeout:{timeout_s}];\n"
-        f'rel["boundary"="administrative"]["name"="{zone.osm_name}"]'
-        f'["admin_level"="{zone.admin_level}"];\n'
+        + pays
+        + f'rel["boundary"="administrative"]["name"="{zone.osm_name}"]'
+        f'["admin_level"="{zone.admin_level}"]{dans};\n'
         "out geom;\n"
     )
 

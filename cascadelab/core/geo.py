@@ -81,6 +81,9 @@ class Zone:
     # zone administrative OSM
     osm_name: str | None = None
     admin_level: int | None = None
+    # pays (code ISO 3166-1, ex. CH) : lève l'ambiguïté entre communes homonymes
+    # (Montreux VD et Montreux en France, toutes deux au niveau 8)
+    country: str | None = None
     outline: tuple[Polygon, ...] = ()  # polygones (lon, lat) de la commune
     buffer_m: float = 0.0  # marge de recherche autour du contour
 
@@ -164,5 +167,6 @@ def resolve_zone(city: dict[str, Any], zone: str = "demo") -> Zone:
             name=city.get("name", area["name"]),
             osm_name=area["name"],
             admin_level=int(area["admin_level"]),
+            country=area.get("country", city.get("country")),
         )
     raise ValueError(f"Zone inconnue : {zone!r} (attendu : demo ou ville)")
