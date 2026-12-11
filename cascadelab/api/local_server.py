@@ -13,7 +13,7 @@ Origin de cette machine, corps JSON) : une autre page web ne peut pas les décle
   la ville et la zone servies et réécrit simulation.json ;
 - `POST /api/briefing` (bouton « Rédiger » de la zone Briefing) fait écrire le
   résumé par le LLM local et réécrit briefing.json ;
-- `POST /api/communes`, `/api/ville`, `/api/ville/etat` (champ « Ville » de l'en-tête) :
+- `POST /api/communes`, `/api/ville`, `/api/ville/etat` (onglet « Ville » du panneau de gauche) :
   cherche une commune suisse, la prépare (fetch, liens, build) et suit l'avancement
   (voir api/villes.py).
 

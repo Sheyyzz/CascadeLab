@@ -1,4 +1,4 @@
-"""Choix de la ville depuis la carte (champ « Ville » de l'en-tête).
+"""Choix de la ville depuis la carte (onglet « Ville » du panneau de gauche).
 
 1. `chercher` : communes suisses dont le nom commence comme le texte tapé, d'après la
    recherche officielle de swisstopo (geo.admin.ch, communes `gg25`), plus les villes

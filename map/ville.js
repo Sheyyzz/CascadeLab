@@ -1,4 +1,4 @@
-// Choix de la ville depuis l'en-tête : clic sur le nom de la ville, saisie d'une
+// Choix de la ville : onglet « Ville » du panneau de gauche (icône loupe du rail), saisie d'une
 // commune suisse (recherche swisstopo), préparation en arrière-plan (fetch, liens,
 // build) puis ouverture de la carte de cette ville. Serveur : cascadelab/api/villes.py.
 
@@ -36,19 +36,11 @@ function ligne(texte, note, action) {
 }
 
 export function initVille(cityActuelle) {
-  const bouton = $("city");
-  const pop = $("ville-pop");
+  const onglet = $("tab-ville");
   const champ = $("ville-q");
   const liste = $("ville-liste");
   const etat = $("ville-etat");
   let minuterie = null;
-  let suivi = null;
-
-  const fermer = () => {
-    if (suivi) return; // préparation en cours : on garde l'avancement visible
-    pop.hidden = true;
-    bouton.setAttribute("aria-expanded", "false");
-  };
 
   async function suivre() {
     try {
@@ -57,19 +49,15 @@ export function initVille(cityActuelle) {
         const n = (e.etapes ?? []).length || 3;
         const nom = e.nom ? `${e.nom} · ` : "";
         etat.textContent = `${nom}étape ${Math.min(e.etape + 1, n)}/${n} : ${e.etapes?.[e.etape] ?? "…"}`;
-        suivi = setTimeout(suivre, 2000);
+        setTimeout(suivre, 2000);
       } else if (e.etat === "prête") {
         etat.textContent = `${e.nom} est prête, ouverture…`;
         ouvrir(e.city, e.zone);
       } else if (e.etat === "erreur") {
-        suivi = null;
         champ.disabled = false;
         etat.textContent = `Échec : ${e.message}`;
-      } else {
-        suivi = null;
       }
     } catch (err) {
-      suivi = null;
       champ.disabled = false;
       etat.textContent = `Serveur injoignable (${err.message}). Relancer cascadelab map.`;
     }
@@ -81,7 +69,7 @@ export function initVille(cityActuelle) {
     etat.textContent = `${label} : préparation (quelques minutes, sites de toute la commune)…`;
     try {
       await poster("/api/ville", { bfs });
-      suivi = setTimeout(suivre, 1000);
+      setTimeout(suivre, 1000);
     } catch (err) {
       champ.disabled = false;
       etat.textContent = `Échec : ${err.message}`;
@@ -89,6 +77,7 @@ export function initVille(cityActuelle) {
   }
 
   async function chercher() {
+    if (champ.disabled) return;
     try {
       const r = await poster("/api/communes", { texte: champ.value });
       const q = champ.value.trim().toLowerCase();
@@ -111,11 +100,8 @@ export function initVille(cityActuelle) {
     }
   }
 
-  bouton.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    if (!pop.hidden) return fermer();
-    pop.hidden = false;
-    bouton.setAttribute("aria-expanded", "true");
+  // onglet ouvert (rail ou onglet « Ville ») : champ prêt à taper
+  onglet.addEventListener("click", () => {
     champ.focus();
     chercher();
   });
@@ -123,17 +109,12 @@ export function initVille(cityActuelle) {
     clearTimeout(minuterie);
     minuterie = setTimeout(chercher, 250);
   });
-  pop.addEventListener("click", (ev) => ev.stopPropagation());
-  document.addEventListener("click", fermer);
-  document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") fermer();
-  });
-  // une préparation lancée avant un rechargement : on reprend son suivi
+  // une préparation lancée avant un rechargement : on rouvre l'onglet et on suit
   poster("/api/ville/etat")
     .then((e) => {
       if (e.etat === "en cours") {
-        pop.hidden = false;
         champ.disabled = true;
+        onglet.click();
         suivre();
       }
     })

@@ -27,16 +27,8 @@
       </svg>
       <strong class="section">CascadeLab</strong>
       <span class="sep" aria-hidden="true"></span>
-      <button id="city" class="libelle choix-ville" type="button" aria-haspopup="dialog"
-              aria-expanded="false" title="Changer de ville">…</button>
+      <span id="city" class="libelle">…</span>
       <span id="zone" class="chip micro" hidden></span>
-    </div>
-    <div id="ville-pop" class="ville-pop glass card" role="dialog" aria-label="Choisir une ville" hidden>
-      <input id="ville-q" type="search" placeholder="Commune suisse…" autocomplete="off"
-             spellcheck="false" />
-      <ul id="ville-liste"></ul>
-      <p id="ville-etat" class="micro muted" aria-live="polite"></p>
-      <p class="micro muted">Communes : recherche © swisstopo</p>
     </div>
 
     <nav class="segmented glass pill" aria-label="Modes">
@@ -68,6 +60,9 @@
     <button type="button" data-onglet="tab-couches" aria-label="Couches" title="Couches">
       <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3l6.5 3.5L9 10 2.5 6.5z" /><path d="M2.5 10L9 13.5 15.5 10" /></svg>
     </button>
+    <button type="button" data-onglet="tab-ville" aria-label="Ville" title="Changer de ville">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="4.5" /><path d="M11.3 11.3l3.7 3.7" /></svg>
+    </button>
   </nav>
   <nav class="rail rail-droit glass" aria-label="Panneaux de droite">
     <button type="button" data-onglet="vue-chrono" aria-label="Chronologie" title="Chronologie">
@@ -97,6 +92,8 @@
                 aria-controls="panel-scenario">Scénario</button>
         <button class="seg active" role="tab" id="tab-couches" aria-selected="true"
                 aria-controls="panel-couches">Couches</button>
+        <button class="seg" role="tab" id="tab-ville" aria-selected="false"
+                aria-controls="panel-ville">Ville</button>
       </div>
       <div id="panel-scenario" role="tabpanel" aria-labelledby="tab-scenario" hidden></div>
       <div id="panel-couches" role="tabpanel" aria-labelledby="tab-couches">
@@ -106,6 +103,14 @@
         </div>
         <ul id="layers" class="layers"></ul>
         <p class="micro muted aide">Œil : afficher ou masquer · clic sur une ligne › : voir les types</p>
+      </div>
+      <div id="panel-ville" class="ville" role="tabpanel" aria-labelledby="tab-ville" hidden>
+        <input id="ville-q" type="search" placeholder="Commune suisse…" autocomplete="off"
+               spellcheck="false" aria-label="Commune suisse" />
+        <ul id="ville-liste"></ul>
+        <p id="ville-etat" class="micro muted" aria-live="polite"></p>
+        <p class="micro muted aide">Une commune « à préparer » est téléchargée en entier
+          (sites, liens, graphe) : quelques minutes. Recherche © swisstopo</p>
       </div>
     </section>
 
