@@ -2,14 +2,16 @@
 
 Source des noms de quartier (clé `noms` de la config, choix de la personne, 11 déc. 2026) :
 - `swissnames3d` (Suisse, par défaut) : sous-quartiers, quartiers et localités officiels de
-  swisstopo (pipeline/sources/swissnames3d.py). Le site prend le nom le plus fin de sa
-  commune (sous-quartier, puis quartier, puis localité), et parmi eux le plus proche,
-  comme « le poste le plus proche » pour les liens ;
+  swisstopo (pipeline/sources/swissnames3d.py). Le site prend le sous-quartier, quartier
+  ou partie de localité le plus proche dans sa commune, comme « le poste le plus proche »
+  pour les liens, sinon la localité la plus proche ;
 - `osm` (partout, et repli si swissNAMES3D manque) : lieux `place=suburb|quarter`, règle
   ci-dessous.
 
 Règle de nommage (choix de la personne, 10 déc. 2026) :
-- un site garde son nom officiel s'il en a un (OSM `name`, désignation OFEN, nom OFSP) ;
+- un site garde son nom officiel s'il en a un (OSM `name`, désignation OFEN, nom OFSP),
+  sauf un nom OSM générique (« Umspannwerk », « Sous-station »…), repéré par la règle de
+  l'éditeur iD (choix du 11 déc., voir `generic_name`) : il est gardé dans `nom_osm` ;
 - sinon il s'appelle « Type — Quartier », avec un numéro s'il y en a plusieurs du même
   type dans le même quartier (« Poste — Sous-Gare 2 ») ;
 - chaque site reçoit aussi un code court `TYP-QUA-NN` (ex. `PST-SOU-01`), affiché en petit
@@ -38,12 +40,14 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from cascadelab.core.config import CONFIG_DIR
 from cascadelab.core.geo import EARTH_RADIUS_M, Zone, distance_m
 from cascadelab.core.gpkg import point_in_polygon
 from cascadelab.core.model import Node
@@ -75,6 +79,28 @@ TYPES = {
     "tram_stop": ("TRM", "Tram"),
     "bus_stop": ("BUS", "Bus"),
 }
+
+
+GENERIC_FILE = CONFIG_DIR / "noms_generiques.json"
+
+
+def generic_name(name: str, kind: str, attrs: dict[str, Any], rules: dict[str, Any]) -> bool:
+    """Nom OSM générique, selon la validation « suspicious_name » de l'éditeur iD :
+    nom égal à la clé ou à la valeur d'un tag (`amenity=hospital` → « hospital »), au nom
+    ou à un alias du type d'objet (preset id-tagging-schema, « Umspannwerk »), ou à un
+    motif générique de la name-suggestion-index. Comme iD, un site avec `wikidata` garde
+    son nom. Sources et langues : config/noms_generiques.json."""
+    if attrs.get("wikidata"):
+        return False
+    low = name.strip().lower()
+    for key in rules["keys"]:
+        val = attrs.get(key)
+        if val and low in {key, key.replace("_", " "), val.lower(), val.lower().replace("_", " ")}:
+            return True
+    k = rules["kinds"].get(kind, {})
+    if low in k.get("presets", []):
+        return True
+    return any(re.search(p, low, re.I) for p in [*k.get("nsi", []), *rules["generic_words"]])
 
 
 def zone_bbox(zone: Zone) -> tuple[float, float, float, float]:
@@ -227,22 +253,33 @@ def name_by_quarter(
     quarter = {n.id: quarter_of(n.lon, n.lat, communes, quarters) or HORS_QUARTIER for n in sites}
     abbr = {**abbreviations(set(quarter.values()) - {HORS_QUARTIER}), HORS_QUARTIER: "HQ"}
 
+    rules = json.loads(GENERIC_FILE.read_text("utf-8"))
+    official: dict[str, str | None] = {}
+    generic: dict[str, str] = {}
+    for n in sites:
+        name = n.name or n.attrs.get("osm_name")
+        is_osm = n.source == "osm" or not n.name
+        if name and is_osm and generic_name(name, n.kind, n.attrs, rules):
+            generic[n.id], name = name, None
+        official[n.id] = name
+
     groups: dict[tuple[str, str], list[Node]] = defaultdict(list)
     for n in sites:
         groups[(n.kind, quarter[n.id])].append(n)
     extra: dict[str, dict[str, Any]] = {}
     for (kind, q), members in groups.items():
         code, short = TYPES.get(kind, (_letters(kind)[:3], kind))
-        unnamed = [n for n in members if not (n.name or n.attrs.get("osm_name"))]
+        unnamed = [n for n in members if not official[n.id]]
         for i, n in enumerate(members, 1):
-            official = n.name or n.attrs.get("osm_name")
-            nom = official or f"{short} — {q}"
-            if not official and len(unnamed) > 1:
+            nom = official[n.id] or f"{short} — {q}"
+            if not official[n.id] and len(unnamed) > 1:
                 nom += f" {unnamed.index(n) + 1}"
             extra[n.id] = {
                 "quartier": q,
                 "code": f"{code}-{abbr[q]}-{i:02d}",
                 "nom": nom,
-                "nom_origine": "officiel" if official else "déduit",
+                "nom_origine": "officiel" if official[n.id] else "déduit",
             }
+            if n.id in generic:
+                extra[n.id]["nom_osm"] = generic[n.id]
     return [replace(n, attrs={**n.attrs, **extra[n.id]}) if n.id in extra else n for n in nodes]

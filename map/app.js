@@ -164,7 +164,8 @@ function buildNames(features) {
   for (const f of features) {
     const p = f.properties;
     const name = p.nom || p.name || p.osm_name || p.id;
-    const genere = p.nom_origine === "déduit" ? `Nom déduit : pas de nom dans les données, quartier OSM (${p.quartier})` : null;
+    const pourquoi = p.nom_osm ? `nom OSM générique « ${p.nom_osm} »` : "pas de nom dans les données";
+    const genere = p.nom_origine === "déduit" ? `Nom déduit : ${pourquoi}, quartier (${p.quartier})` : null;
     names.set(p.id, { name, genere, code: p.code ?? null });
   }
   return names;

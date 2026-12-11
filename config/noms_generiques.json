@@ -1,0 +1,196 @@
+{
+  "_source": [
+    "Règle de l'éditeur iD (validation « suspicious_name », modules/validations/suspicious_name.js) : un nom est générique s'il égale la clé ou la valeur du tag (clés `keys`), le nom ou un alias du preset (`presets`), ou un motif de la name-suggestion-index (`nsi`, `generic_words`).",
+    "presets : @openstreetmap/id-tagging-schema 7.4.0 (licence ISC), noms et alias traduits en en, de, de-CH, fr, it, rm.",
+    "nsi : name-suggestion-index (licence BSD-3-Clause), properties.exclude.generic de data/brands|operators/<clé>/<valeur>.json, et config/genericWords.json, relevés le 11 déc. 2026.",
+    "Écart : iD ne compare qu'à la langue de l'utilisateur ; ici les langues nationales et l'anglais, car une ville suisse mélange les langues."
+  ],
+  "keys": [
+    "aerialway",
+    "aeroway",
+    "amenity",
+    "building",
+    "craft",
+    "highway",
+    "leisure",
+    "railway",
+    "man_made",
+    "office",
+    "shop",
+    "tourism",
+    "waterway"
+  ],
+  "generic_words": [
+    "^(barn|bazaa?r|bench|bou?tique|building|casa|church)$",
+    "^(baseball|basketball|football|soccer|softball|tennis(halle)?)\\s?(field|court)?$",
+    "^(club|green|out|ware)\\s?house$",
+    "^(driveway|el árbol|fountain|generic|golf|government|graveyard)$",
+    "^(fixme|n\\s?\\/?\\s?a|name|no\\s?name|none|null|temporary|test|unknown)$",
+    "^(hofladen|librairie|magazine?|maison|toko)$",
+    "^(mobile home|skate)?\\s?park$",
+    "^(obuwie|pond|pool|sale|shops?|sklep|stores?)$",
+    "^\\?+$",
+    "^private$",
+    "^tattoo( studio)?$",
+    "^windmill$",
+    "^церковная( лавка)?$"
+  ],
+  "kinds": {
+    "substation": {
+      "presets": [
+        "sottostazione",
+        "sous-station",
+        "substation",
+        "umspannwerk"
+      ],
+      "nsi": [
+        "^stadtwerke$",
+        "^sub_?station$"
+      ]
+    },
+    "hospital": {
+      "presets": [
+        "centre hospitalier",
+        "hospital grounds",
+        "krankenhaus",
+        "ospedale"
+      ],
+      "nsi": [
+        "^(govern?ment( authorities)?|govt( hospital)?|municipal|priva(te|do)|public|private not for profit|village)$",
+        "^centro (de salud|de saúde|médico)$",
+        "^community$",
+        "^hospital$",
+        "^others$",
+        "^subdistrict$",
+        "^амбулатор[иі]я$",
+        "^инфекционн(ая|ое) (больница|отделение)",
+        "^кожно-?венерологический диспансер",
+        "^фап$",
+        "^фельдшерско-акушерский пункт$",
+        "^(govern?ment( authorities)?|govt( hospital)?|municipal|priva(do|te)|public|private not for profit|provincial|village)$",
+        "^catholic church$",
+        "^hos?pital$",
+        "^prefeitura( municipal)?$",
+        "^secretaria (de (estado da|)|(municipal |)(da|de)) saúde$",
+        "^医院$"
+      ]
+    },
+    "clinic": {
+      "presets": [
+        "centre médical de taille moyenne, soins en ambulatoire",
+        "clinic",
+        "clinica medica",
+        "klinik",
+        "ärztezentrum"
+      ],
+      "nsi": [
+        "^clinic$",
+        "^поликлиника$",
+        "^поліклініка$",
+        "^(clinic|urgent\\s?care)$",
+        "^(consultorio )?(local|médico)$",
+        "^(consultorio|municipal|private(_profit|\\/individual)?|priv[eé]{0,2}|provincial|public)$",
+        "^(gov|govern?ment|prefeitura( municipal)?)$",
+        "^(polyclinique|poliklinika)$",
+        "^centro (de salud|de saúde|médico)$",
+        "^combination$",
+        "^health (sub )?center$",
+        "^ministerio de salud$",
+        "^moh$",
+        "^ngo$",
+        "^unidade?( básica)? de (saúde|salud)$",
+        "^амбулатор[иі]я$",
+        "^фап$",
+        "^фельдшерско-акушерский пункт$",
+        "^درمانگاه$",
+        "^诊所$"
+      ]
+    },
+    "fire_station": {
+      "presets": [
+        "caserma dei vigili del fuoco",
+        "caserne de pompiers",
+        "feuerwache",
+        "fire hall",
+        "fire house",
+        "fire station"
+      ],
+      "nsi": [
+        "^fire station$",
+        "^freiwillige feuerwehr$",
+        "^gemeinde$",
+        "^straż pożarna$",
+        "^пожежна частина$"
+      ]
+    },
+    "police": {
+      "presets": [
+        "forze di polizia",
+        "police",
+        "polizei",
+        "poste de police"
+      ],
+      "nsi": [
+        "^((local|municipal) )?police$",
+        "^policía local$",
+        "^polizia( (locale|municipale))?$",
+        "^п[ао]л(іцыя|иция|иција|іція|иций)$",
+        "^中华人民共和国公安部"
+      ]
+    },
+    "ambulance_station": {
+      "presets": [
+        "ambulance station",
+        "rettungswache",
+        "station d'ambulance",
+        "stazione ambulanze"
+      ],
+      "nsi": [
+        "^ambulance( station)?$"
+      ]
+    },
+    "water_pumping": {
+      "presets": [
+        "pumping station",
+        "pumpwerk",
+        "station de pompage",
+        "stazione di pompaggio"
+      ],
+      "nsi": [
+        "^pumping station$"
+      ]
+    },
+    "water_treatment": {
+      "presets": [
+        "impianto di depurazione delle acque",
+        "impianto idrico",
+        "kläranlage",
+        "station d'épuration",
+        "usine d'eau potable",
+        "wasserwerk",
+        "wastewater plant",
+        "water works"
+      ],
+      "nsi": [
+        "^water works$",
+        "^wastewater plant$"
+      ]
+    },
+    "water_reservoir": {
+      "presets": [
+        "château d'eau",
+        "covered reservoir",
+        "réservoir couvert",
+        "serbatoio coperto",
+        "torre idrica",
+        "wasserhochbehälter",
+        "wasserturm",
+        "water tower"
+      ],
+      "nsi": [
+        "^covered reservoir$",
+        "^water tower$"
+      ]
+    }
+  }
+}

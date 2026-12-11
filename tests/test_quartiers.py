@@ -60,8 +60,17 @@ LIEUX = {
 }
 
 
-def _site(id_, lon, lat, name=None, kind="substation"):
-    return Node(id=id_, layer=Layer.ENERGIE, kind=kind, lon=lon, lat=lat, name=name)
+def _site(id_, lon, lat, name=None, kind="substation", **tags):
+    return Node(
+        id=id_,
+        layer=Layer.ENERGIE,
+        kind=kind,
+        lon=lon,
+        lat=lat,
+        name=name,
+        source="osm",
+        attrs=tags,
+    )
 
 
 def test_quartier_de_la_commune_du_site():
@@ -113,3 +122,26 @@ def test_requete_des_lieux():
     q = build_places_query(Zone("demo", lat=46.5, lon=6.6, radius_m=1000))
     assert 'nwr["place"~"^(suburb|quarter)$"]["name"]' in q and "out geom" in q
     assert '["admin_level"="8"]' in q
+
+
+def test_noms_generiques_regle_id(tmp_path):
+    """Nom OSM générique (règle de l'éditeur iD) : nommé comme un site sans nom."""
+    (tmp_path / "quartiers.json").write_text(json.dumps(LIEUX), encoding="utf-8")
+    nodes = [
+        _site("osm/a", 6.631, 46.511, name="Umspannwerk"),  # preset de
+        _site("osm/b", 6.632, 46.511, name="Sous-station"),  # preset fr
+        _site("osm/c", 6.630, 46.511, name="Unterwerk Engehalde"),  # nom propre
+        _site("osm/d", 6.66, 46.53, name="Polizia", kind="police"),  # motif NSI
+        _site("osm/e", 6.66, 46.53, name="Hospital", kind="hospital", amenity="hospital"),
+        _site("osm/f", 6.661, 46.53, name="Umspannwerk", wikidata="Q1"),  # comme iD : gardé
+    ]
+    out = {n.id: n.attrs for n in name_by_quarter(nodes, tmp_path)}
+    assert out["osm/a"]["nom"] == "Poste — Sous-Gare 1"
+    assert out["osm/a"]["nom_osm"] == "Umspannwerk"
+    assert out["osm/a"]["nom_origine"] == "déduit"
+    assert out["osm/b"]["nom"] == "Poste — Sous-Gare 2"
+    assert out["osm/c"]["nom"] == "Unterwerk Engehalde"
+    assert "nom_osm" not in out["osm/c"]
+    assert out["osm/d"]["nom"] == "Police — Chailly"
+    assert out["osm/e"]["nom"] == "Hôpital — Chailly"
+    assert out["osm/f"]["nom"] == "Umspannwerk"

@@ -46,6 +46,11 @@ keep_tags:
   - addr:postcode
   - addr:city
   - addr:place
+  # noms génériques (« Umspannwerk »…) repérés comme l'éditeur iD :
+  # config/noms_generiques.json, cascadelab/pipeline/sources/quartiers.py
+  - amenity
+  - man_made
+  - wikidata
   # eau : ce que pompe une station (water, sewage…), quand OSM le dit
   - substance
   - pumping_station
