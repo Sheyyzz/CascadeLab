@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import threading
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -133,11 +134,22 @@ class Preparation:
         with self._lock:
             if self._etat["etat"] == "en cours":
                 raise ValueError("Une ville est déjà en préparation.")
-            self._etat = {"etat": "en cours", "etape": 0, "etapes": ETAPES}
+            # debut : heure de départ (secondes), la carte affiche le temps écoulé
+            self._etat = {"etat": "en cours", "etape": 0, "etapes": ETAPES, "debut": time.time()}
         threading.Thread(target=self._travail, args=(int(bfs),), daemon=True).start()
         return self.etat()
 
     def _travail(self, bfs: int) -> None:
+        # dernier message du journal de cette préparation (« OSM · énergie : requête
+        # Overpass en cours… »), montré sous l'étape sur la carte
+        suivi = _Suivi(self, threading.get_ident())
+        logging.getLogger().addHandler(suivi)
+        try:
+            self._etapes(bfs)
+        finally:
+            logging.getLogger().removeHandler(suivi)
+
+    def _etapes(self, bfs: int) -> None:
         from cascadelab.graph.build import build_graph
         from cascadelab.pipeline.run import fetch_city, link_city
 
@@ -148,9 +160,23 @@ class Preparation:
             self._maj(city=slug, nom=conf.get("name", slug), zone="ville")
             for i, faire in enumerate((fetch_city, link_city, build_graph)):
                 etape = ETAPES[i]  # nommée dans le message d'erreur
-                self._maj(etape=i)
+                self._maj(etape=i, detail="")
+                log.info("Préparation de %s : étape %d/%d, %s", slug, i + 1, len(ETAPES), etape)
                 faire(conf, "ville")
             self._maj(etat="prête", etape=len(ETAPES))
+            log.info("Préparation de %s terminée : la carte s'ouvre sur la ville", slug)
         except Exception as e:  # noqa: BLE001 — l'erreur est montrée sur la carte
             log.exception("Préparation de la ville échouée (%s)", etape)
             self._maj(etat="erreur", message=f"{etape} : {e or type(e).__name__}")
+
+
+class _Suivi(logging.Handler):
+    """Recopie dans l'état de la préparation les messages du fil qui la fait tourner."""
+
+    def __init__(self, prep: Preparation, thread: int) -> None:
+        super().__init__(logging.INFO)
+        self.prep, self.thread = prep, thread
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.thread == self.thread:
+            self.prep._maj(detail=record.getMessage()[:160])

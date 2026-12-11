@@ -1006,3 +1006,4 @@ body.sortie { opacity: 0; transition: opacity 0.2s; }
 .ville li .micro { white-space: nowrap; }
 .ville p { margin: 0; }
 .ville p:empty { display: none; }
+.ville-detail { overflow-wrap: anywhere; }

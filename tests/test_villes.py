@@ -51,7 +51,8 @@ def test_fichier_de_ville_ecrit(tmp_path, monkeypatch):
     }
 
 
-def test_preparation_en_arriere_plan(monkeypatch):
+def test_preparation_en_arriere_plan(monkeypatch, caplog):
+    caplog.set_level("INFO")  # comme `cascadelab map`
     appels = []
     monkeypatch.setattr(villes, "ecrire_ville", lambda bfs: "lausanne")
     monkeypatch.setattr(
@@ -72,6 +73,7 @@ def test_preparation_en_arriere_plan(monkeypatch):
     e = p.etat()
     assert e["etat"] == "prête" and e["city"] == "lausanne" and e["zone"] == "ville"
     assert appels == [("fetch", "ville"), ("liens", "ville"), ("build", "ville")]
+    assert e["debut"] > 0 and "terminée" in e["detail"]  # journal recopié pour la carte
 
 
 def test_preparation_en_erreur(monkeypatch):
@@ -85,12 +87,11 @@ def test_preparation_en_erreur(monkeypatch):
         if p.etat()["etat"] != "en cours":
             break
         time.sleep(0.02)
-    assert p.etat() == {
-        "etat": "erreur",
-        "etape": 0,
-        "etapes": villes.ETAPES,
-        "message": "Nom officiel de la commune (swisstopo) : Contour de la commune introuvable",
-    }
+    e = p.etat()
+    assert e["etat"] == "erreur" and e["etape"] == 0
+    assert e["message"] == (
+        "Nom officiel de la commune (swisstopo) : Contour de la commune introuvable"
+    )
 
 
 def test_actions_du_serveur(tmp_path):
