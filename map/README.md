@@ -113,9 +113,11 @@ panneaux ouverts sont gardés d'une visite à l'autre (`localStorage`
 ## Frise temporelle
 
 Avec une simulation, une frise en bas de l'écran déroule la panne dans le temps
-(maquette Figma « Frise temporelle »), sur une seule ligne : lecture, instant, curseur
-et état des sites à cet instant (normal, en panne, en réparation). Les sources des
-délais s'affichent au survol de la frise. Le curseur ou le bouton lecture (toute la
+(maquette Figma « Frise temporelle »), sur une seule ligne : lecture, temps (« T + 30 min »), curseur
+et nombre de sites par état à cet instant (point vert, ambre, bleu ; nom de l'état au
+survol). Sur le curseur, les étapes sont des points ambre (des sites tombent) ou verts
+(des sites reviennent). Le prochain rétablissement et les sources des délais
+s'affichent au survol. Le curseur ou le bouton lecture (toute la
 frise en 10 s) choisit un instant T ; repères, état des sites, hectares et liens de
 la cascade montrent alors les sites en panne à T : tombés (instant médian `t_min`)
 et pas encore rétablis (instant médian `r_min`). La frise ne fait que lire ces

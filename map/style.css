@@ -27,7 +27,7 @@
   --gauche: 300px; /* colonne gauche */
   --droite: 320px; /* colonne droite */
   --rail: 48px; /* barre d'icônes des panneaux repliés */
-  --frise: 52px; /* hauteur de la frise (une ligne) */
+  --frise: 44px; /* hauteur de la frise (une ligne) */
   --gouttiere: 16px;
   --ombre: 0 10px 30px rgba(66, 66, 66, 0.1);
   --flou: blur(30px) saturate(140%);
@@ -131,8 +131,8 @@ a { color: inherit; }
 .oeil:focus-visible, .deplier:focus-visible { outline: 2px solid var(--acier); outline-offset: 1px; }
 
 /* État des sites : une ligne dans la frise (« ● En panne 3 ») */
-.legend { display: flex; gap: 12px; flex: none; }
-.legend li { display: flex; gap: 5px; font-size: 12px; white-space: nowrap; }
+.legend { display: flex; gap: 10px; flex: none; }
+.legend li { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Rails : panneaux repliés en barres d'icônes (Figma « Carte agrandie », proposition A) */
 .rail {
@@ -167,7 +167,7 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .fermer:hover { background: rgba(255, 255, 255, 0.6); }
 .fermer svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 .visuel-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
+.legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 
 /* Repères des sites */
 .pin { position: relative; width: 29px; height: 29px; border: 0; padding: 0; background: none; cursor: pointer; }
@@ -238,7 +238,7 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
   display: flex; flex-direction: column; gap: var(--gouttiere);
 }
 .zoom, .vue {
-  width: 44px; border-radius: var(--r-bouton); display: flex; flex-direction: column; overflow: hidden;
+  width: var(--rail); border-radius: var(--r-bouton); display: flex; flex-direction: column; overflow: hidden;
 }
 .zoom button, .vue button { height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; color: var(--texte); }
 .vue button { font-family: inherit; font-size: 13px; font-weight: 500; }
@@ -415,13 +415,16 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 /* Frise temporelle (bande basse, Figma « Frise temporelle ») */
 /* Frise : une barre d'une ligne, centrée entre les rails (lecture, instant, piste, état) */
 .frise {
-  position: absolute; bottom: var(--marge); margin: 0 auto; max-width: 840px;
+  position: absolute; bottom: var(--marge); margin: 0 auto; max-width: 620px;
   left: calc(var(--marge) + var(--rail) + var(--gouttiere)); right: calc(var(--marge) + var(--rail) + var(--gouttiere));
-  height: var(--frise); padding: 8px 18px 8px 8px; border-radius: var(--r-pilule); display: flex; align-items: center;
+  height: var(--frise); padding: 6px 16px 6px 6px; border-radius: var(--r-pilule); display: flex; align-items: center;
 }
 .frise[hidden] { display: none; }
-.frise-corps { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
-#frise-instant { margin: 0; max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frise-corps { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+/* largeur fixe : la piste ne bouge pas pendant la lecture */
+#frise-instant { margin: 0; width: 78px; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.frise .lecture { width: 32px; height: 32px; }
+.frise .lecture svg { width: 12px; height: 12px; }
 .lecture {
   flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; cursor: pointer;
   background: var(--graphite); color: var(--blanc); display: grid; place-items: center;
@@ -437,6 +440,8 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
   position: absolute; top: 3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; padding: 0;
   background: var(--blanc); border: 2px solid var(--acier); pointer-events: auto; cursor: pointer;
 }
+.frise-marque.chute { background: var(--crise); border-color: var(--blanc); }
+.frise-marque.retour { background: var(--normal); border-color: var(--blanc); }
 .frise-marque:hover, .frise-marque:focus-visible { border-color: var(--graphite); outline: none; }
 /* infobulle d'une étape : instant et sites concernés */
 .frise-pop {
@@ -453,11 +458,11 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
   position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; cursor: pointer;
   -webkit-appearance: none; appearance: none;
 }
-.frise-piste input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--piste); }
+.frise-piste input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--brume); }
 .frise-piste input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--graphite); }
 .frise-piste input::-webkit-slider-runnable-track {
   height: 6px; border-radius: 3px;
-  background: linear-gradient(to right, var(--graphite) var(--ecoule, 0%), var(--piste) var(--ecoule, 0%));
+  background: linear-gradient(to right, var(--graphite) var(--ecoule, 0%), var(--brume) var(--ecoule, 0%));
 }
 .frise-piste input::-moz-range-thumb {
   position: relative; z-index: 2; width: 18px; height: 18px; border-radius: 50%;

@@ -1061,12 +1061,13 @@ function renderStates(features) {
   // une ligne dans la frise : « ● En panne 3 »
   $("states-legend").replaceChildren();
   for (const s of STATES) {
+    // point coloré + nombre ; le nom de l'état au survol
     const li = el("li");
-    const name = el("span", null, s.label);
+    li.title = s.label;
     const dot = el("span", "dot");
     dot.style.background = s.color;
-    name.prepend(dot);
-    li.append(name, el("span", "muted", String(counts[s.id])));
+    li.append(dot, el("span", null, fmt(counts[s.id])));
+    li.setAttribute("aria-label", `${s.label} : ${counts[s.id]}`);
     $("states-legend").append(li);
   }
 }
@@ -1217,7 +1218,8 @@ function renderFrise(onChange) {
   // voir l'instant et la liste des sites ; le clic place aussi la frise à cet instant
   const marks = $("frise-marques");
   for (const step of etapes()) {
-    const dot = el("button", "frise-marque");
+    // point coloré selon l'état : des sites tombent (ambre) ou reviennent (vert)
+    const dot = el("button", `frise-marque ${step.falls.length ? "chute" : "retour"}`);
     dot.style.left = `${(step.t / fin) * 100}%`;
     dot.setAttribute("aria-label", `${step.label} — ${step.quand}`);
     dot.addEventListener("mouseenter", () => !popPinned && showStepPop(dot, step));
@@ -1244,7 +1246,9 @@ function renderFrise(onChange) {
     const suite = prochain.length
       ? `rétablissement prévu à ${ecart(Math.min(...prochain))}`
       : sites.some(isDown) ? "pas de remise en service dans la simulation" : "tous les sites rétablis";
-    $("frise-instant").textContent = `${instant(T_NOW)} · ${suite}`;
+    // la frise n'affiche que le temps (Figma) ; la suite reste au survol
+    $("frise-instant").textContent = `T + ${Math.round(T_NOW) === 0 ? "0 min" : ecart(T_NOW).slice(1)}`;
+    $("frise-instant").title = suite;
     range.setAttribute("aria-valuetext", instant(T_NOW));
     onChange();
   };
