@@ -660,7 +660,7 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 #cascade-vue-liens { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
 #cascade-vue-liens[hidden], #cascade-dependances[hidden] { display: none; }
 #cascade-vue-liens .chrono[hidden] { display: none; }
-.sans-simulation > .segmented, .sans-simulation > .row, .sans-simulation > .stats { display: none; }
+.sans-simulation > .segmented, .sans-simulation > .row:not(.panneau-tete), .sans-simulation > .stats { display: none; }
 .deps { display: flex; flex-direction: column; gap: 10px; }
 .deps p { margin: 0; }
 .deps-graphe { position: relative; display: flex; flex-direction: column; gap: 6px; }
@@ -984,3 +984,8 @@ body.sortie { opacity: 0; transition: opacity 0.2s; }
 /* nom des sites de l'étape toujours visible pendant la visite */
 .site:has(.pin.visite-panne) .pin-label, .site:has(.pin.visite-retour) .pin-label { visibility: visible !important; display: block !important; opacity: 1 !important; }
 .site:has(.pin.visite-panne), .site:has(.pin.visite-retour) { z-index: 3; }
+
+/* Sans simulation : message dans la colonne de droite */
+.chrono > li.vide-simulation { display: block; padding: 4px 0; line-height: 1.5; }
+.vide-simulation .lien-site { display: inline; text-decoration: underline; text-underline-offset: 2px; }
+.vide-simulation code { font-size: 11px; word-break: break-all; }

@@ -2094,6 +2094,26 @@ async function main() {
       site: (id) => focusSite(id),
       instant: (t) => placerFrise(t),
     });
+  } else {
+    // pas encore de simulation pour cette ville : la barre de droite reste là, avec un
+    // mot qui dit comment en lancer une (onglet Liens utilisable pour les dépendances)
+    const col = $("cascade");
+    col.classList.add("sans-simulation");
+    col.hidden = false;
+    document.body.classList.add("avec-cascade");
+    PADDING.right = 20 + 44 + 40;
+    const vide = el("li", "micro muted vide-simulation");
+    const lien = el("button", "lien-site", "Scénario");
+    lien.type = "button";
+    lien.addEventListener("click", () => $("tab-scenario").click());
+    vide.append(
+      "Pas encore de simulation pour cette ville. Choisis une panne dans l'onglet ",
+      lien,
+      " puis « Lancer », ou lance ",
+      el("code", null, `cascadelab simulate scenarios\\exemple-panne-poste.yaml --city ${city} --zone ${zone}`),
+      "."
+    );
+    $("cascade-chrono").replaceChildren(vide);
   }
   let version = null;
   try {
@@ -2812,14 +2832,8 @@ async function main() {
     if (!SIM) {
       // sans simulation, la colonne ne sert qu'aux dépendances
       col.classList.add("sans-simulation");
-      if (open && id) {
-        col.hidden = false;
-        document.body.classList.add("avec-cascade");
-      }
-      if (!id) {
-        col.hidden = true;
-        document.body.classList.remove("avec-cascade");
-      }
+      // sélection effacée, panneau ouvert : retour au message « pas encore de simulation »
+      if (!id && document.body.classList.contains("droite-ouverte")) $("vue-chrono").click();
     }
     if (open && id) $("vue-liens").click();
   };
