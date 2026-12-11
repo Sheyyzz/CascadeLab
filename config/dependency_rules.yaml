@@ -32,6 +32,30 @@
 # the case study at hand. » Leurs valeurs (Floride) sont dans leur Table C.3.
 
 rules:
+  # Postes de quartier ← postes > 36 kV. Le réseau moyenne tension est « alimenté
+  # par les postes de transformation depuis la haute tension » (SiL, conditions de
+  # raccordement MT, voir la règle des hôpitaux et docs/liens-automatiques.md). Les
+  # postes du jeu OFEN (> 36 kV) sont ces postes ; les autres postes (OSM, petits
+  # postes de quartier) en dépendent. Le tracé du réseau MT n'est pas public : le poste
+  # > 36 kV le plus proche (zone de Voronoï), sans seuil, comme une source unique de
+  # Mühlhofer et al. 2023 (« Water and power are modelled to be supplied through a
+  # single source per dependent target », annexe C ; Table C.3 sans seuil : « the
+  # closest element of the respective source type, irrespective of its distance »).
+  # Sans cette règle, la panne d'un poste > 36 kV ne descendait pas vers les quartiers.
+  # Comparaison avec 4 pannes réelles de Lausanne : docs/liens-automatiques.md.
+  - id: poste-quartier-depend-poste-ht
+    target: {layer: energie, kind: [substation], attrs_not: {tension: "> 36 kV"}}
+    source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}}
+    link_condition: distance
+    max_distance_m: null       # source unique, sans seuil (Mühlhofer et al. 2023)
+    n_links: 1
+    min_sources: 1
+    type: physique
+    effect: panne
+    probability: 1.0
+    delay_min: 0
+    states: [normal]
+
   # Hôpitaux : usagers moyenne tension. SiL, conditions de raccordement MT (C-MT),
   # art. 6 : accès MT si « la puissance souscrite [est] supérieure ou égale à
   # 1'000 kVA ». Ils sont donc reliés aux postes qui alimentent la MT, c.-à-d. les
