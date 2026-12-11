@@ -110,6 +110,25 @@ point ambre sur la Chronologie signale une simulation pas encore ouverte. Les
 panneaux ouverts sont gardés d'une visite à l'autre (`localStorage`
 `cascadelab-panneaux`).
 
+## Visite guidée
+
+Avec une simulation, la 4e icône de la barre de droite ouvre la visite guidée
+(`map/visite.js`). Elle joue la frise lentement, d'une étape à l'autre (environ 8 s par
+étape en « Lent », 4,5 s en « Normal »). La caméra vole vers les sites de l'étape, et
+le panneau ainsi qu'un sous-titre sur la carte racontent ce qui se passe. Le récit ne
+reprend que les faits de la simulation (sites, types, habitants OFS), sans IA. ‹ et ›
+passent d'une étape à l'autre.
+
+## Vue 3D
+
+En 3D, les bâtiments swissBUILDINGS3D sont blanc cassé, et ambre dans les hectares
+privés de courant à l'instant de la frise (masque deck.gl `MaskExtension` dessiné avec
+les hectares de 100 m). Ils remplacent alors la carte de chaleur de la population. La
+lumière est douce, venant du sud-ouest, et une brume claire estompe le lointain. Les
+numéros de routes, les noms de rues, les points d'intérêt et les tiges des sites hors
+panne sont masqués. Après « Lancer », la caméra survole la panne de départ puis recule
+en plan large. Ce sont des choix de rendu seulement.
+
 ## Frise temporelle
 
 Avec une simulation, une frise en bas de l'écran déroule la panne dans le temps
