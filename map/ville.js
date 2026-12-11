@@ -40,6 +40,7 @@ export function initVille(cityActuelle) {
   const champ = $("ville-q");
   const liste = $("ville-liste");
   const etat = $("ville-etat");
+  const detail = $("ville-detail");
   let minuterie = null;
 
   async function suivre() {
@@ -48,12 +49,18 @@ export function initVille(cityActuelle) {
       if (e.etat === "en cours") {
         const n = (e.etapes ?? []).length || 3;
         const nom = e.nom ? `${e.nom} · ` : "";
-        etat.textContent = `${nom}étape ${Math.min(e.etape + 1, n)}/${n} : ${e.etapes?.[e.etape] ?? "…"}`;
+        // temps écoulé seulement : la durée d'Overpass est imprévisible
+        const s = e.debut ? Math.max(0, Math.round(Date.now() / 1000 - e.debut)) : 0;
+        const ecoule = s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`;
+        etat.textContent = `${nom}étape ${Math.min(e.etape + 1, n)}/${n} : ${e.etapes?.[e.etape] ?? "…"} · ${ecoule}`;
+        detail.textContent = e.detail ?? "";
         setTimeout(suivre, 2000);
       } else if (e.etat === "prête") {
+        detail.textContent = "";
         etat.textContent = `${e.nom} est prête, ouverture…`;
         ouvrir(e.city, e.zone);
       } else if (e.etat === "erreur") {
+        detail.textContent = "";
         champ.disabled = false;
         etat.textContent = `Échec : ${e.message}`;
       }

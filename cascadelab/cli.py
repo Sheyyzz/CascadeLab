@@ -161,7 +161,11 @@ def carte(
 ) -> None:
     """Affiche la carte des sites d'une ville dans le navigateur (reste sur cette machine)."""
     import json
+    import logging
     import webbrowser
+
+    # avancement de la préparation d'une ville (onglet Ville) visible dans ce terminal
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     from cascadelab.api import villes
     from cascadelab.api.local_server import default_routes, make_server
