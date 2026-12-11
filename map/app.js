@@ -108,6 +108,8 @@ let PICK = false; // mode « Sélectionner sur la carte »
 let renderTags = () => {}; // tags de l'onglet Scénario
 let afterPannes = () => {}; // anneaux des repères, branchés sur la carte dans main()
 let showDeps = () => {}; // onglet Liens : graphe du site, branché dans main()
+let surligner = () => {}; // onglet Briefing : sites surlignés sur la carte, branché dans main()
+let placerFrise = () => {}; // onglet Briefing : frise placée à un instant (renderFrise)
 let allKinds = new Map(); // id → type de site (kind)
 const isPanne = (id) => PANNES.some((p) => p.id === id);
 const decalage = (min) => (min ? `+${duree(min)}` : "0 min");
@@ -1247,6 +1249,10 @@ function renderFrise(onChange) {
   const ticks = $("frise-graduations");
   for (let i = 0; i <= 4; i++) ticks.append(el("span", null, i === 0 ? "Début" : ecart((fin * i) / 4)));
 
+  placerFrise = (t) => {
+    stop();
+    set(t);
+  };
   const set = (t) => {
     T_NOW = Math.min(fin, Math.max(0, Math.round(t)));
     range.value = String(T_NOW);
@@ -1499,9 +1505,14 @@ function renderCascade(features, inside, deps) {
   document.body.classList.add("avec-cascade");
 }
 
-// Onglets Chronologie / Liens de la colonne droite
+// Onglets Chronologie / Liens / Briefing de la colonne droite. Le Briefing a ses propres
+// en-tête et chiffres : ceux de la Cascade sont masqués dans cet onglet.
 function setupCascadeTabs() {
-  const tabs = [[$("vue-chrono"), $("cascade-chrono")], [$("vue-liens"), $("cascade-vue-liens")]];
+  const tabs = [
+    [$("vue-chrono"), $("cascade-chrono")],
+    [$("vue-liens"), $("cascade-vue-liens")],
+    [$("vue-briefing"), $("cascade-briefing")],
+  ];
   for (const [tab] of tabs)
     tab.addEventListener("click", () => {
       for (const [t, panel] of tabs) {
@@ -1509,6 +1520,7 @@ function setupCascadeTabs() {
         t.setAttribute("aria-selected", String(t === tab));
         panel.hidden = t !== tab;
       }
+      $("cascade").classList.toggle("vue-briefing", tab === $("vue-briefing"));
     });
 }
 
@@ -2010,7 +2022,22 @@ async function main() {
   if (SIM) {
     PADDING.right = 20 + 320 + 16 + 44 + 40; // colonne Cascade à droite
     renderCascade(features, inside, deps);
-    initBriefing(city, zone, SIM.run_id);
+    const byIdAll = new Map(features.map((f) => [f.properties.id, f]));
+    const kindOf = (id) => byIdAll.get(id)?.properties.kind ?? (hectareOf.has(id) ? HECTARE : "?");
+    initBriefing(city, zone, SIM, {
+      nom: siteName,
+      kind: kindOf,
+      kindLabel,
+      icone: (id) => (byIdAll.has(id) ? groupOf(byIdAll.get(id).properties) : OTHER).icon,
+      estHectare: (id) => hectareOf.has(id) || id.startsWith("ofs:"),
+      etapes,
+      fmt,
+      approx,
+      ecart,
+      surligner: (ids) => surligner(ids),
+      site: (id) => focusSite(id),
+      instant: (t) => placerFrise(t),
+    });
   }
   let version = null;
   try {
@@ -2384,6 +2411,10 @@ async function main() {
   }
   const allById = new Map(features.map((f) => [f.properties.id, f]));
   const markerOf = new Map(); // id → repère HTML (hors antennes regroupées)
+  surligner = (ids) => {
+    for (const p of document.querySelectorAll(".pin.surligne")) p.classList.remove("surligne");
+    for (const id of ids) pinOf(id)?.classList.add("surligne");
+  };
   const pinOf = (id) => markerOf.get(id)?.pin ?? shownGrouped.get(id)?.getElement().querySelector(".pin") ?? null;
   function select(f) {
     selected?.classList.remove("selected");
