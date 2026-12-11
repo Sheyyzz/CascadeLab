@@ -124,9 +124,10 @@ verte quand ils reviennent. Les liens activés qui mènent à ces sites sont tra
 même couleur, avec des tirets qui avancent de la source vers la cible. La caméra cadre
 aussi ces sources. Les couleurs s'accumulent d'une étape à l'autre : un site tombé
 reste ambre et un site revenu reste vert, avec une lueur fixe et plus douce que celle
-de l'étape en cours. Il en va de même pour leurs liens et pour la population : pendant
-la visite, la nappe ambre ne montre que les hectares déjà tombés et une nappe verte ceux
-déjà revenus. Revenir à une étape montre l'état exact à cette étape. Avec « réduire les animations » du système, la lueur et les liens
+de l'étape en cours. Pendant la visite, les repères, les liens de la panne, la population
+et les compteurs de la frise suivent les étapes, et non plus l'instant de la frise : avec
+des délais nuls, tout tombe à T + 0, et la visite montre l'ordre causal du moteur. Un lien
+n'est vert que si sa cible est revenue et que sa source n'est plus en panne. Revenir à une étape montre l'état exact à cette étape. Avec « réduire les animations » du système, la lueur et les liens
 restent fixes.
 
 ## Vue 3D

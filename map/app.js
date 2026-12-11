@@ -198,8 +198,14 @@ const CLUSTER_MAX_ZOOM = 17; // au-delà, chaque repère est affiché seul
 const simOf = (f) => SIM?.sites?.[f.properties.id] ?? null;
 // Un site est en panne à l'instant T s'il est tombé (instant médian t_min) et pas encore
 // rétabli (instant médian r_min). Sans frise, on montre toute la simulation.
+// Pendant la visite guidée, l'état vient des étapes déjà montrées (VISITE_BAS = sites
+// en panne à l'étape affichée) : la panne s'étend étape par étape au lieu d'apparaître
+// d'un coup quand les délais sont nuls.
+let VISITE_BAS = null;
 const isDown = (s) =>
-  (s?.p ?? 0) > 0 && (T_NOW == null || ((s.t_min ?? 0) <= T_NOW && (s.r_min == null || T_NOW < s.r_min)));
+  VISITE_BAS
+    ? VISITE_BAS.has(s)
+    : (s?.p ?? 0) > 0 && (T_NOW == null || ((s.t_min ?? 0) <= T_NOW && (s.r_min == null || T_NOW < s.r_min)));
 const stateOf = (f) => (isDown(simOf(f)) ? "panne" : "normal");
 const pct = (x) => `${Math.round(x * 1000) / 10} %`.replace(".", ",");
 const duree = (min) => (min < 60 ? `${fmt(Math.round(min))} min` : `${fmt(Math.round((min / 60) * 10) / 10)} h`);
@@ -2525,15 +2531,23 @@ async function main() {
     const cibles = new Set(ids);
     return (SIM.links ?? []).filter((lid) => cibles.has(lid.split("->").pop()));
   };
-  const liensVisite = (ids, couleur, passe) => {
+  const bout = (lid) => lid.slice(lid.indexOf(":") + 1).split("->");
+  // `cumul` : état de chaque site touché jusqu'à l'étape affichée (« panne » | « retour »)
+  const liensVisite = (ids, etat, cumul) => {
     if (!map.getLayer("liens-visite")) return;
-    const lids = liensVers(ids);
-    // étapes passées : ambre si la cible est encore en panne, vert si elle est revenue
-    const avant = new Set(ids);
-    const anciens = (etat) => liensVers([...passe].filter(([id, e]) => e === etat && !avant.has(id)).map(([id]) => id));
-    const verts = anciens("retour");
-    map.setFilter("liens-visite-passe", ["in", ["get", "lid"], ["literal", [...anciens("panne"), ...verts]]]);
-    map.setPaintProperty("liens-visite-passe", "line-color", ["case", ["in", ["get", "lid"], ["literal", verts]], "#78c873", "#d7a252"]);
+    const enCours = new Set(ids);
+    // vert seulement si la cible est revenue et que la source n'est plus en panne ;
+    // sinon ambre (ex. hôpital revenu par son autre poste, celui-ci encore en panne)
+    const vert = (lid) => {
+      const [src, tgt] = bout(lid);
+      return cumul.get(tgt) === "retour" && cumul.get(src) !== "panne";
+    };
+    const touches = (SIM.links ?? []).filter((lid) => cumul.has(bout(lid)[1]));
+    const lids = touches.filter((lid) => enCours.has(bout(lid)[1]) && (etat !== "retour" || vert(lid)));
+    const passes = touches.filter((lid) => !lids.includes(lid));
+    map.setFilter("liens-visite-passe", ["in", ["get", "lid"], ["literal", passes]]);
+    map.setPaintProperty("liens-visite-passe", "line-color", ["case", ["in", ["get", "lid"], ["literal", passes.filter(vert)]], "#78c873", "#d7a252"]);
+    const couleur = etat === "retour" ? "#78c873" : "#d7a252";
     const filtre = ["in", ["get", "lid"], ["literal", lids]];
     for (const id of ["liens-visite-lueur", "liens-visite"]) {
       map.setFilter(id, filtre);
@@ -2557,7 +2571,14 @@ async function main() {
     for (const p of document.querySelectorAll(CLASSES_VISITE.map((c) => `.pin.${c}`).join(",")))
       p.classList.remove(...CLASSES_VISITE);
     restoreTemp();
-    liensVisite(ids, etat === "retour" ? "#78c873" : "#d7a252", passe);
+    const cumul = new Map(passe);
+    for (const id of ids) cumul.set(id, etat === "retour" ? "retour" : "panne");
+    liensVisite(ids, etat, cumul);
+    // repères, liens de la panne, population et compteurs suivent les étapes de la visite
+    VISITE_BAS = ids.length ? new Set([...cumul].filter(([, e]) => e === "panne").map(([id]) => SIM.sites[id])) : null;
+    downNow = null;
+    afterTime();
+    renderStates(inside);
     const enCours = new Set(ids);
     const sites = ids.filter((id) => !hectareOf.has(id));
     const anciens = [...passe].filter(([id]) => !enCours.has(id) && !hectareOf.has(id));
@@ -2570,15 +2591,11 @@ async function main() {
     if (map.getLayer("population-surligne"))
       map.setPaintProperty("population-surligne", "heatmap-color", etat === "retour" ? VERT : AMBRE);
     setCellFilter(ids.filter((id) => hectareOf.has(id)));
-    // population pendant la visite : la nappe ambre ne montre que les hectares déjà
-    // tombés, la verte ceux déjà revenus ; hors visite, la nappe suit la frise
-    if (!map.getLayer("population")) return;
-    const cumul = new Map(passe);
-    for (const id of ids) cumul.set(id, etat === "retour" ? "retour" : "panne");
-    const hect = (e) => [...cumul].filter(([id, x]) => x === e && hectareOf.has(id)).map(([id]) => id);
-    const visite = ids.length > 0;
-    map.setFilter("population", visite ? ["in", ["get", "id"], ["literal", hect("panne")]] : ["get", "touche"]);
-    map.setFilter("population-retour", ["in", ["get", "id"], ["literal", visite ? hect("retour") : []]]);
+    // population : la nappe ambre suit VISITE_BAS (via afterTime), la verte montre les
+    // hectares déjà revenus pendant la visite
+    const revenus = VISITE_BAS ? [...cumul].filter(([id, x]) => x === "retour" && hectareOf.has(id)).map(([id]) => id) : [];
+    if (map.getLayer("population-retour"))
+      map.setFilter("population-retour", ["in", ["get", "id"], ["literal", revenus]]);
   };
   function select(f) {
     selected?.classList.remove("selected");
