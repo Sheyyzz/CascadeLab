@@ -48,8 +48,36 @@
     <button type="button" id="choix-fin" class="bouton-fin">Terminer</button>
   </div>
 
+  <!-- Rails : chaque colonne se replie en une barre d'icônes, un panneau ouvert par côté
+       (Figma « Carte agrandie · panneaux repliables en rail », proposition A) -->
+  <nav class="rail rail-gauche glass" aria-label="Panneaux de gauche">
+    <button type="button" data-onglet="tab-scenario" aria-label="Scénario" title="Scénario">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4.5v9l7-4.5z" /></svg>
+    </button>
+    <button type="button" data-onglet="tab-couches" aria-label="Couches" title="Couches">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3l6.5 3.5L9 10 2.5 6.5z" /><path d="M2.5 10L9 13.5 15.5 10" /></svg>
+    </button>
+  </nav>
+  <nav class="rail rail-droit glass" aria-label="Panneaux de droite">
+    <button type="button" data-onglet="vue-chrono" aria-label="Chronologie" title="Chronologie">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="5" cy="4.5" r="1.4" /><circle cx="5" cy="13.5" r="1.4" /><path d="M5 6v6M9 4.5h6M9 13.5h6" /></svg><span class="rail-point" hidden></span>
+    </button>
+    <button type="button" data-onglet="vue-liens" aria-label="Liens" title="Liens">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="4.5" cy="9" r="2" /><circle cx="13.5" cy="4.5" r="2" /><circle cx="13.5" cy="13.5" r="2" /><path d="M6.3 8.1l5.4-2.7M6.3 9.9l5.4 2.7" /></svg>
+    </button>
+    <button type="button" data-onglet="vue-briefing" aria-label="Briefing" title="Briefing">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 2.5h6l3 3v10h-9z" /><path d="M7 9h4.5M7 12h4.5" /></svg>
+    </button>
+  </nav>
+
   <aside class="col-left">
     <section class="glass card panneau" aria-labelledby="tab-couches">
+      <div class="row panneau-tete">
+        <h2 class="section panneau-titre"></h2>
+        <button type="button" class="fermer" data-fermer="gauche" aria-label="Replier le panneau" title="Replier (Échap)">
+          <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" /></svg>
+        </button>
+      </div>
       <div class="segmented track" role="tablist">
         <button class="seg" role="tab" id="tab-scenario" aria-selected="false"
                 aria-controls="panel-scenario">Scénario</button>
@@ -67,18 +95,16 @@
       </div>
     </section>
 
-    <section class="glass card states" aria-labelledby="states-title">
-      <div class="row">
-        <h2 id="states-title" class="fort">État des sites</h2>
-        <span id="states-total" class="micro muted"></span>
-      </div>
-      <div id="states-bar" class="states-bar" role="img"></div>
-      <ul id="states-legend" class="legend"></ul>
-    </section>
   </aside>
 
   <!-- Colonne droite « Cascade » : dernière simulation (affichée s'il y en a une) -->
   <aside id="cascade" class="col-right glass card" aria-labelledby="cascade-titre" hidden>
+    <div class="row panneau-tete">
+      <h2 class="section panneau-titre"></h2>
+      <button type="button" class="fermer" data-fermer="droite" aria-label="Replier le panneau" title="Replier (Échap)">
+        <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" /></svg>
+      </button>
+    </div>
     <div class="segmented track" role="tablist">
       <button class="seg active" role="tab" id="vue-chrono" aria-selected="true"
               aria-controls="cascade-chrono">Chronologie</button>
@@ -167,23 +193,19 @@
 
   <!-- Frise temporelle : déroule la dernière simulation (affichée s'il y en a une) -->
   <section id="frise" class="glass card frise" aria-labelledby="frise-titre" hidden>
-    <div class="row">
-      <h2 id="frise-titre" class="fort">Frise temporelle</h2>
-      <span id="frise-note" class="micro muted"></span>
-    </div>
+    <h2 id="frise-titre" class="visuel-cache">Frise temporelle</h2>
     <div class="frise-corps">
       <button id="frise-lecture" class="lecture" aria-label="Lire">
         <svg class="i-lire" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor" /></svg>
         <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3.5h2.5v9H4.5zM9 3.5h2.5v9H9z" fill="currentColor" /></svg>
       </button>
-      <div class="frise-temps">
-        <p id="frise-instant" class="libelle"></p>
-        <div class="frise-piste">
-          <div id="frise-marques" class="frise-marques" aria-hidden="true"></div>
-          <input id="frise-range" type="range" min="0" step="1" value="0" aria-label="Instant de la simulation" />
-        </div>
-        <div id="frise-graduations" class="frise-graduations micro muted" aria-hidden="true"></div>
+      <p id="frise-instant" class="fort"></p>
+      <div class="frise-piste">
+        <div id="frise-marques" class="frise-marques" aria-hidden="true"></div>
+        <input id="frise-range" type="range" min="0" step="1" value="0" aria-label="Instant de la simulation" />
       </div>
+      <!-- état des sites à l'instant choisi (ancienne carte « État des sites ») -->
+      <ul id="states-legend" class="legend" aria-label="État des sites"></ul>
     </div>
   </section>
 
