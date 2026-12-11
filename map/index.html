@@ -27,8 +27,16 @@
       </svg>
       <strong class="section">CascadeLab</strong>
       <span class="sep" aria-hidden="true"></span>
-      <span id="city" class="libelle">…</span>
+      <button id="city" class="libelle choix-ville" type="button" aria-haspopup="dialog"
+              aria-expanded="false" title="Changer de ville">…</button>
       <span id="zone" class="chip micro" hidden></span>
+    </div>
+    <div id="ville-pop" class="ville-pop glass card" role="dialog" aria-label="Choisir une ville" hidden>
+      <input id="ville-q" type="search" placeholder="Commune suisse…" autocomplete="off"
+             spellcheck="false" />
+      <ul id="ville-liste"></ul>
+      <p id="ville-etat" class="micro muted" aria-live="polite"></p>
+      <p class="micro muted">Communes : recherche © swisstopo</p>
     </div>
 
     <nav class="segmented glass pill" aria-label="Modes">

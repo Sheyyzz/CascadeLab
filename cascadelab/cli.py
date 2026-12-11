@@ -163,6 +163,7 @@ def carte(
     import json
     import webbrowser
 
+    from cascadelab.api import villes
     from cascadelab.api.local_server import default_routes, make_server
     from cascadelab.core.geo import resolve_zone
     from cascadelab.pipeline.run import city_slug, data_dir
@@ -185,6 +186,18 @@ def carte(
             err=True,
         )
 
+    preparation = villes.Preparation()
+
+    def cible(body: dict) -> tuple[dict, str, str]:
+        """Ville et zone affichées par la carte (envoyées avec la requête), sinon
+        celles du lancement : la carte peut avoir changé de ville depuis l'en-tête."""
+        c = str(body.get("city") or slug)
+        if c not in available_cities():
+            raise ValueError(f"Ville inconnue : {c!r}")
+        conf_c = load_city(c) if c != slug else conf
+        z = str(body.get("zone") or (zone if c == slug else _zone(conf_c, None)))
+        return conf_c, z, resolve_zone(conf_c, z).slug
+
     def lancer(body: dict) -> dict:
         """Bouton « Lancer » de l'onglet Scénario : même calcul que `simulate`."""
         from cascadelab.engine.lancer import (
@@ -195,12 +208,13 @@ def carte(
         )
         from cascadelab.graph.build import load_graph
 
-        raw = {**scenario_from_map(body), "city": slug}
+        conf_c, z, _ = cible(body)
+        raw = {**scenario_from_map(body), "city": city_slug(conf_c)}
         res = run_scenario(
             raw,
-            conf,
-            zone,
-            load_graph(conf, zone),
+            conf_c,
+            z,
+            load_graph(conf_c, z),
             model=model_from_map(body),
             exclure=exclure_from_map(body),
         )
@@ -211,14 +225,26 @@ def carte(
         """Bouton « Rédiger » de la zone Briefing : LLM local, chiffres vérifiés."""
         from cascadelab.ai.briefing import appel_ollama, ecrire, rediger
 
-        dossier = data_dir() / "processed" / slug / zone_slug
+        conf_c, _, z_slug = cible(body)
+        dossier = data_dir() / "processed" / city_slug(conf_c) / z_slug
         b = rediger(dossier, appel_ollama(), "qwen2.5:3b")
         ecrire(dossier, b)
         return {"methode": b["methode"], "message": b["message"]}
 
     try:
         server = make_server(
-            default_routes(data_dir()), port, simulate=lancer, briefing=rediger_briefing
+            default_routes(data_dir()),
+            port,
+            simulate=lancer,
+            briefing=rediger_briefing,
+            extra={
+                "/api/communes": lambda b: {
+                    "pretes": villes.villes_pretes(),
+                    "communes": villes.chercher(str(b.get("texte", ""))),
+                },
+                "/api/ville": lambda b: preparation.lancer(int(b["bfs"])),
+                "/api/ville/etat": lambda b: preparation.etat(),
+            },
         )
     except OSError as e:
         typer.echo(f"Port {port} occupé. Essayer : cascadelab map --port {port + 1}", err=True)
