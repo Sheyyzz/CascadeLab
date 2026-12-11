@@ -365,8 +365,10 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .avec-cascade.droite-ouverte .controles, .avec-cascade.droite-ouverte .credits {
   right: calc(var(--marge) + var(--rail) + 8px + var(--droite) + var(--gouttiere));
 }
-.avec-cascade.droite-ouverte .frise { right: calc(var(--marge) + var(--rail) + 8px + var(--droite) + var(--gouttiere)); }
-.gauche-ouverte .frise { left: calc(var(--marge) + var(--rail) + 8px + var(--gauche) + var(--gouttiere)); }
+/* la frise ne bouge pas quand un panneau s'ouvre : ce sont les panneaux qui
+   s'arrêtent au-dessus d'elle */
+.avec-frise .col-right { bottom: calc(var(--marge) + var(--frise) + var(--gouttiere)); }
+.avec-frise .col-left { max-height: calc(100% - 2 * var(--marge) - var(--haut) - var(--frise) - 2 * var(--gouttiere)); }
 .panneau-tete { min-height: 24px; }
 .stats {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
