@@ -73,10 +73,11 @@ export async function initBriefing(city, zone, sim, ctx) {
     bouton.disabled = true;
     etat.textContent = "Rédaction par le LLM local…";
     try {
+      const p = new URLSearchParams(location.search);
       const res = await fetch("/api/briefing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ city: p.get("city"), zone: p.get("zone") }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.erreur ?? `erreur ${res.status}`);

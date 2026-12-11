@@ -122,6 +122,11 @@ Toute la ville (contour officiel de la commune dans OSM) : `fetch --zone ville`.
 Sans `--zone`, `liens`, `build`, `simulate` et `map` reprennent la zone du dernier
 `fetch` de la ville ; sans `--city`, la ville est `lausanne` (ou `CASCADELAB_CITY`).
 
+Autre ville, depuis la carte : cliquer sur le nom de la ville dans l'en-tête et taper une
+commune suisse (recherche swisstopo). Une commune pas encore préparée est ajoutée
+(`cities/<ville>.yaml`, nom officiel swissBOUNDARIES3D) puis préparée en arrière-plan :
+`fetch --zone ville`, `liens`, `build`, quelques minutes. La carte s'ouvre ensuite sur elle.
+
 Démo de fin d'étape 2 (cascade sur toute la ville, personnes touchées), pas à pas :
 [docs/demo-etape2.md](docs/demo-etape2.md).
 

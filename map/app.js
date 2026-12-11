@@ -8,6 +8,7 @@ import { setView3d, setBuildings, setZonesTouchees } from "./ville3d.js";
 import { initVisite } from "./visite.js";
 import { initCyber } from "./cyber.js";
 import { initBriefing } from "./briefing.js";
+import { initVille } from "./ville.js";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const SLUG = /^[a-z0-9-]+$/;
@@ -1899,7 +1900,7 @@ function renderScenario(features, city, zone) {
       const res = await fetch("/api/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, city, zone }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.erreur ?? `erreur ${res.status}`);
@@ -1997,6 +1998,7 @@ async function main() {
     showError("Paramètres de ville ou de zone invalides.");
     return;
   }
+  initVille(city);
 
   let data;
   const dates = {}; // dates des fichiers (en-tête Last-Modified du serveur local)

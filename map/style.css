@@ -75,6 +75,29 @@ a { color: inherit; }
 .brand { display: flex; align-items: center; gap: 10px; height: var(--haut); padding: 5px 10px 5px 5px; }
 .brand .logo { width: 28px; height: 28px; }
 .brand .libelle { font-size: 13px; }
+/* Choix de la ville (clic sur le nom) */
+.choix-ville {
+  border: 0; background: transparent; padding: 0; cursor: pointer;
+  text-decoration: underline dotted rgba(66, 66, 66, 0.35); text-underline-offset: 3px;
+}
+.ville-pop {
+  position: absolute; top: calc(var(--haut) + 8px); left: 0; width: 280px;
+  display: flex; flex-direction: column; gap: 8px; z-index: 20;
+}
+.ville-pop input {
+  font: inherit; font-size: 13px; color: var(--texte); border: 0; outline: 0;
+  background: var(--blanc); border-radius: var(--r-bouton); padding: 8px 12px;
+}
+.ville-pop ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+.ville-pop li button {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  border: 0; background: transparent; border-radius: 10px; padding: 6px 8px;
+  font-size: 13px; text-align: left; cursor: pointer;
+}
+.ville-pop li button:hover { background: var(--puce); }
+.ville-pop li .micro { white-space: nowrap; }
+.ville-pop p { margin: 0; }
+.ville-pop p:empty { display: none; }
 .sep { width: 1px; height: 20px; background: rgba(66, 66, 66, 0.15); }
 
 /* Contrôle segmenté (onglets) */

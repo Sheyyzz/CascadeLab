@@ -12,7 +12,10 @@ Origin de cette machine, corps JSON) : une autre page web ne peut pas les décle
 - `POST /api/simulate` (bouton « Lancer » de l'onglet Scénario) lance le moteur sur
   la ville et la zone servies et réécrit simulation.json ;
 - `POST /api/briefing` (bouton « Rédiger » de la zone Briefing) fait écrire le
-  résumé par le LLM local et réécrit briefing.json.
+  résumé par le LLM local et réécrit briefing.json ;
+- `POST /api/communes`, `/api/ville`, `/api/ville/etat` (champ « Ville » de l'en-tête) :
+  cherche une commune suisse, la prépare (fetch, liens, build) et suit l'avancement
+  (voir api/villes.py).
 
 Rien d'autre n'est accessible (ni `data/raw/`, ni le code, ni la liste des
 fichiers d'un dossier). Règle du projet : la carte des sites reste locale.
@@ -153,14 +156,15 @@ def make_server(
     port: int = 8000,
     simulate: Callable[[dict], dict] | None = None,
     briefing: Callable[[dict], dict] | None = None,
+    extra: dict[str, Callable[[dict], dict]] | None = None,
 ) -> ThreadingHTTPServer:
     """Serveur limité aux `routes`, joignable seulement depuis cette machine.
 
     `simulate` (facultatif) reçoit le scénario envoyé par la carte et renvoie un
     petit résumé JSON ; sans lui, `POST /api/simulate` répond 404. Idem pour
-    `briefing` et `POST /api/briefing`.
+    `briefing` et `POST /api/briefing`. `extra` : autres actions (chemin → fonction).
     """
-    actions = {"/api/simulate": simulate, "/api/briefing": briefing}
+    actions = {"/api/simulate": simulate, "/api/briefing": briefing, **(extra or {})}
     attrs = {"routes": routes, "actions": {k: v for k, v in actions.items() if v}}
     handler = type("CarteHandler", (_Handler,), attrs)
     return ThreadingHTTPServer(("127.0.0.1", port), handler)
