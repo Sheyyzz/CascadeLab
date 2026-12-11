@@ -183,11 +183,23 @@ def carte(
 
     def lancer(body: dict) -> dict:
         """Bouton « Lancer » de l'onglet Scénario : même calcul que `simulate`."""
-        from cascadelab.engine.lancer import model_from_map, run_scenario, scenario_from_map
+        from cascadelab.engine.lancer import (
+            exclure_from_map,
+            model_from_map,
+            run_scenario,
+            scenario_from_map,
+        )
         from cascadelab.graph.build import load_graph
 
         raw = {**scenario_from_map(body), "city": slug}
-        res = run_scenario(raw, conf, zone, load_graph(conf, zone), model=model_from_map(body))
+        res = run_scenario(
+            raw,
+            conf,
+            zone,
+            load_graph(conf, zone),
+            model=model_from_map(body),
+            exclure=exclure_from_map(body),
+        )
         typer.echo(f"Scénario lancé depuis la carte : {res.record.run_id}")
         return {"run_id": res.record.run_id}
 

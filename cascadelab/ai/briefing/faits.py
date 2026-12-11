@@ -278,4 +278,15 @@ def faits(zone: dict[str, Any]) -> list[dict[str, str]]:
         f"Liens entre sites estimés par règles (Mühlhofer et al. 2023), pas le réseau réel ; "
         f"{moteur}.",
     )
+    exclus = sim.get("exclus")
+    if exclus:
+        n = exclus["sites"]
+        f(
+            "limites",
+            f"Calcul sans les couches masquées sur la carte : {entier(n)} site"
+            f"{'s' if n > 1 else ''} hors du calcul"
+            + (", population non comptée" if "population" in exclus["couches"] else "")
+            + (", liens ignorés" if "liens" in exclus["couches"] else "")
+            + ".",
+        )
     return out
