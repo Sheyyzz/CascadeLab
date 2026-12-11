@@ -2277,6 +2277,15 @@ async function main() {
         layout: { visibility: hiddenKeys.has("population") ? "none" : "visible" },
         paint: paint(SIM ? AMBRE : ACIER, 0.9),
       });
+      // visite guidée : hectares déjà revenus pendant la visite, en vert
+      map.addLayer({
+        id: "population-retour",
+        type: "heatmap",
+        source: "population",
+        filter: ["in", ["get", "id"], ["literal", []]],
+        layout: { visibility: hiddenKeys.has("population") ? "none" : "visible" },
+        paint: paint(ramp("171, 229, 167"), 0.8),
+      });
       // hectares mis en avant (chronologie, fiche d'un poste)
       map.addLayer({
         id: "population-surligne",
@@ -2340,6 +2349,14 @@ async function main() {
         // visite guidée : liens qui mènent aux sites de l'étape, lueur floue + tirets qui
         // avancent de la source vers la cible (ambre : propagation, vert : rétablissement)
         const visiteFiltre = ["in", ["get", "lid"], ["literal", []]];
+        // liens des étapes passées : couleur gardée, sans animation
+        map.addLayer({
+          id: "liens-visite-passe",
+          type: "line",
+          source: "liens",
+          filter: visiteFiltre,
+          paint: { "line-color": "#d7a252", "line-width": 2, "line-opacity": 0.7 },
+        });
         map.addLayer({
           id: "liens-visite-lueur",
           type: "line",
@@ -2388,7 +2405,8 @@ async function main() {
   const majChaleur = () => {
     if (!map.getLayer("population")) return;
     const cachee = hiddenKeys.has("population") || (is3d && buildingsOn && !!SIM);
-    map.setLayoutProperty("population", "visibility", cachee ? "none" : "visible");
+    for (const id of ["population", "population-retour"])
+      map.setLayoutProperty(id, "visibility", cachee ? "none" : "visible");
   };
   $("vue-2d").addEventListener("click", () => set3d(false));
   $("vue-3d").addEventListener("click", () => set3d(true));
@@ -2503,10 +2521,19 @@ async function main() {
   ];
   const calme = matchMedia("(prefers-reduced-motion: reduce)");
   let tiretsAnim = 0;
-  const liensVisite = (ids, couleur) => {
-    if (!map.getLayer("liens-visite")) return;
+  const liensVers = (ids) => {
     const cibles = new Set(ids);
-    const lids = (SIM.links ?? []).filter((lid) => cibles.has(lid.split("->").pop()));
+    return (SIM.links ?? []).filter((lid) => cibles.has(lid.split("->").pop()));
+  };
+  const liensVisite = (ids, couleur, passe) => {
+    if (!map.getLayer("liens-visite")) return;
+    const lids = liensVers(ids);
+    // étapes passées : ambre si la cible est encore en panne, vert si elle est revenue
+    const avant = new Set(ids);
+    const anciens = (etat) => liensVers([...passe].filter(([id, e]) => e === etat && !avant.has(id)).map(([id]) => id));
+    const verts = anciens("retour");
+    map.setFilter("liens-visite-passe", ["in", ["get", "lid"], ["literal", [...anciens("panne"), ...verts]]]);
+    map.setPaintProperty("liens-visite-passe", "line-color", ["case", ["in", ["get", "lid"], ["literal", verts]], "#78c873", "#d7a252"]);
     const filtre = ["in", ["get", "lid"], ["literal", lids]];
     for (const id of ["liens-visite-lueur", "liens-visite"]) {
       map.setFilter(id, filtre);
@@ -2525,18 +2552,33 @@ async function main() {
     };
     tiretsAnim = requestAnimationFrame(tourner);
   };
-  const lumiere = (ids, etat) => {
-    for (const p of document.querySelectorAll(".pin.visite-panne, .pin.visite-retour"))
-      p.classList.remove("visite-panne", "visite-retour");
+  const CLASSES_VISITE = ["visite-panne", "visite-retour", "visite-panne-passe", "visite-retour-passe"];
+  const lumiere = (ids, etat, passe = new Map()) => {
+    for (const p of document.querySelectorAll(CLASSES_VISITE.map((c) => `.pin.${c}`).join(",")))
+      p.classList.remove(...CLASSES_VISITE);
     restoreTemp();
-    liensVisite(ids, etat === "retour" ? "#78c873" : "#d7a252");
+    liensVisite(ids, etat === "retour" ? "#78c873" : "#d7a252", passe);
+    const enCours = new Set(ids);
     const sites = ids.filter((id) => !hectareOf.has(id));
-    for (const id of sites) showTemp(allById.get(id));
+    const anciens = [...passe].filter(([id]) => !enCours.has(id) && !hectareOf.has(id));
+    for (const id of [...sites, ...anciens.map(([id]) => id)]) showTemp(allById.get(id));
     const classe = etat === "retour" ? "visite-retour" : "visite-panne";
-    setTimeout(() => sites.forEach((id) => pinOf(id)?.classList.add(classe)), 60);
+    setTimeout(() => {
+      sites.forEach((id) => pinOf(id)?.classList.add(classe));
+      anciens.forEach(([id, e]) => pinOf(id)?.classList.add(`visite-${e}-passe`));
+    }, 60);
     if (map.getLayer("population-surligne"))
       map.setPaintProperty("population-surligne", "heatmap-color", etat === "retour" ? VERT : AMBRE);
     setCellFilter(ids.filter((id) => hectareOf.has(id)));
+    // population pendant la visite : la nappe ambre ne montre que les hectares déjà
+    // tombés, la verte ceux déjà revenus ; hors visite, la nappe suit la frise
+    if (!map.getLayer("population")) return;
+    const cumul = new Map(passe);
+    for (const id of ids) cumul.set(id, etat === "retour" ? "retour" : "panne");
+    const hect = (e) => [...cumul].filter(([id, x]) => x === e && hectareOf.has(id)).map(([id]) => id);
+    const visite = ids.length > 0;
+    map.setFilter("population", visite ? ["in", ["get", "id"], ["literal", hect("panne")]] : ["get", "touche"]);
+    map.setFilter("population-retour", ["in", ["get", "id"], ["literal", visite ? hect("retour") : []]]);
   };
   function select(f) {
     selected?.classList.remove("selected");

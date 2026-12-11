@@ -975,6 +975,11 @@ body.sortie { opacity: 0; transition: opacity 0.2s; }
 .pin.visite-panne .halo { animation: lueur-ambre 2.8s ease-in-out infinite; }
 .pin.visite-retour .halo { animation: lueur-verte 2.8s ease-in-out infinite; background: rgba(171, 229, 167, 0.45); }
 .pin.visite-retour .dot { background: var(--normal); color: var(--graphite); transition: background-color 0.5s; }
+/* étapes passées : la couleur reste, fixe et plus douce */
+.pin.visite-panne-passe, .pin.visite-retour-passe { opacity: 1 !important; }
+.pin.visite-panne-passe .halo { box-shadow: 0 0 6px 1px rgba(215, 162, 82, 0.3); }
+.pin.visite-retour-passe .halo { box-shadow: 0 0 6px 1px rgba(120, 200, 115, 0.3); background: rgba(171, 229, 167, 0.45); }
+.pin.visite-retour-passe .dot { background: var(--normal); color: var(--graphite); }
 @media (prefers-reduced-motion: reduce) { .pin.visite-panne .halo, .pin.visite-retour .halo { animation: none; box-shadow: 0 0 9px 2px rgba(215, 162, 82, 0.4); } .pin.visite-retour .halo { box-shadow: 0 0 9px 2px rgba(120, 200, 115, 0.4); } }
 /* nom des sites de l'étape toujours visible pendant la visite */
 .site:has(.pin.visite-panne) .pin-label, .site:has(.pin.visite-retour) .pin-label { visibility: visible !important; display: block !important; opacity: 1 !important; }

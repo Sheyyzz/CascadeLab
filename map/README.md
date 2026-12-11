@@ -122,7 +122,11 @@ passent d'une étape à l'autre.
 Les sites de l'étape portent une lueur floue qui respire, ambre quand ils tombent et
 verte quand ils reviennent. Les liens activés qui mènent à ces sites sont tracés de la
 même couleur, avec des tirets qui avancent de la source vers la cible. La caméra cadre
-aussi ces sources. Avec « réduire les animations » du système, la lueur et les liens
+aussi ces sources. Les couleurs s'accumulent d'une étape à l'autre : un site tombé
+reste ambre et un site revenu reste vert, avec une lueur fixe et plus douce que celle
+de l'étape en cours. Il en va de même pour leurs liens et pour la population : pendant
+la visite, la nappe ambre ne montre que les hectares déjà tombés et une nappe verte ceux
+déjà revenus. Revenir à une étape montre l'état exact à cette étape. Avec « réduire les animations » du système, la lueur et les liens
 restent fixes.
 
 ## Vue 3D

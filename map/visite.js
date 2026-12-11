@@ -14,7 +14,8 @@ const el = (tag, cls, text) => {
 
 // `etapes` : [{ t, ... }] ; `recit(etape, i)` → { quand, titre, texte } ;
 // `placer(t)` : place la frise ; `cadrer(etape, i)` : déplace la caméra ;
-// `surligner(ids, etat)` : jeu de lumière sur les sites de l'étape.
+// `surligner(ids, etat, passe)` : jeu de lumière sur les sites de l'étape, et couleur
+// gardée (Map id → "panne" | "retour") pour ceux des étapes passées.
 export function initVisite(panneau, sousTitre, { etapes, recit, placer, cadrer, surligner }) {
   let i = 0;
   let enCours = false;
@@ -91,7 +92,14 @@ export function initVisite(panneau, sousTitre, { etapes, recit, placer, cadrer, 
     if (bouger) {
       placer(e.t);
       cadrer(e, i);
-      surligner(e.falls.length ? e.falls : e.back, r.etat);
+      // état laissé par les étapes déjà passées : un site tombé reste ambre, un site
+      // revenu reste vert (la dernière étape qui le touche l'emporte)
+      const passe = new Map();
+      for (const p of etapes.slice(0, i)) {
+        for (const id of p.falls) passe.set(id, "panne");
+        for (const id of p.back) passe.set(id, "retour");
+      }
+      surligner(e.falls.length ? e.falls : e.back, r.etat, passe);
     }
     prec.disabled = i === 0;
     suiv.disabled = i === etapes.length - 1;
