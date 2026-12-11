@@ -1879,6 +1879,7 @@ function renderScenario(features, city, zone) {
       }));
     }
     lancer.disabled = true;
+    lancer.classList.add("en-cours");
     msg.textContent = "Calcul en cours…";
     try {
       const res = await fetch("/api/simulate", {
@@ -1889,9 +1890,13 @@ function renderScenario(features, city, zone) {
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.erreur ?? `erreur ${res.status}`);
       sessionStorage.setItem("cascadelab-onglet", "scenario");
-      location.reload();
+      // au rechargement : fondu, Chronologie ouverte, la frise déroule la cascade
+      sessionStorage.setItem("cascadelab-lancement", "1");
+      document.body.classList.add("sortie");
+      setTimeout(() => location.reload(), 200);
     } catch (e) {
       lancer.disabled = false;
+      lancer.classList.remove("en-cours");
       msg.textContent =
         e instanceof TypeError
           ? "Serveur injoignable : ouvrir la carte avec « cascadelab map »."
@@ -2686,6 +2691,15 @@ async function main() {
     }
   };
   setupRails();
+  // juste après « Lancer » : la page apparaît en fondu et la frise joue la cascade
+  if (sessionStorage.getItem("cascadelab-lancement")) {
+    sessionStorage.removeItem("cascadelab-lancement");
+    document.body.classList.add("lancement");
+    if (SIM && !$("frise").hidden) {
+      $("vue-chrono").click();
+      setTimeout(() => $("frise-lecture").click(), 450);
+    }
+  }
   // mode demandé par l'adresse (#donnees, #cyber) : gardé quand la page se recharge
   document.querySelector(`.topbar .seg[data-mode="${location.hash.slice(1)}"]`)?.click();
 

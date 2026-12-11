@@ -251,21 +251,25 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .vue-3d .pin-label { top: 26px; }
 .vue-3d .pin.selected + .pin-label { top: 26px; }
 .vue-3d .site::before {
-  content: ""; position: absolute; left: 50%; top: 4px; width: 1.5px; height: 18px;
+  content: ""; position: absolute; left: 50%; top: -11px; width: 1.5px; height: 26px;
   transform: translateX(-50%); background: var(--graphite); opacity: 0.6;
 }
 .vue-3d .site::after {
-  content: ""; position: absolute; left: 50%; top: 21px; width: 8px; height: 1.5px;
+  content: ""; position: absolute; left: 50%; top: 14px; width: 8px; height: 1.5px;
   transform: translateX(-50%); background: var(--graphite); opacity: 0.6;
 }
+/* Mentions de licence (ODbL, OpenFreeMap) : toujours visibles, en petit texte discret
+   dans le coin bas gauche, à côté de la frise centrée */
 .credits {
-  position: absolute; right: var(--marge); bottom: var(--marge); margin: 0;
-  padding: 4px 10px; color: var(--texte-2); font-size: 10px; text-align: right;
-  /* ne déborde jamais sur les panneaux */
-  max-width: calc(100% - 2 * var(--marge) - var(--gauche) - var(--gouttiere) - 44px - var(--gouttiere));
+  position: absolute; left: var(--marge); bottom: var(--marge); margin: 0;
+  max-width: calc((100% - 620px) / 2 - var(--marge) - var(--gouttiere));
+  color: var(--texte-2); font-size: 10px; line-height: 1.4;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9), 0 0 2px rgba(255, 255, 255, 0.9);
 }
-.avec-cascade .credits, .mode-donnees .credits {
-  max-width: calc(100% - 2 * var(--marge) - var(--gauche) - var(--droite) - 2 * var(--gouttiere));
+.credits a { color: inherit; }
+.mode-donnees .credits, .mode-cyber .credits {
+  left: calc(var(--marge) + var(--gauche) + var(--gouttiere));
+  max-width: calc(100% - 2 * var(--marge) - var(--gauche) - var(--droite) - 3 * var(--gouttiere) - var(--rail));
 }
 
 
@@ -361,8 +365,8 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 }
 .col-right[hidden] { display: none; }
 /* contrôles et mentions à gauche du rail droit, et du panneau droit s'il est ouvert */
-.avec-cascade .controles, .avec-cascade .credits { right: calc(var(--marge) + var(--rail) + var(--gouttiere)); }
-.avec-cascade.droite-ouverte .controles, .avec-cascade.droite-ouverte .credits {
+.avec-cascade .controles { right: calc(var(--marge) + var(--rail) + var(--gouttiere)); }
+.avec-cascade.droite-ouverte .controles {
   right: calc(var(--marge) + var(--rail) + 8px + var(--droite) + var(--gouttiere));
 }
 /* la frise ne bouge pas quand un panneau s'ouvre : ce sont les panneaux qui
@@ -477,7 +481,6 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .frise-piste input:focus-visible { outline: none; }
 .frise-piste input:focus-visible::-moz-range-thumb { outline: 2px solid var(--acier); }
 /* les mentions passent au-dessus de la frise */
-.avec-frise .credits { bottom: calc(var(--marge) + var(--frise) + var(--gouttiere)); }
 
 /* Onglet Données (Figma « Écran · Données ») */
 .donnees-gauche, .donnees-droite {
@@ -489,8 +492,7 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .donnees-droite > .card:first-child { flex: 1; min-height: 0; }
 .mode-donnees .donnees-gauche, .mode-donnees .donnees-droite { display: flex; }
 .mode-donnees .col-left, .mode-donnees #cascade, .mode-donnees #frise { display: none; }
-.mode-donnees .controles, .mode-donnees .credits { right: calc(var(--marge) + var(--droite) + var(--gouttiere)); }
-.mode-donnees .credits { bottom: var(--marge); }
+.mode-donnees .controles { right: calc(var(--marge) + var(--droite) + var(--gouttiere)); }
 .donnees-gauche p, .donnees-droite p { margin: 0; }
 .donnees-liste {
   flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 14px;
@@ -531,7 +533,7 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 }
 .mode-cyber .cyber-gauche, .mode-cyber .cyber-droite { display: flex; }
 .mode-cyber .col-left, .mode-cyber #cascade { display: none; }
-.mode-cyber .controles, .mode-cyber .credits { right: calc(var(--marge) + var(--droite) + var(--gouttiere)); }
+.mode-cyber .controles { right: calc(var(--marge) + var(--droite) + var(--gouttiere)); }
 .mode-cyber .frise {
   left: calc(var(--marge) + var(--gauche) + var(--gouttiere)); right: calc(var(--marge) + var(--droite) + var(--gouttiere));
 }
@@ -894,3 +896,25 @@ select.champ {
 .rubrique-faits li { line-height: 1.4; }
 .rubrique-faits .lien-site { color: var(--texte-2); }
 .briefing-source { margin: 0; }
+
+/* Animations : panneaux qui glissent à l'ouverture, onglets en fondu, repères qui
+   tombent en panne avec une onde, page qui apparaît après « Lancer » */
+@keyframes entre-gauche { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes entre-droite { from { opacity: 0; transform: translateX(10px); } }
+@keyframes fondu { from { opacity: 0; transform: translateY(4px); } }
+@keyframes onde { from { box-shadow: 0 0 0 0 rgba(215, 162, 82, 0.55); } to { box-shadow: 0 0 0 14px rgba(215, 162, 82, 0); } }
+@keyframes apparition { from { opacity: 0; } }
+.gauche-ouverte .col-left { animation: entre-gauche 0.22s ease-out; }
+.droite-ouverte .col-right { animation: entre-droite 0.22s ease-out; }
+[role="tabpanel"]:not([hidden]) { animation: fondu 0.2s ease-out; }
+.rail button, .seg, .fermer { transition: background-color 0.18s, color 0.18s; }
+.pin .dot, .pin .halo { transition: background-color 0.3s; }
+.pin.panne .halo { animation: onde 0.9s ease-out; }
+body.lancement { animation: apparition 0.4s ease-out; }
+body.sortie { opacity: 0; transition: opacity 0.2s; }
+.bouton-lancer.en-cours { background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+  background-size: 200% 100%; animation: calcul 1.1s linear infinite; }
+@keyframes calcul { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .col-left, .col-right, [role="tabpanel"], .pin .halo, body.lancement, .bouton-lancer.en-cours { animation: none !important; }
+}
