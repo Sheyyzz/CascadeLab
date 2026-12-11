@@ -4,6 +4,11 @@
 country: CH
 crs: EPSG:4326
 
+# Source des noms de quartier, pour nommer les sites sans nom officiel
+# (« Poste — Béthusy ») : swissnames3d (swisstopo, Suisse) ou osm (partout).
+# Voir cascadelab/pipeline/sources/quartiers.py
+noms: swissnames3d
+
 # Couches et sources utilisées (plugins de cascadelab/pipeline/sources)
 layers:
   energie: {enabled: true, sources: [ofen, osm]}  # OFEN : postes > 36 kV (donnée officielle)
@@ -40,6 +45,10 @@ sources:
     # Horaire national (opentransportdata.swiss), téléchargé une fois dans
     # data/raw/_commun/gtfs/ (refresh: true pour le reprendre, nouvel horaire en
     # décembre). Réglages : cascadelab/pipeline/sources/gtfs.py
+    refresh: false
+  swissnames3d:
+    # Noms officiels des quartiers (swisstopo), téléchargés une fois dans
+    # data/raw/_commun/swissnames3d/. Réglages : cascadelab/pipeline/sources/swissnames3d.py
     refresh: false
   adresses:
     # Géocodage officiel swisstopo (geo.admin.ch), réponses en cache dans
