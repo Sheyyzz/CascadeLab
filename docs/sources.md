@@ -41,6 +41,18 @@ Wyler prenaient « Waldau », seul `Quartierteil` de la commune, à 2,4 km, au l
 Clarens prend donc en général le nom d'un sous-quartier voisin. Archive téléchargée une
 fois dans `data/raw/_commun/swissnames3d/`.
 
+**Noms OSM génériques** : un `name` OSM qui ne dit que le type (« Umspannwerk »,
+« Sous-station », « Polizia ») est ignoré, et le site est nommé comme un site sans nom ;
+le nom d'origine reste dans `nom_osm` (infobulle de la carte). Règle de l'éditeur iD
+(validation « suspicious_name ») : nom égal à la clé ou à la valeur du tag, au nom ou à un
+alias du type d'objet ([id-tagging-schema](https://github.com/openstreetmap/id-tagging-schema)
+7.4.0, ISC), ou à un motif générique de la
+[name-suggestion-index](https://github.com/osmlab/name-suggestion-index) (BSD-3-Clause) ;
+un site avec `wikidata` garde son nom. Seul écart : iD ne compare qu'à la langue de
+l'utilisateur, ici à l'anglais et aux langues nationales. Liste relevée le 11 déc. 2026 :
+`config/noms_generiques.json`. Non couverts, faute de source : « Unterwerk », « Poste
+électrique », « Cabina », « Trafostation », « Spital ».
+
 **OSM (partout, et repli)** : comme dans l'adresse de Nominatim (page « Place Ranking »),
 chaque partie doit contenir le site : d'abord la commune dont le contour officiel contient le site, puis le quartier
 le plus fin de cette commune qui le couvre (contour s'il est dessiné en surface, sinon
