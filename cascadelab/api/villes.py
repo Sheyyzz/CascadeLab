@@ -38,7 +38,12 @@ def _get(url: str, params: dict[str, Any]) -> Any:
     full = f"{url}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(full, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.load(resp)
+        raw = resp.read()
+    try:
+        return json.loads(raw)
+    except ValueError as e:
+        extrait = raw[:120].decode("utf-8", "replace").strip()
+        raise ValueError(f"swisstopo a renvoyé autre chose que du JSON : {extrait!r}") from e
 
 
 def slug_of(name: str) -> str:
@@ -75,7 +80,7 @@ def chercher(texte: str) -> list[dict[str, Any]]:
             SEARCH,
             {"searchText": texte, "type": "locations", "origins": "gg25", "sr": 4326, "limit": 8},
         )
-    except OSError as e:  # réseau coupé, swisstopo injoignable
+    except OSError as e:  # réseau coupé, swisstopo injoignable (ValueError : pas du JSON)
         raise ValueError(f"Recherche swisstopo injoignable ({e})") from e
     out: dict[int, dict[str, Any]] = {}
     for r in data.get("results", []):
@@ -136,16 +141,16 @@ class Preparation:
         from cascadelab.graph.build import build_graph
         from cascadelab.pipeline.run import fetch_city, link_city
 
+        etape = "Nom officiel de la commune (swisstopo)"
         try:
             slug = ecrire_ville(bfs)
             conf = load_city(slug)
             self._maj(city=slug, nom=conf.get("name", slug), zone="ville")
-            fetch_city(conf, "ville")
-            self._maj(etape=1)
-            link_city(conf, "ville")
-            self._maj(etape=2)
-            build_graph(conf, "ville")
-            self._maj(etat="prête", etape=3)
+            for i, faire in enumerate((fetch_city, link_city, build_graph)):
+                etape = ETAPES[i]  # nommée dans le message d'erreur
+                self._maj(etape=i)
+                faire(conf, "ville")
+            self._maj(etat="prête", etape=len(ETAPES))
         except Exception as e:  # noqa: BLE001 — l'erreur est montrée sur la carte
-            log.exception("Préparation de la ville échouée")
-            self._maj(etat="erreur", message=str(e) or type(e).__name__)
+            log.exception("Préparation de la ville échouée (%s)", etape)
+            self._maj(etat="erreur", message=f"{etape} : {e or type(e).__name__}")

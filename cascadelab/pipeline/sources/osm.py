@@ -293,12 +293,18 @@ def _post_any(urls: list[str], query: str, user_agent: str, timeout_s: int, retr
     last: Exception | None = None
     for i, url in enumerate(urls):
         try:
-            return _post(url, query, user_agent, timeout_s, retries)
+            raw = _post(url, query, user_agent, timeout_s, retries)
+            # serveur surchargé : certains répondent 200 avec une page HTML d'erreur
+            if raw.lstrip()[:1] == b"{":
+                return raw
+            extrait = raw[:200].decode("utf-8", "replace").strip()
+            last = ValueError(f"Overpass a renvoyé autre chose que du JSON : {extrait!r}")
+            log.warning("Réponse Overpass invalide (%s) : %s", url, extrait[:80])
         except (urllib.error.URLError, TimeoutError) as e:
             last = e
-            if i + 1 < len(urls):
-                host = urllib.parse.urlparse(urls[i + 1]).hostname
-                log.warning("Serveur indisponible, passage au serveur de secours %s", host)
+        if i + 1 < len(urls):
+            host = urllib.parse.urlparse(urls[i + 1]).hostname
+            log.warning("Serveur indisponible, passage au serveur de secours %s", host)
     assert last is not None
     raise last
 
