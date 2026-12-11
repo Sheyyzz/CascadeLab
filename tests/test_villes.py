@@ -65,7 +65,7 @@ def test_preparation_en_arriere_plan(monkeypatch):
     )
     p = villes.Preparation()
     assert p.lancer(5586)["etat"] == "en cours"
-    for _ in range(100):
+    for _ in range(500):  # premier import du graphe (pyarrow) : parfois > 2 s
         if p.etat()["etat"] != "en cours":
             break
         time.sleep(0.02)
@@ -81,7 +81,7 @@ def test_preparation_en_erreur(monkeypatch):
     monkeypatch.setattr(villes, "ecrire_ville", echec)
     p = villes.Preparation()
     p.lancer(1)
-    for _ in range(100):
+    for _ in range(500):  # premier import du graphe (pyarrow) : parfois > 2 s
         if p.etat()["etat"] != "en cours":
             break
         time.sleep(0.02)
