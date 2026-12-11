@@ -68,6 +68,13 @@ def test_requete_overpass_contour_et_rectangle():
     assert "area" not in q
 
 
+def test_requete_contour_limitee_au_pays():
+    # deux communes « Montreux » au niveau 8 (Suisse et France) : le pays tranche
+    q = build_boundary_query(Zone("Montreux", osm_name="Montreux", admin_level=8, country="CH"))
+    assert 'area["ISO3166-1"="CH"]["admin_level"="2"]->.pays;' in q
+    assert 'rel["boundary"="administrative"]["name"="Montreux"]["admin_level"="8"](area.pays);' in q
+
+
 def test_contour_assemble_les_chemins():
     data = json.loads((FIXTURES / "contour_ville.json").read_text(encoding="utf-8"))
     (polygon,) = parse_boundary(data, VILLE)

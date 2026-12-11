@@ -1,5 +1,7 @@
 # Lausanne. Seul ce fichier est propre à la ville : pour une autre ville,
-# copier-le en cities/<ville>.yaml et changer le nom et la zone OSM.
+# copier-le en cities/<ville>.yaml et changer le nom et la zone OSM. Le contour est
+# cherché dans le pays de `country` (config/defaults.yaml, CH) : deux communes
+# homonymes (Montreux VD et Montreux en France) ne se confondent pas.
 
 name: Lausanne
 osm_area: {name: Lausanne, admin_level: 8}
