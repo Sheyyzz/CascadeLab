@@ -1058,23 +1058,9 @@ function layerRow({ label, count = "", icon = null, title = "", sub = false, ena
 function renderStates(features) {
   const counts = Object.fromEntries(STATES.map((s) => [s.id, 0]));
   for (const f of features) counts[stateOf(f)]++;
-  $("states-total").textContent = SIM
-    ? `${features.length} sites · ${T_NOW == null ? "simulation" : instant(T_NOW)}`
-    : `${features.length} sites · état initial`;
-  const bar = $("states-bar");
-  bar.replaceChildren();
+  // une ligne dans la frise : « ● En panne 3 »
   $("states-legend").replaceChildren();
-  bar.setAttribute(
-    "aria-label",
-    STATES.map((s) => `${s.label} : ${counts[s.id]}`).join(", "),
-  );
   for (const s of STATES) {
-    if (counts[s.id] > 0) {
-      const seg = el("span");
-      seg.style.flex = String(counts[s.id]);
-      seg.style.background = s.color;
-      bar.append(seg);
-    }
     const li = el("li");
     const name = el("span", null, s.label);
     const dot = el("span", "dot");
@@ -1218,13 +1204,12 @@ function renderFrise(onChange) {
   const fin = Math.max(60, Math.ceil((2 * dernier) / 60) * 60);
 
   const frise = $("frise");
-  const head = $("frise-note");
   const notes = [];
   if (sites.every((s) => (s.t_min ?? 0) === 0)) notes.push("propagation instantanée");
   const sources = [...new Set(Object.values(SIM.durations ?? {}).map((d) => d.source).filter(Boolean))];
   if (sources.length) notes.push(`remise en service : ${sources.map((x) => x.split(",")[0]).join(", ")}`);
-  head.textContent = notes.join(" · ");
-  head.title = sources.join("\n");
+  // sources des délais : au survol de la frise (la barre tient sur une ligne)
+  frise.title = [notes.join(" · "), ...sources].filter(Boolean).join("\n");
 
   const range = $("frise-range");
   range.max = String(fin);
@@ -1246,8 +1231,6 @@ function renderFrise(onChange) {
     });
     marks.append(dot);
   }
-  const ticks = $("frise-graduations");
-  for (let i = 0; i <= 4; i++) ticks.append(el("span", null, i === 0 ? "Début" : ecart((fin * i) / 4)));
 
   placerFrise = (t) => {
     stop();
@@ -1503,6 +1486,7 @@ function renderCascade(features, inside, deps) {
 
   $("cascade").hidden = false;
   document.body.classList.add("avec-cascade");
+  if (!document.body.classList.contains("droite-ouverte")) document.querySelector(".rail-point").hidden = false;
 }
 
 // Onglets Chronologie / Liens / Briefing de la colonne droite. Le Briefing a ses propres
@@ -1521,6 +1505,7 @@ function setupCascadeTabs() {
         panel.hidden = t !== tab;
       }
       $("cascade").classList.toggle("vue-briefing", tab === $("vue-briefing"));
+      ouvrirPanneau("droite", tab);
     });
 }
 
@@ -1927,7 +1912,51 @@ function setupTabs() {
         t.setAttribute("aria-selected", String(on));
         panel.hidden = !on;
       }
+      ouvrirPanneau("gauche", tab);
     });
+}
+
+// Rails : chaque colonne se replie en une barre d'icônes (Figma « Carte agrandie ·
+// panneaux repliables en rail »). Un panneau ouvert par côté ; re-clic ou × : replié.
+// L'onglet ouvert est gardé d'une visite à l'autre (localStorage).
+const RAIL_CLE = "cascadelab-panneaux";
+function ouvrirPanneau(cote, tab) {
+  const body = document.body;
+  if (tab) {
+    body.classList.add(`${cote}-ouverte`);
+    const col = cote === "gauche" ? document.querySelector(".col-left") : $("cascade");
+    col.querySelector(".panneau-titre").textContent = tab.textContent.trim();
+    if (cote === "droite") document.querySelector(".rail-point").hidden = true;
+  } else body.classList.remove(`${cote}-ouverte`);
+  const rail = document.querySelector(`.rail-${cote === "gauche" ? "gauche" : "droit"}`);
+  for (const b of rail.querySelectorAll("button"))
+    b.classList.toggle("active", !!tab && b.dataset.onglet === tab.id);
+  const etat = JSON.parse(localStorage.getItem(RAIL_CLE) ?? "{}");
+  etat[cote] = tab?.id ?? null;
+  localStorage.setItem(RAIL_CLE, JSON.stringify(etat));
+}
+
+function setupRails() {
+  for (const b of document.querySelectorAll(".rail button")) {
+    const cote = b.closest(".rail-gauche") ? "gauche" : "droite";
+    b.addEventListener("click", () => {
+      if (b.classList.contains("active")) ouvrirPanneau(cote, null);
+      else $(b.dataset.onglet).click();
+    });
+  }
+  for (const b of document.querySelectorAll("[data-fermer]"))
+    b.addEventListener("click", () => ouvrirPanneau(b.dataset.fermer, null));
+  // le bouton Briefing du rail suit l'onglet (montré par briefing.js s'il y a un briefing)
+  const briefing = $("vue-briefing");
+  const suivre = () => {
+    document.querySelector('.rail [data-onglet="vue-briefing"]').hidden = briefing.hidden;
+  };
+  new MutationObserver(suivre).observe(briefing, { attributes: true, attributeFilter: ["hidden"] });
+  suivre();
+  // panneaux ouverts à la dernière visite
+  const etat = JSON.parse(localStorage.getItem(RAIL_CLE) ?? "{}");
+  if (etat.gauche) $(etat.gauche)?.click();
+  if (etat.droite && !$(etat.droite)?.hidden && !$("cascade").hidden) $(etat.droite).click();
 }
 
 async function main() {
@@ -2652,6 +2681,7 @@ async function main() {
       map.setFilter("population", donnees || !SIM ? ["==", 1, 1] : ["get", "touche"]);
     }
   };
+  setupRails();
   // mode demandé par l'adresse (#donnees, #cyber) : gardé quand la page se recharge
   document.querySelector(`.topbar .seg[data-mode="${location.hash.slice(1)}"]`)?.click();
 

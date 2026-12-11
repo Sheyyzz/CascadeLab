@@ -100,10 +100,22 @@ Fichiers : `index.html` (structure), `style.css` (charte), `app.js` (carte
 MapLibre GL, chargée depuis unpkg ; fond de carte sans clé d'API), `ville3d.js`
 (vue 3D : relief, bâtiments, deck.gl).
 
+## Panneaux repliables
+
+Pour laisser la place à la carte, les colonnes se replient en barres d'icônes
+(Figma « Carte agrandie · panneaux repliables en rail »). À gauche : Scénario et
+Couches ; à droite, avec une simulation : Chronologie, Liens et Briefing. Un clic
+ouvre le panneau à côté de la barre, un seul par côté ; re-clic ou × le replie. Un
+point ambre sur la Chronologie signale une simulation pas encore ouverte. Les
+panneaux ouverts sont gardés d'une visite à l'autre (`localStorage`
+`cascadelab-panneaux`).
+
 ## Frise temporelle
 
 Avec une simulation, une frise en bas de l'écran déroule la panne dans le temps
-(maquette Figma « Frise temporelle »). Le curseur ou le bouton lecture (toute la
+(maquette Figma « Frise temporelle »), sur une seule ligne : lecture, instant, curseur
+et état des sites à cet instant (normal, en panne, en réparation). Les sources des
+délais s'affichent au survol de la frise. Le curseur ou le bouton lecture (toute la
 frise en 10 s) choisit un instant T ; repères, état des sites, hectares et liens de
 la cascade montrent alors les sites en panne à T : tombés (instant médian `t_min`)
 et pas encore rétablis (instant médian `r_min`). La frise ne fait que lire ces
