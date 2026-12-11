@@ -141,7 +141,7 @@ def map_summary(
         "horizon_min": scenario.horizon_min,
         "initial": sorted(initial),
         "durations": {
-            f.node_id: {"min": f.duration_min, "source": f.duration_source}
+            f.node_id: {"min": f.duration_min, "source": f.duration_source, "cause": f.cause}
             for f in scenario.failures
         },
         "events": [

@@ -15,3 +15,6 @@ tendances, pas comme preuves.
 | Copilote SOC | Deason et al. (2025). *CyberSOCEval.* Préprint. https://arxiv.org/abs/2509.20166 | Évaluer un LLM sur MITRE ATT&CK |
 | Sécurité du LLM | Greshake et al. (2023). *Not what you've signed up for.* AISec@CCS 2023. https://arxiv.org/abs/2302.12173 | Test d'injection de prompt cachée dans les logs |
 | Exercices + LLM | Härer (2026). *Model-Based Authoring of SOC Simulation Exercises for Cybersecurity Education.* Préprint. https://arxiv.org/abs/2611.14227 | Un LLM contraint par un modèle formel |
+| IA 2 · briefing | JESIP. *Joint Doctrine: the interoperability framework*, modèle M/ETHANE. https://www.jesip.org.uk/methane | Rubriques de la note de crise (ETHANE), voir [briefing.md](briefing.md) |
+| IA 2 · briefing | Nan et al. (2021). *Entity-level Factual Consistency of Abstractive Text Summarization.* EACL 2021, 2727–2733. https://aclanthology.org/2021.eacl-main.235 | Precision-source : chaque chiffre du résumé doit venir des faits |
+| IA 2 · briefing | Hines et al. (2024). *Defending Against Indirect Prompt Injection Attacks With Spotlighting.* Préprint. https://arxiv.org/abs/2403.14720 | Faits délimités, traités comme données (aussi pour le copilote SOC) |

@@ -27,6 +27,7 @@
   --gauche: 320px; /* colonne gauche */
   --droite: 320px; /* colonne droite */
   --frise: 112px; /* hauteur de la frise */
+  --briefing: 176px; /* hauteur de la zone Briefing */
   --gouttiere: 16px;
   --ombre: 0 10px 30px rgba(66, 66, 66, 0.1);
   --flou: blur(30px) saturate(140%);
@@ -320,7 +321,7 @@ a { color: inherit; }
 /* Colonne droite « Cascade » (Figma) */
 .col-right {
   position: absolute; top: calc(var(--marge) + var(--haut) + var(--gouttiere)); right: var(--marge);
-  width: var(--droite); bottom: var(--marge); /* le briefing viendra dessous, avec le LLM */
+  width: var(--droite); bottom: var(--marge); /* le briefing vient dessous (.avec-briefing) */
   display: flex; flex-direction: column; gap: 10px;
 }
 .col-right[hidden] { display: none; }
@@ -744,3 +745,26 @@ select.champ {
 .fiche-colonne .fiche-actions { justify-content: flex-end; }
 .pin-nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pin-label.ouverte .pin-nom { max-width: 160px; }
+
+/* Zone Briefing : sous la colonne Cascade (maquette Figma « Carte · Briefing ») */
+.briefing {
+  position: absolute; right: var(--marge); bottom: var(--marge); width: var(--droite);
+  height: var(--briefing); display: flex; flex-direction: column; gap: 8px; padding: 12px 16px;
+}
+.briefing[hidden] { display: none; }
+.avec-briefing .col-right { bottom: calc(var(--marge) + var(--briefing) + var(--gouttiere)); }
+.briefing-titre { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.briefing-titre h2 { margin: 0; }
+.briefing-titre .micro { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.briefing-pied:has(#briefing-etat:empty):has(#briefing-rediger[hidden]) { display: none; }
+.briefing-texte {
+  flex: 1; min-height: 0; margin: 0; overflow-y: auto; scrollbar-width: none; line-height: 1.45;
+}
+.briefing-texte::-webkit-scrollbar { display: none; }
+.bouton-clair {
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; color: var(--texte);
+  background: rgba(255, 255, 255, 0.85); border: 0; border-radius: var(--r-pilule); padding: 5px 11px; cursor: pointer;
+}
+#briefing-rediger { font-size: 12px; color: var(--texte); flex: none; }
+.bouton-clair:disabled { opacity: 0.5; cursor: default; }
+.mode-donnees .briefing, .mode-cyber .briefing { display: none; }

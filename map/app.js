@@ -6,6 +6,7 @@
 import * as maplibregl from "https://unpkg.com/maplibre-gl@6.21.0/dist/maplibre-gl.mjs";
 import { setView3d, setBuildings } from "./ville3d.js";
 import { initCyber } from "./cyber.js";
+import { initBriefing } from "./briefing.js";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const SLUG = /^[a-z0-9-]+$/;
@@ -1967,6 +1968,7 @@ async function main() {
   if (SIM) {
     PADDING.right = 20 + 320 + 16 + 44 + 40; // colonne Cascade à droite
     renderCascade(features, inside, deps);
+    initBriefing(city, zone, SIM.run_id);
   }
   let version = null;
   try {

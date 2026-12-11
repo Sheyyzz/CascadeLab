@@ -6,10 +6,13 @@ Il ne sert que deux dossiers, en lecture seule, et seulement sur cette machine
 - `/map/`             la page de la carte (dossier `map/` du dépôt) ;
 - `/data/processed/`  les fichiers produits par `cascadelab fetch`.
 
-Une seule écriture : `POST /api/simulate` (bouton « Lancer » de l'onglet
-Scénario) lance le moteur sur la ville et la zone servies et réécrit
-simulation.json. Elle n'est acceptée que depuis la carte elle-même (en-têtes Host
-et Origin de cette machine, corps JSON) : une autre page web ne peut pas la déclencher.
+Deux écritures, acceptées seulement depuis la carte elle-même (en-têtes Host et
+Origin de cette machine, corps JSON) : une autre page web ne peut pas les déclencher.
+
+- `POST /api/simulate` (bouton « Lancer » de l'onglet Scénario) lance le moteur sur
+  la ville et la zone servies et réécrit simulation.json ;
+- `POST /api/briefing` (bouton « Rédiger » de la zone Briefing) fait écrire le
+  résumé par le LLM local et réécrit briefing.json.
 
 Rien d'autre n'est accessible (ni `data/raw/`, ni le code, ni la liste des
 fichiers d'un dossier). Règle du projet : la carte des sites reste locale.
@@ -54,7 +57,7 @@ MAX_BODY = 64 * 1024
 
 class _Handler(SimpleHTTPRequestHandler):
     routes: dict[str, Path] = {}
-    simulate: Callable[[dict], dict] | None = None
+    actions: dict[str, Callable[[dict], dict]] = {}
 
     def _send_json(self, status: HTTPStatus, data: dict) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -74,7 +77,8 @@ class _Handler(SimpleHTTPRequestHandler):
         return origin is None or origin.removeprefix("http://") in local
 
     def do_POST(self) -> None:
-        if urlsplit(self.path).path != "/api/simulate" or type(self).simulate is None:
+        action = type(self).actions.get(urlsplit(self.path).path)
+        if action is None:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if not self._same_machine():
@@ -89,7 +93,7 @@ class _Handler(SimpleHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(size))
-            result = type(self).simulate(body)
+            result = action(body)
         except (ValueError, KeyError, TypeError) as e:
             self._send_json(HTTPStatus.BAD_REQUEST, {"erreur": str(e)})
             return
@@ -148,12 +152,15 @@ def make_server(
     routes: dict[str, Path],
     port: int = 8000,
     simulate: Callable[[dict], dict] | None = None,
+    briefing: Callable[[dict], dict] | None = None,
 ) -> ThreadingHTTPServer:
     """Serveur limité aux `routes`, joignable seulement depuis cette machine.
 
     `simulate` (facultatif) reçoit le scénario envoyé par la carte et renvoie un
-    petit résumé JSON ; sans lui, `POST /api/simulate` répond 404.
+    petit résumé JSON ; sans lui, `POST /api/simulate` répond 404. Idem pour
+    `briefing` et `POST /api/briefing`.
     """
-    attrs = {"routes": routes, "simulate": staticmethod(simulate) if simulate else None}
+    actions = {"/api/simulate": simulate, "/api/briefing": briefing}
+    attrs = {"routes": routes, "actions": {k: v for k, v in actions.items() if v}}
     handler = type("CarteHandler", (_Handler,), attrs)
     return ThreadingHTTPServer(("127.0.0.1", port), handler)

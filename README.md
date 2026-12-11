@@ -130,6 +130,19 @@ Monte-Carlo sur des milliers de pannes simulées, puis `simulate --model gnn` ou
 l'onglet Scénario de la carte (« 4 · Moteur ») répondent en moins d'une
 milliseconde. Méthode, sources et mesures : [docs/gnn.md](docs/gnn.md).
 
+LLM de briefing (étape 3, IA 2) : chaque simulation écrit une note de crise sans IA
+(faits du moteur, rubriques ETHANE) ; `uv run cascadelab briefing` fait écrire le
+résumé par un LLM local (Ollama, `qwen2.5:3b`), dont chaque chiffre est vérifié
+contre les faits. Zone « Briefing » de la carte, bouton « Exporter ». Détails :
+[docs/briefing.md](docs/briefing.md).
+
+```bash
+docker compose --profile ai up -d                 # Ollama en local (127.0.0.1:11434)
+docker compose exec ollama ollama pull qwen2.5:3b # une fois (~2 Go)
+uv run cascadelab simulate scenarios/exemple-panne-poste.yaml
+uv run cascadelab briefing                        # --sans-llm : faits seulement
+```
+
 Cyber range (étape 4, Docker requis) : `uv run cascadelab cyber demo` joue
 l'attaque dans le lab isolé, la détecte et déclenche la cascade ; onglet
 « Cyber range » de la carte. Pas à pas : [docs/demo-etape4.md](docs/demo-etape4.md).

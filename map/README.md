@@ -133,7 +133,16 @@ scénario au serveur de `cascadelab map` (`POST /api/simulate`, accepté seuleme
 depuis la carte elle-même), qui fait le même calcul que `cascadelab simulate`
 (`cascadelab/engine/lancer.py`) puis recharge la page. Il faut avoir lancé
 `cascadelab build` une fois. Dessous : le nom du dernier run, ses tirages et sa
-graine. Le briefing (sous la colonne dans Figma) viendra avec le LLM.
+graine.
+
+## Briefing
+
+Sous la colonne Cascade (maquette Figma « Carte · Briefing ») : résumé de la note de
+crise de la dernière simulation (`briefing.json`). Sous-titre « faits du moteur ·
+sans IA » ou « brouillon généré · à vérifier » (LLM local, chiffres vérifiés).
+« Rédiger avec le LLM local » appelle `POST /api/briefing` du serveur `cascadelab
+map` (même protection que `/api/simulate`) ; « Exporter » télécharge la note
+complète en Markdown. Voir docs/briefing.md.
 
 ## Noms, clics et lisibilité
 
