@@ -102,6 +102,15 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
 
 ## Écart avec l'article et limites connues
 
+- Postes de quartier : chacun dépend du poste > 36 kV (jeu OFEN) le plus proche,
+  sans seuil (règle `poste-quartier-depend-poste-ht`, sélecteur `attrs_not` pour
+  exclure les postes OFEN des cibles). Le réseau moyenne tension est alimenté par les
+  postes de transformation depuis la haute tension (C-MT, ci-dessous) ; son tracé
+  n'est pas public, d'où la zone de Voronoï, source unique de [M23] (annexe C).
+  Sans cette règle, la panne d'un poste > 36 kV ne touchait que les sites dont il
+  était le poste le plus proche. Il n'y a pas de lien entre postes > 36 kV : le
+  réseau 50/125 kV est maillé, et un modèle de connexité par les lignes OFEN ne
+  change presque rien (voir « Comparaison avec des pannes réelles »).
 - Hôpitaux : reliés seulement aux postes > 36 kV du jeu OFEN (sélecteur
   `attrs: {tension: "> 36 kV"}`), pas aux petits postes de quartier d'OSM. Source :
   SiL, [conditions de raccordement au réseau moyenne tension (C-MT)](https://www.Lausanne.ch/dam/jcr:5915ada2-dca5-4c76-9ffe-76eb0fda5325/conditions-raccordement-reseau-electricite-moyenne-tension-c-mt.pdf),
@@ -197,3 +206,26 @@ méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimat
 - Aucune infrastructure ne dépend des routes dans [M23] Table C.3 : la règle
   « réparation des postes ← routes » (`reparation-poste-depend-routes`) reste
   désactivée.
+
+## Comparaison avec des pannes réelles
+
+Test du 11 déc. 2026 de la règle « poste > 36 kV le plus proche » sur 4 pannes de
+postes haute tension de Lausanne, connues par la presse et la Ville (sources
+relevées, à relire avant citation : communiqués lausanne.ch, 24 heures, RTS,
+swissinfo). Données : postes OFEN > 36 kV, bâtiments du registre des adresses de
+swisstopo (un EGID = un bâtiment), STATPOP 2025 par hectare (OFS). On met le poste en
+panne et on compare la zone prédite aux quartiers cités.
+
+| Panne | Quartiers cités retrouvés | Ampleur prédite / réelle | Verdict |
+|---|---|---|---|
+| 11 août 2020, Bellefontaine | tous (gare, Sous-Gare, Ouchy, centre) | ≈ ×2,3 à ×4 | bonne zone, trop grande |
+| 16 sept. 2018, Praz-Séchaud | communes oui (Pully, Belmont, Epalinges) ; Bellevaux, Vennes, Chailly non | ≈ ×1,7 | à moitié |
+| 22 févr. 2010, Romanel puis Sébeillon | Le Mont, Romanel, Jouxtens seulement | ≈ 6 fois trop petit (≈ 70 % de l'agglomération en réalité) | raté |
+| 12 avr. 2012, Banlieue-Ouest | aucun (Romanel, Jouxtens, Le Mont, Lausanne Nord) | — | raté |
+
+Le réseau de postes reconstruit par les lignes OFEN (connexité vers les lignes qui
+sortent de la zone) ne fait pas passer 2010 ni 2012 : le réseau est maillé, si
+Romanel tombe Banlieue-Ouest reprend. En 2010, la panne s'est propagée par
+surcharge (Romanel lâche, puis Sébeillon explose) : il faudrait les capacités des
+postes et un calcul de flux comme [M23], données non publiques. Les durées réelles
+(20 min à ≈ 7 h 40) dépassent 3 fois sur 4 le CAIDI de l'ElCom (≈ 56 min).

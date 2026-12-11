@@ -220,3 +220,43 @@ def test_regle_sans_seuil_prend_le_plus_proche_a_toute_distance():
     assert describe(rule) == "la source la plus proche (zone de Voronoï)"
     with pytest.raises(ValueError, match="all"):
         check_rule({**rule, "n_links": "all"})
+
+
+def test_postes_de_quartier_relies_au_poste_ht_le_plus_proche():
+    """Une panne > 36 kV descend vers les postes de quartier (règle du projet)."""
+    rule = next(r for r in load_dependency_rules() if r["id"] == "poste-quartier-depend-poste-ht")
+    ht1 = Node("ofen/1", Layer.ENERGIE, "substation", 6.60, LAT, attrs={"tension": "> 36 kV"})
+    ht2 = Node("ofen/2", Layer.ENERGIE, "substation", 6.70, LAT, attrs={"tension": "> 36 kV"})
+    quartier = poste("osm/q", 6.62)
+    links, report = apply_rule(rule, [ht1, ht2, quartier])
+    # seul le poste de quartier est une cible, relié au poste > 36 kV le plus proche
+    assert [(lk.dependency.source, lk.dependency.target) for lk in links] == [("ofen/1", "osm/q")]
+    assert report.targets == 1 and "tension ≠ > 36 kV" not in (report.skipped or "")
+
+
+def test_attrs_not_exclut_des_cibles():
+    target = {"layer": "energie", "kind": ["substation"], "attrs_not": {"tension": "> 36 kV"}}
+    source = {"layer": "energie", "kind": ["substation"], "attrs": {"tension": "> 36 kV"}}
+    ht = Node("ofen/1", Layer.ENERGIE, "substation", 6.60, LAT, attrs={"tension": "> 36 kV"})
+    _, report = apply_rule(regle(target=target, source=source), [ht])
+    assert report.skipped and "tension ≠ > 36 kV" in report.skipped
+
+
+def test_panne_ht_descend_jusqu_aux_habitants():
+    """Poste > 36 kV en panne → poste de quartier → hectare (moteur, règles du projet)."""
+    from cascadelab.core.model import Failure, Scenario
+    from cascadelab.engine.monte_carlo import MonteCarloModel
+
+    ht = Node("ofen/1", Layer.ENERGIE, "substation", 6.60, LAT, attrs={"tension": "> 36 kV"})
+    quartier = poste("osm/q", 6.63)
+    ha = Node("ha/1", Layer.POPULATION, "hectare", 6.631, LAT, attrs={"personnes": 10})
+    rules = [
+        r
+        for r in load_dependency_rules()
+        if r["id"] in ("poste-quartier-depend-poste-ht", "population-depend-poste-proche")
+    ]
+    links, _ = estimate_dependencies([ht, quartier, ha], rules)
+    model = MonteCarloModel([ht, quartier, ha], [lk.dependency for lk in links])
+    impact = model.simulate(Scenario("t", "x", failures=(Failure("ofen/1"),), n_runs=5, seed=1))
+    assert impact.failure_probability["osm/q"] == 1.0
+    assert impact.failure_probability["ha/1"] == 1.0

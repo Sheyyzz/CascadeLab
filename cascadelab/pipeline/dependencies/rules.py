@@ -91,9 +91,12 @@ def _matches(node: Node, selector: dict[str, Any]) -> bool:
     kinds = selector.get("kind")
     if kinds is not None and node.kind not in _as_list(kinds):
         return False
-    # attrs : valeurs d'attributs exigées, ex. {tension: "> 36 kV"} (postes du jeu OFEN)
+    # attrs : valeurs d'attributs exigées, ex. {tension: "> 36 kV"} (postes du jeu OFEN) ;
+    # attrs_not : valeurs exclues, ex. les postes qui ne sont pas dans le jeu OFEN
     return all(
         node.attrs.get(key) in _as_list(want) for key, want in selector.get("attrs", {}).items()
+    ) and not any(
+        node.attrs.get(key) in _as_list(no) for key, no in selector.get("attrs_not", {}).items()
     )
 
 
@@ -105,6 +108,8 @@ def _describe_selector(sel: dict[str, Any]) -> str:
     text = f"{sel['layer']} ({', '.join(map(str, _as_list(sel.get('kind') or [])))})"
     for key, want in sel.get("attrs", {}).items():
         text += f", {key} = {' ou '.join(map(str, _as_list(want)))}"
+    for key, no in sel.get("attrs_not", {}).items():
+        text += f", {key} ≠ {' ni '.join(map(str, _as_list(no)))}"
     return text
 
 
