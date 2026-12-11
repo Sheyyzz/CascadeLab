@@ -346,7 +346,8 @@ function linkItem(link, otherId, sources) {
   const origin = ORIGINS[p.origin] ?? ORIGINS.estime;
   const li = el("li", "lien");
   // clic : aller à l'autre site (remonter ou descendre la chaîne de la cascade)
-  li.append(siteLink(otherId), el("span", "tag", origin.label));
+  // repli : aucune source sous le seuil de la règle, la plus proche sans seuil
+  li.append(siteLink(otherId), el("span", "tag", p.repli ? `${origin.label} · repli` : origin.label));
 
   const build = () => {
     const rows = [el("p", "lien-titre", origin.desc)];
@@ -356,6 +357,7 @@ function linkItem(link, otherId, sources) {
       rows.push(row);
     };
     if (p.method) line("Règle", p.method);
+    if (p.repli) line("Confiance", "faible : aucun poste sous le seuil de la règle, le plus proche est pris");
     if (p.distance_m != null) line("Distance", `${fmt(Math.round(p.distance_m))} m à vol d'oiseau`);
     const src = [...new Set([sources.get(p.source), sources.get(p.target)])]
       .map((s) => SOURCES[s] ?? s ?? "?")
@@ -1632,11 +1634,12 @@ function renderDonnees({ points, deps, meta, dates, version }) {
   for (const [rule, ds] of [...rules].sort((a, b) => b[1].length - a[1].length)) {
     const sk = mostCommon(ds.map((d) => kindsOf.get(d.source)));
     const tk = mostCommon(ds.map((d) => kindsOf.get(d.target)));
-    const first = ds[0];
+    const first = ds.find((d) => !d.repli) ?? ds[0];
+    const replis = ds.filter((d) => d.repli).length;
     donneesRow(lu, {
       title: sk && tk ? `${capitalize(kindLabel(sk))} → ${kindLabel(tk)}` : rule,
       value: fmt(ds.length),
-      detail: `${first.origin === "donnee" ? "donnée" : "estimé"}${first.method ? ` · ${first.method}` : ""}`,
+      detail: `${first.origin === "donnee" ? "donnée" : "estimé"}${first.method ? ` · ${first.method}` : ""}${replis ? ` · dont ${fmt(replis)} par repli, au-delà du seuil` : ""}`,
       micro: [first.reference, `règle ${rule}`].filter(Boolean).join(" · "),
     });
   }

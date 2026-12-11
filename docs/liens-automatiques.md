@@ -48,6 +48,7 @@ déterministe comme dans [M23] : `probability = 1`, `delay_min = 0`.
 | Source la plus proche (`n_links: 1`) | zone de desserte de Voronoï / Thiessen : chaque cible va à la source la plus proche | [M23] règle III (dépendance « unique ») ; [T11] ; [O00] |
 | Toutes les sources proches (`n_links: all`) | dépendance redondante | [M23] règle III, Table 1 « Redundancy » |
 | k plus proches (`n_links: k`) | généralisation des deux cas | [CLIMADA] `link_vertices_closest_k`, colonne `n_links` |
+| Repli (`repli: true`) | si aucune source n'est à moins de D_max, la source la plus proche, sans seuil ; lien marqué `repli` | [M23] annexe C, sous la Table C.3 : « target elements are linked to the closest element of the respective source type, irrespective of its distance » |
 | Seuil de fonctionnement θ (`min_sources`) | la cible tombe si la capacité reçue est < θ | [M23] §2.1.3 (T_jk), §2.1.4, annexe A étape 5 ; [CLIMADA] l. 1323–1358 |
 | Type et effet du lien | physique / cyber / logique ; panne / escalade | [R01] |
 | Probabilité et délai | champs du modèle (couplage serré ou lâche) ; valeurs : `probability = 1`, `delay_min = 0`, cascade déterministe faute de valeurs publiées | champs : [R01], [S16] ; valeurs : [M23] règle V (flux binaires) |
@@ -77,6 +78,20 @@ source forment sa cellule de Voronoï (restreinte au rayon D_max) [T11, O00].
 Les égalités de distance sont départagées par l'identifiant du site : ce n'est pas
 un choix de modélisation, seulement pour que les mêmes données donnent les mêmes liens.
 
+**Repli** [M23, annexe C]. Une règle avec `repli: true` (hôpitaux, cliniques,
+secours) traite à part la cible dont S(j) est vide : elle est reliée à la source la
+plus proche, quelle que soit sa distance, comme les règles sans seuil de [M23]
+(Table C.3, « the closest element of the respective source type, irrespective of
+its distance »). Sans repli, une cible sans lien est vue par le moteur comme
+indépendante et ne tombe jamais, ce qui sous-estime la cascade (constaté à Montreux :
+la Clinique La Prairie, à ~3,2 km du poste le plus proche, n'avait aucun lien). Le
+repli ne joue que si rien n'est sous le seuil : un hôpital garde d'abord sa recherche
+N-1 vers les postes > 36 kV, et n'en reçoit qu'un seul (k = 1, θ = 1) par repli.
+Le poste choisi reste un poste de la règle (pour un hôpital, > 36 kV) et parmi les
+sites récupérés : la marge de recherche autour de la zone vaut D_max, un poste plus
+loin hors de la zone n'est pas connu. Pas de repli par la route (`distance_route`) :
+le Dijkstra s'arrête à D_max.
+
 **Redondance et seuil** [M23 §2.1.4 et annexe A, CLIMADA]. Les liens d'une cible
 créés par une même règle forment un groupe (`group`). Avec Fᵢ ∈ {0, 1} l'état de la
 source (1 = en marche), Cᵢ = 1 sa capacité et T = θ :
@@ -94,10 +109,15 @@ Propriétés de chaque ligne = champs de `Dependency` (`cascadelab/core/model.py
 lus par le moteur : `source`, `target`, `type`, `effect`, `probability`,
 `delay_min`, `states`, `rule`, `estimated`, `confidence`, `group`, `min_sources`.
 En plus, pour expliquer le lien sur la carte : `origin` (`estime` ou `donnee`),
-`distance_m`, `rank` (1 = la plus proche).
+`distance_m`, `rank` (1 = la plus proche), `method`, `reference`, `repli`.
+
+`repli` vaut `true` pour un lien de repli : sa méthode s'affiche « repli · au-delà
+de 3 000 m » sur la carte (fiche, survol, onglet Données) et le site est cité dans les
+limites du briefing.
 
 `confidence` reste vide : aucun score de confiance n'est calculé tant qu'une
-méthode publiée n'a pas été choisie. Chaque lien garde son origine (`estimated`,
+méthode publiée n'a pas été choisie. Un lien de repli est seulement étiqueté
+« confiance faible », sans chiffre. Chaque lien garde son origine (`estimated`,
 `origin`) et la règle qui l'a créé (`rule`).
 
 ## Écart avec l'article et limites connues

@@ -260,3 +260,33 @@ def test_panne_ht_descend_jusqu_aux_habitants():
     impact = model.simulate(Scenario("t", "x", failures=(Failure("ofen/1"),), n_runs=5, seed=1))
     assert impact.failure_probability["osm/q"] == 1.0
     assert impact.failure_probability["ha/1"] == 1.0
+
+
+def test_repli_au_dela_du_seuil_relie_la_plus_proche():
+    """Rien sous 3 km : repli sur la source la plus proche, lien marqué (Mühlhofer 2023, C.3)."""
+    nodes = [poste("p1", 6.60), poste("p2", 6.72), hopital("h", 6.65)]  # ~3,8 km et ~5,4 km
+    links, report = apply_rule(regle(repli=True, n_links=2), nodes)
+    assert [lk.dependency.source for lk in links] == ["p1"]  # un seul, même avec k = 2
+    assert links[0].repli and links[0].method.startswith("repli · au-delà de 3")
+    assert links[0].dependency.min_sources == 1
+    assert report.repli == ("h",) and not report.unlinked
+
+
+def test_repli_inutile_si_une_source_est_sous_le_seuil():
+    nodes = [poste("p1", 6.60), poste("p2", 6.70), hopital("h", 6.61)]
+    links, report = apply_rule(regle(repli=True, n_links=2), nodes)
+    assert [lk.dependency.source for lk in links] == ["p1"] and not links[0].repli
+    assert report.repli == ()
+
+
+def test_repli_refuse_par_la_route_ou_sans_seuil():
+    with pytest.raises(ValueError, match="repli"):
+        check_rule(regle(repli=True, link_condition="distance_route"))
+    with pytest.raises(ValueError, match="repli"):
+        check_rule(regle(repli=True, max_distance_m=None))
+
+
+def test_regles_sante_et_secours_du_projet_ont_un_repli():
+    ids = {r["id"] for r in load_dependency_rules() if r.get("repli")}
+    assert {"hopital-depend-poste-ht", "clinique-depend-poste-proche"} <= ids
+    assert "secours-depend-poste-proche" in ids

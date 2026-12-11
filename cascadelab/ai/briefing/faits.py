@@ -85,7 +85,22 @@ def lire_zone(dossier: Path) -> dict[str, Any]:
         c = json.loads((dossier / "cyber.json").read_text("utf-8"))
         if c.get("scenario") and c.get("scenario") == sim.get("scenario"):
             cyber = c
-    return {"sim": sim, "sites": sites, "meta": geo.get("metadata", {}), "cyber": cyber}
+    # sites reliés par repli (aucun poste sous le seuil de la règle) : à signaler
+    repli: set[str] = set()
+    if (dossier / "dependencies.geojson").exists():
+        deps = json.loads((dossier / "dependencies.geojson").read_text("utf-8"))
+        repli = {
+            f["properties"]["target"]
+            for f in deps.get("features", [])
+            if f["properties"].get("repli")
+        }
+    return {
+        "sim": sim,
+        "sites": sites,
+        "meta": geo.get("metadata", {}),
+        "cyber": cyber,
+        "repli": repli,
+    }
 
 
 def _nom(p: dict) -> str:
@@ -278,6 +293,13 @@ def faits(zone: dict[str, Any]) -> list[dict[str, str]]:
         f"Liens entre sites estimés par règles (Mühlhofer et al. 2023), pas le réseau réel ; "
         f"{moteur}.",
     )
+    repli = sorted(i for i in zone.get("repli", ()) if i in touches or i in initiaux)
+    if repli:
+        f(
+            "limites",
+            "Reliés au poste le plus proche faute de poste sous le seuil de la règle "
+            f"(lien de repli, confiance faible) : {_liste(repli, sites, etat)}.",
+        )
     exclus = sim.get("exclus")
     if exclus:
         n = exclus["sites"]

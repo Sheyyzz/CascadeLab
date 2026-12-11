@@ -367,6 +367,7 @@ def links_to_geojson(
                     "rank": link.rank,
                     "method": link.method,
                     "reference": link.reference,
+                    "repli": link.repli,
                 },
             }
         )

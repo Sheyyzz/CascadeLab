@@ -194,3 +194,14 @@ def test_briefing_d_une_prediction_du_gnn(tmp_path, monkeypatch):
     b = rediger(dossier)
     textes = " ".join(f["texte"] for f in b["faits"])
     assert "GNN" in textes and "sans retour" not in textes and "Monte-Carlo de" not in textes
+
+
+def test_limites_citent_les_sites_relies_par_repli(tmp_path, monkeypatch):
+    from cascadelab.ai.briefing.faits import faits, lire_zone
+
+    _, dossier = _zone(tmp_path, monkeypatch)
+    zone = lire_zone(dossier)
+    cible = zone["sim"]["initial"][0]
+    zone["repli"] = {cible}
+    limites = [f["texte"] for f in faits(zone) if f["rubrique"] == "limites"]
+    assert any("lien de repli" in t and "PST-HQ-01" in t for t in limites)

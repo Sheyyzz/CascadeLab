@@ -8,7 +8,11 @@ Formules (détail et sources dans `docs/liens-automatiques.md`) :
 - candidats   S(j) = { i : d(i, j) ≤ D_max }, triés par distance croissante ;
 - liens       j est relié à ses k premiers candidats (k = `n_links`, « all » = tous) ;
 - redondance  les liens d'une même cible et d'une même règle forment un groupe,
-              la cible tombe quand moins de θ = `min_sources` sources du groupe marchent.
+              la cible tombe quand moins de θ = `min_sources` sources du groupe marchent ;
+- repli       règle avec `repli: true` : si S(j) est vide, j est relié à la source la
+              plus proche, sans seuil (Mühlhofer et al. 2023, sous la Table C.3 :
+              « target elements are linked to the closest element of the respective
+              source type, irrespective of its distance »). Le lien est marqué `repli`.
 
 Seules des méthodes publiées sont utilisées : chaque élément est sourcé dans
 `docs/liens-automatiques.md`. Aucun score de confiance n'est calculé tant qu'une
@@ -36,6 +40,11 @@ REFERENCES = {
     "distance": "Mühlhofer et al. 2023, Table 1",
     "distance_route": "Mühlhofer et al. 2023, Table 1 et annexe C.1.3 (Dijkstra)",
 }
+REFERENCE_REPLI = "Mühlhofer et al. 2023, Table C.3 (sans seuil : la source la plus proche)"
+
+
+def _metres(d: float) -> str:
+    return f"{int(d):,}".replace(",", "\u202f") + " m"
 
 
 def describe(rule: dict[str, Any]) -> str:
@@ -44,7 +53,7 @@ def describe(rule: dict[str, Any]) -> str:
     route = " par la route" if rule.get("link_condition") == "distance_route" else ""
     within = ""
     if d_max is not None:
-        within = " à moins de " + f"{int(float(d_max)):,}".replace(",", "\u202f") + " m"
+        within = " à moins de " + _metres(float(d_max))
     k = rule.get("n_links", 1)
     if k == ALL:
         what = f"toutes les sources{within}{route}"
@@ -74,6 +83,7 @@ class EstimatedLink:
     rank: int  # 1 = source la plus proche de la cible
     method: str = ""  # la règle en clair, affichée sur la carte
     reference: str = ""  # publication d'où vient la méthode
+    repli: bool = False  # aucune source sous le seuil : la plus proche, sans seuil
 
 
 @dataclass(frozen=True)
@@ -83,6 +93,7 @@ class RuleReport:
     targets: int  # cibles candidates (bon type de site)
     unlinked: tuple[str, ...]  # cibles sans source dans le rayon
     skipped: str | None = None  # raison si la règle n'a pas tourné
+    repli: tuple[str, ...] = ()  # cibles reliées par le repli, au-delà du seuil
 
 
 def _matches(node: Node, selector: dict[str, Any]) -> bool:
@@ -129,6 +140,9 @@ def check_rule(rule: dict[str, Any]) -> None:
         raise ValueError(f"Règle {rid} : max_distance_m doit être positif.")
     if k != ALL and not (isinstance(k, int) and k >= 1):
         raise ValueError(f"Règle {rid} : n_links doit être un entier ≥ 1 ou « all ».")
+    if rule.get("repli") and (d_max is None or cond == "distance_route"):
+        # par la route, le Dijkstra s'arrête à D_max : pas de source plus loin à proposer
+        raise ValueError(f"Règle {rid} : repli seulement avec un seuil et link_condition distance.")
     theta = rule.get("min_sources", 1)
     if not (isinstance(theta, int) and theta >= 1) or (k != ALL and theta > k):
         raise ValueError(f"Règle {rid} : min_sources doit être entre 1 et n_links.")
@@ -186,6 +200,7 @@ def apply_rule(
     on_road = _road_distances(targets, sources, roads, d_max) if by_road and roads else {}
     links: list[EstimatedLink] = []
     unlinked: list[str] = []
+    repli: list[str] = []
     for t in targets:
         # toutes les sources, triées par distance (égalités départagées par l'id)
         if by_road:
@@ -194,11 +209,16 @@ def apply_rule(
             ranked = sorted(
                 (distance_m(s.lon, s.lat, t.lon, t.lat), s.id) for s in sources if s.id != t.id
             )
-        within = [(d, sid) for d, sid in ranked if d <= d_max]
-        if not within:
+        chosen = [(d, sid) for d, sid in ranked if d <= d_max]
+        fallback = not chosen and bool(rule.get("repli")) and bool(ranked)
+        if fallback:
+            chosen = ranked[:1]  # la source la plus proche, quelle que soit sa distance
+            repli.append(t.id)
+        elif not chosen:
             unlinked.append(t.id)
             continue
-        chosen = within if k == ALL else within[:k]
+        elif k != ALL:
+            chosen = chosen[:k]
         group = f"{rid}:{t.id}"
         for rank, (d, sid) in enumerate(chosen, start=1):
             dep = Dependency(
@@ -212,11 +232,16 @@ def apply_rule(
                 rule=rid,
                 estimated=True,
                 group=group,
-                min_sources=theta,
+                min_sources=1 if fallback else theta,
             )
-            links.append(EstimatedLink(dep, round(d, 1), rank, method, ref))
+            if fallback:
+                how = f"repli · au-delà de {_metres(d_max)} : la source la plus proche, sans seuil"
+                links.append(EstimatedLink(dep, round(d, 1), rank, how, REFERENCE_REPLI, True))
+            else:
+                links.append(EstimatedLink(dep, round(d, 1), rank, method, ref))
 
-    return links, RuleReport(rid, len(links), len(targets), tuple(unlinked))
+    report = RuleReport(rid, len(links), len(targets), tuple(unlinked), repli=tuple(repli))
+    return links, report
 
 
 def estimate_dependencies(

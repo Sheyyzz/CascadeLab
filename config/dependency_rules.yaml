@@ -13,6 +13,12 @@
 #                   1 = « la plus proche » (zone de Voronoï / Thiessen), all = « toutes les sources proches »
 #   min_sources     θ : la cible tombe quand moins de θ de ces sources marchent ("thresh_func")
 #                   f_j = min(f_j, 1[Σ_i f_i ≥ θ])
+#   repli           true : si aucune source n'est à moins de D_max, la cible est reliée
+#                   à la source la plus proche, sans seuil (lien marqué « repli »).
+#                   Mühlhofer et al. 2023, sous la Table C.3 : « target elements are
+#                   linked to the closest element of the respective source type,
+#                   irrespective of its distance ». Sans repli, un site isolé n'a aucun
+#                   lien : le moteur le croit indépendant et il ne tombe jamais.
 #
 # Effet du lien, vocabulaire de Rinaldi et al. (2001), voir docs/adr/0005 :
 #   type     physique | cyber | logique
@@ -70,6 +76,7 @@ rules:
     source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}}
     link_condition: distance
     max_distance_m: 3000
+    repli: true                # rien à moins de 3 km : le poste le plus proche
     n_links: 2
     min_sources: 1
     type: physique
@@ -86,6 +93,7 @@ rules:
     source: {layer: energie, kind: [substation]}
     link_condition: distance
     max_distance_m: 3000
+    repli: true                # rien à moins de 3 km : le poste le plus proche
     n_links: 1
     min_sources: 1
     type: physique
@@ -99,6 +107,7 @@ rules:
     source: {layer: energie, kind: [substation]}
     link_condition: distance
     max_distance_m: 3000
+    repli: true                # rien à moins de 3 km : le poste le plus proche
     n_links: 1
     min_sources: 1
     type: physique
