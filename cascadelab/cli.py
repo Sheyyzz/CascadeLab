@@ -143,6 +143,10 @@ def liens(city: CityOpt = None, zone: ZoneOpt = None) -> None:
             typer.echo(
                 f"Attention : {r.rule} : sans source dans le rayon : {', '.join(r.unlinked)}"
             )
+        if r.repli:
+            typer.echo(
+                f"  repli (au-delà du seuil, la source la plus proche) : {', '.join(r.repli)}"
+            )
     typer.echo(f"Écrit : {report.output}")
 
 
