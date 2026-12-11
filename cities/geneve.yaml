@@ -1,0 +1,17 @@
+# Genève (commune de la Ville de Genève, pas le canton). Même principe que
+# cities/lausanne.yaml : seul ce fichier est propre à la ville.
+
+name: Genève
+osm_area: {name: Genève, admin_level: 8}
+bbox: null  # calculée automatiquement depuis la zone OSM
+
+# Petite zone de démo : cercle autour des HUG (Rue Gabrielle-Perret-Gentil 4,
+# position du géocodage swisstopo). Toute la commune : `fetch --zone ville`.
+demo_area:
+  name: Quartier HUG (Plainpalais)
+  center: {lat: 46.1937, lon: 6.1491}
+  radius_m: 1500
+
+layers:
+  energie: {enabled: true}
+  sante_secours: {enabled: true}
