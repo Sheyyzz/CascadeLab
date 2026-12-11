@@ -1927,6 +1927,7 @@ function setupTabs() {
   const tabs = [
     [$("tab-scenario"), $("panel-scenario")],
     [$("tab-couches"), $("panel-couches")],
+    [$("tab-ville"), $("panel-ville")],
   ];
   for (const [tab] of tabs)
     tab.addEventListener("click", () => {
@@ -1998,7 +1999,6 @@ async function main() {
     showError("Paramètres de ville ou de zone invalides.");
     return;
   }
-  initVille(city);
 
   let data;
   const dates = {}; // dates des fichiers (en-tête Last-Modified du serveur local)
@@ -2981,6 +2981,7 @@ async function main() {
     };
   }
 
+  initVille(city);
   setupRails();
   // juste après « Lancer » : la page apparaît en fondu, la caméra survole la panne de
   // départ puis recule en plan large, et la frise joue la cascade

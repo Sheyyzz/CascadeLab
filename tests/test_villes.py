@@ -65,7 +65,7 @@ def test_preparation_en_arriere_plan(monkeypatch):
     )
     p = villes.Preparation()
     assert p.lancer(5586)["etat"] == "en cours"
-    for _ in range(100):
+    for _ in range(500):  # premier import du graphe (pyarrow) : parfois > 2 s
         if p.etat()["etat"] != "en cours":
             break
         time.sleep(0.02)
@@ -81,7 +81,7 @@ def test_preparation_en_erreur(monkeypatch):
     monkeypatch.setattr(villes, "ecrire_ville", echec)
     p = villes.Preparation()
     p.lancer(1)
-    for _ in range(100):
+    for _ in range(500):  # premier import du graphe (pyarrow) : parfois > 2 s
         if p.etat()["etat"] != "en cours":
             break
         time.sleep(0.02)
@@ -89,7 +89,7 @@ def test_preparation_en_erreur(monkeypatch):
         "etat": "erreur",
         "etape": 0,
         "etapes": villes.ETAPES,
-        "message": "Contour de la commune introuvable",
+        "message": "Nom officiel de la commune (swisstopo) : Contour de la commune introuvable",
     }
 
 
@@ -113,3 +113,23 @@ def test_actions_du_serveur(tmp_path):
     conn.close()
     srv.shutdown()
     srv.server_close()
+
+
+def test_reponse_swisstopo_pas_json(monkeypatch):
+    import io
+
+    monkeypatch.setattr(
+        villes.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b"<html>503</html>")
+    )
+    with pytest.raises(ValueError, match="pas du JSON|autre chose que du JSON"):
+        villes.chercher("geneve")
+
+
+def test_overpass_html_puis_serveur_de_secours(monkeypatch):
+    from cascadelab.pipeline.sources import osm
+
+    reponses = {"https://a": b"<html>rate_limited</html>", "https://b": b'{"elements": []}'}
+    monkeypatch.setattr(osm, "_post", lambda url, *a: reponses[url])
+    assert osm._post_any(["https://a", "https://b"], "q", "ua", 1, 0) == b'{"elements": []}'
+    with pytest.raises(ValueError, match="autre chose que du JSON"):
+        osm._post_any(["https://a"], "q", "ua", 1, 0)
