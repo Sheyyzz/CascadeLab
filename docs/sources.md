@@ -16,16 +16,28 @@ Légende de l'état :
 - **vérifiée** : fiche officielle lue, pas encore branchée ;
 - **à vérifier** : piste non confirmée, ne pas utiliser en l'état.
 
-Dernière vérification : 9 décembre 2026.
+Dernière vérification : 9 décembre 2026 (swissNAMES3D : 11 décembre 2026).
 
 ## Noms et codes des sites
 
 | Source | État | Éditeur | Licence | Accès | Mise à jour |
 |---|---|---|---|---|---|
-| OpenStreetMap `boundary=administrative` (niveau commune) et `place=suburb`, `quarter` | utilisée (`quartiers`, nom « Type — Quartier » et code `TYP-QUA-NN` des sites sans nom) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
+| swissNAMES3D, noms de lieux habités (`Quartierteil`, `Quartier`, `Ortsteil`, `Ort`) | utilisée en Suisse (`noms: swissnames3d`, nom « Type — Quartier » et code `TYP-QUA-NN` des sites sans nom) | Office fédéral de topographie swisstopo | OGD swisstopo : utilisation libre, citation de la source obligatoire (« Office fédéral de topographie swisstopo », [conditions](https://www.swisstopo.admin.ch/fr/conditions-dutilisation-geodonnees-et-geoservices-gratuits)) | [CSV zippé LV95, STAC](https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissnames3d) | annuelle (jeu du 29 avril 2026) |
+| OpenStreetMap `boundary=administrative` (niveau commune) | utilisée (commune de chaque site) | contributeurs OSM | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » | API Overpass | continue |
+| OpenStreetMap `place=suburb`, `quarter` | utilisée hors de Suisse (`noms: osm`) et en repli si swissNAMES3D manque | contributeurs OSM | ODbL 1.0 | API Overpass | continue |
 
-Comme dans l'adresse de Nominatim (page « Place Ranking »), chaque partie doit contenir
-le site : d'abord la commune dont le contour officiel contient le site, puis le quartier
+**swissNAMES3D (Suisse)** : on lit le fichier de points (classe
+`TLM_SIEDLUNGSNAME_ZENTRUM`, un point par nom). Le site prend le nom le plus fin de sa
+commune (sous-quartier `Quartierteil`, sinon `Quartier`, sinon `Ortsteil` puis `Ort`), et
+parmi eux le plus proche, sans seuil, comme « le poste le plus proche » pour les liens.
+Dans le jeu 2026, le centre de Lausanne compte 16 quartiers et 106 sous-quartiers
+(Béthusy, La Sallaz, Chailly, Hôpitaux…). Montreux a surtout des sous-quartiers
+(Basset, Jaman…) et des localités (`Ort` : Clarens, Territet, Chernex) ; comme les
+sous-quartiers passent d'abord, un site de Clarens prend en général le nom d'un
+sous-quartier voisin. Archive téléchargée une fois dans `data/raw/_commun/swissnames3d/`.
+
+**OSM (partout, et repli)** : comme dans l'adresse de Nominatim (page « Place Ranking »),
+chaque partie doit contenir le site : d'abord la commune dont le contour officiel contient le site, puis le quartier
 le plus fin de cette commune qui le couvre (contour s'il est dessiné en surface, sinon
 cercle de la table « extent » : 2 km pour `suburb`, 1 km pour `quarter`). Sans quartier,
 le nom de la commune. Rien n'est propre à Lausanne : la même requête marche ailleurs.

@@ -221,6 +221,29 @@ def check_hospitals(
     return (checked, report), None
 
 
+def official_places(city: dict[str, Any], zone: Zone, offline: bool) -> list[dict[str, Any]] | None:
+    """Quartiers officiels si la config le demande (`noms: swissnames3d`), sinon None
+    (quartiers OSM). En cas d'échec, repli sur OSM avec un avertissement."""
+    import urllib.error
+
+    from cascadelab.pipeline.sources import swissnames3d
+    from cascadelab.pipeline.sources.quartiers import zone_bbox
+
+    if city.get("noms", "osm") != "swissnames3d":
+        return None
+    shared = data_dir() / "raw" / "_commun"
+    settings = city.get("sources", {}).get("swissnames3d")
+    try:
+        if not offline:
+            swissnames3d.fetch(shared, settings)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+        log.warning("swissNAMES3D indisponible (%s) : quartiers OSM utilisés", e)
+    places = swissnames3d.load(shared, zone_bbox(zone), settings)
+    if places is None:
+        log.warning("swissNAMES3D absent : quartiers OSM utilisés. Lancer fetch en ligne.")
+    return places
+
+
 def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = False) -> FetchReport:
     """Télécharge (sauf `offline`), lit, nettoie et écrit les nœuds d'une ville."""
     zone = resolve_zone(city, zone_name)
@@ -268,10 +291,10 @@ def fetch_city(city: dict[str, Any], zone_name: str = "demo", offline: bool = Fa
     from cascadelab.pipeline.sources.quartiers import fetch_places, name_by_quarter
 
     places_dir = data_dir() / "raw" / slug / zone.slug / "quartiers"
+    places_zone = zone.expanded(buffers.get(Layer.ENERGIE, 0.0))
     if not offline:
-        margin = buffers.get(Layer.ENERGIE, 0.0)
-        fetch_places(zone.expanded(margin), places_dir, settings.get("osm"))
-    nodes = name_by_quarter(nodes, places_dir)
+        fetch_places(places_zone, places_dir, settings.get("osm"))
+    nodes = name_by_quarter(nodes, places_dir, official_places(city, places_zone, offline))
 
     out = data_dir() / "processed" / slug / zone.slug / "nodes.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)

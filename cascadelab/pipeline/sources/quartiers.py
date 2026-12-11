@@ -1,4 +1,12 @@
-"""Quartiers d'OpenStreetMap, pour nommer et coder les sites.
+"""Quartiers des sites, pour les nommer et les coder.
+
+Source des noms de quartier (clé `noms` de la config, choix de la personne, 11 déc. 2026) :
+- `swissnames3d` (Suisse, par défaut) : sous-quartiers, quartiers et localités officiels de
+  swisstopo (pipeline/sources/swissnames3d.py). Le site prend le nom le plus fin de sa
+  commune (sous-quartier, puis quartier, puis localité), et parmi eux le plus proche,
+  comme « le poste le plus proche » pour les liens ;
+- `osm` (partout, et repli si swissNAMES3D manque) : lieux `place=suburb|quarter`, règle
+  ci-dessous.
 
 Règle de nommage (choix de la personne, 10 déc. 2026) :
 - un site garde son nom officiel s'il en a un (OSM `name`, désignation OFEN, nom OFSP) ;
@@ -69,14 +77,19 @@ TYPES = {
 }
 
 
-def build_places_query(zone: Zone, timeout_s: int = 90) -> str:
-    """Requête Overpass QL des communes et quartiers de la zone (rectangle englobant)."""
+def zone_bbox(zone: Zone) -> tuple[float, float, float, float]:
+    """Rectangle englobant (ouest, sud, est, nord) ; pour un cercle, le carré qui le contient."""
     bbox = zone.bbox()
-    if bbox is None:  # cercle : carré qui le contient
+    if bbox is None:
         dlat = math.degrees(zone.radius_m / EARTH_RADIUS_M)
         dlon = dlat / math.cos(math.radians(zone.lat))
         bbox = zone.lon - dlon, zone.lat - dlat, zone.lon + dlon, zone.lat + dlat
-    west, south, east, north = bbox
+    return bbox
+
+
+def build_places_query(zone: Zone, timeout_s: int = 90) -> str:
+    """Requête Overpass QL des communes et quartiers de la zone (rectangle englobant)."""
+    west, south, east, north = zone_bbox(zone)
     box = f"({south:.6f},{west:.6f},{north:.6f},{east:.6f})"
     places = "|".join(PLACES)
     level = zone.admin_level or ADMIN_LEVEL
@@ -193,8 +206,13 @@ def abbreviations(quarters: set[str]) -> dict[str, str]:
     return out
 
 
-def name_by_quarter(nodes: list[Node], raw_dir: Path) -> list[Node]:
-    """Ajoute à chaque site (sauf hectares) `quartier`, `code`, `nom` et `nom_origine`."""
+def name_by_quarter(
+    nodes: list[Node], raw_dir: Path, places: list[dict[str, Any]] | None = None
+) -> list[Node]:
+    """Ajoute à chaque site (sauf hectares) `quartier`, `code`, `nom` et `nom_origine`.
+
+    `places` : quartiers d'une autre source (swissNAMES3D en Suisse) à la place des
+    quartiers OSM ; les communes viennent toujours d'OSM."""
     path = raw_dir / RAW_FILE
     if not path.exists():
         log.warning(
@@ -203,6 +221,8 @@ def name_by_quarter(nodes: list[Node], raw_dir: Path) -> list[Node]:
     communes, quarters = (
         load_places(json.loads(path.read_text("utf-8"))) if path.exists() else ([], [])
     )
+    if places is not None:
+        quarters = places
     sites = sorted((n for n in nodes if n.kind != "hectare"), key=lambda n: n.id)
     quarter = {n.id: quarter_of(n.lon, n.lat, communes, quarters) or HORS_QUARTIER for n in sites}
     abbr = {**abbreviations(set(quarter.values()) - {HORS_QUARTIER}), HORS_QUARTIER: "HQ"}
