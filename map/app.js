@@ -2742,39 +2742,89 @@ async function main() {
       const morceaux = [...parType].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${fmt(n)} ${kindLabel(k, n)}`);
       return morceaux.length > 1 ? `${morceaux.slice(0, -1).join(", ")} et ${morceaux.at(-1)}` : (morceaux[0] ?? "");
     };
-    const hab = (ids) => {
-      const cells = ids.filter((id) => hectareOf.has(id)).map((id) => hectareOf.get(id));
-      return cells.length ? `${approx(habitants(cells))} habitants dans les zones desservies (OFS).` : "";
+    // Étapes de la visite : chaque étape de la frise est découpée dans l'ordre de la
+    // propagation (profondeur dans le graphe des liens activés), puis par type de site ;
+    // les hectares (population) forment leur propre étape. Les délais publiés étant
+    // nuls, tout tombe au même instant : ce découpage montre l'ordre causal du moteur.
+    const prof = profondeurs();
+    const amont = new Map(); // site → sites dont il dépend (liens activés de la simulation)
+    for (const lid of SIM.links ?? []) {
+      const [source, target] = lid.slice(lid.indexOf(":") + 1).split("->");
+      if (!amont.has(target)) amont.set(target, new Set());
+      amont.get(target).add(source);
+    }
+    const ordreType = Object.keys(KINDS);
+    const decouper = (ids) => {
+      const parNiveau = new Map();
+      for (const id of ids) {
+        const d = prof.get(id) ?? Infinity;
+        if (!parNiveau.has(d)) parNiveau.set(d, []);
+        parNiveau.get(d).push(id);
+      }
+      const groupes = [];
+      for (const d of [...parNiveau.keys()].sort((x, y) => x - y)) {
+        const parType = new Map();
+        for (const id of parNiveau.get(d)) {
+          const k = kindDe(id);
+          if (!parType.has(k)) parType.set(k, []);
+          parType.get(k).push(id);
+        }
+        const types = [...parType.keys()].sort((x, y) => ordreType.indexOf(x) - ordreType.indexOf(y));
+        for (const k of types) groupes.push({ ids: parType.get(k), niveau: d, kind: k });
+      }
+      return groupes;
+    };
+    const etapesVisite = [];
+    for (const e of etapes()) {
+      for (const g of decouper(e.falls)) etapesVisite.push({ t: e.t, falls: g.ids, back: [], ...g, fin: e.label });
+      for (const g of decouper(e.back)) etapesVisite.push({ t: e.t, falls: [], back: g.ids, ...g, fin: e.label });
+    }
+    // sur une étape de retour, « tout est rétabli » seulement sur la dernière
+    const derniere = etapesVisite.at(-1);
+    const noms = (ids, max = 3) => {
+      const l = [...ids].map(siteName);
+      return l.length > max ? `${l.slice(0, max).join(", ")} et ${fmt(l.length - max)} autres` : l.join(", ");
     };
     const recit = (e) => {
-      const initiaux = e.falls.filter((id) => (SIM.initial ?? []).includes(id));
-      const cascade = e.falls.filter((id) => !initiaux.includes(id));
       const quand = tLabel(e.t);
+      const ids = e.falls.length ? e.falls : e.back;
+      const pop = e.kind === HECTARE ? approx(habitants(ids.map((id) => hectareOf.get(id)))) : null;
+      const sources = new Set(ids.flatMap((id) => [...(amont.get(id) ?? [])]).filter((x) => !ids.includes(x)));
       if (e.falls.length) {
-        const titre = initiaux.length === 1
-          ? `${siteName(initiaux[0])} tombe en panne`
-          : initiaux.length > 1 ? `${fmt(initiaux.length)} sites tombent en panne` : `${liste(cascade)} tombent par cascade`;
-        const texte = [
-          initiaux.length ? "Panne de départ du scénario." : "",
-          initiaux.length && liste(cascade) ? `Par cascade (liens de la simulation) : ${liste(cascade)}.` : "",
-          !initiaux.length ? "Ils dépendent de sites déjà en panne (liens de la simulation)." : "",
-          hab(e.falls),
-        ].filter(Boolean).join(" ");
-        return { quand, titre, texte, etat: initiaux.length ? "depart" : "" };
+        const initiaux = ids.filter((id) => (SIM.initial ?? []).includes(id) || SIM.sites[id]?.mode === "initiale");
+        if (initiaux.length === ids.length) {
+          const aval = Object.keys(SIM.sites).filter((id) => SIM.sites[id].p > 0 && !initiaux.includes(id)).length;
+          return {
+            quand,
+            etat: "depart",
+            titre: ids.length === 1 ? `${siteName(ids[0])} tombe en panne` : `${liste(ids)} tombent en panne`,
+            texte: `Panne de départ du scénario. ${fmt(aval)} site${aval > 1 ? "s" : ""} et zone${aval > 1 ? "s" : ""} en dépendent par cascade.`,
+          };
+        }
+        return {
+          quand,
+          etat: "",
+          titre: pop ? `${pop} habitants privés de courant` : `${liste(ids)} ${ids.length > 1 ? "tombent" : "tombe"} par cascade`,
+          texte: [
+            pop ? `${fmt(ids.length)} hectares desservis par les postes en panne (OFS STATPOP).` : "",
+            sources.size ? `${ids.length > 1 ? "Dépendent" : "Dépend"} de ${noms(sources)} (liens de la simulation).` : "",
+            `Niveau ${e.niveau} de la cascade.`,
+          ].filter(Boolean).join(" "),
+        };
       }
-      const toutRetabli = e.label === "Retour à la normale";
-      const ids = e.back.filter((id) => !hectareOf.has(id));
+      const tout = e === derniere && e.fin === "Retour à la normale";
       return {
         quand,
-        titre: toutRetabli ? "Tout est rétabli" : `${liste(e.back)} rétablis`,
-        texte: [
-          ids.length ? `Remise en service : ${liste(e.back)}.` : "",
-          toutRetabli ? "Plus aucun site en panne dans la simulation." : "Une partie des sites reste en panne.",
-        ].filter(Boolean).join(" "),
         etat: "retour",
+        titre: pop
+          ? `${pop} habitants de nouveau alimentés`
+          : `${ids.length === 1 ? siteName(ids[0]) : liste(ids)} de nouveau en service`,
+        texte: [
+          e.niveau === 0 ? "Remise en service après la durée de panne (ElCom ou durée saisie)." : "Leurs sources sont rétablies.",
+          tout ? "Plus aucun site en panne dans la simulation." : "",
+        ].filter(Boolean).join(" "),
       };
     };
-    const etapesVisite = etapes();
     const visite = initVisite($("cascade-visite"), $("sous-titre"), {
       etapes: etapesVisite,
       recit,
