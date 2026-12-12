@@ -22,7 +22,8 @@ Correspondance entre un site OSM et un site OFSP (aucun seuil de distance) :
    `core/gpkg.point_in_polygon`, comme pour les postes OFEN).
 
 Le résultat et sa raison sont écrits dans les attributs du nœud (`ofsp_*`), affichés
-dans la fiche de la carte.
+dans la fiche de la carte, avec les lits et les patients présents en moyenne du site
+reconnu (`capacity_attrs`, règle dans `HospitalSite.patients_here`).
 """
 
 from __future__ import annotations
@@ -72,6 +73,30 @@ def _matches(node: Node, site: HospitalSite, located: tuple[float, float] | None
     return None
 
 
+def capacity_attrs(site: HospitalSite) -> dict[str, object]:
+    """Lits et patients présents (OFSP) pour la fiche et le moteur, si publiés.
+
+    `ofsp_patients_exact` : False = « au plus » (chiffre de l'établissement entier,
+    hospitalisant sur plusieurs sites). `ofsp_cle` : un même site OFSP n'est compté
+    qu'une fois, même s'il est reconnu dans plusieurs bâtiments OSM.
+    """
+    here = site.patients_here()
+    if here is None:
+        return {}
+    patients, exact = here
+    # site publié sans hospitalisation : ni patients ni lits d'hospitalisation
+    lits = 0.0 if site.inpatient is False else site.beds
+    return {
+        "ofsp_annee": site.year,
+        "ofsp_lits": round(lits, 1) if lits is not None else None,
+        "ofsp_patients": round(patients, 1),
+        "ofsp_patients_exact": exact,
+        "ofsp_sites_hosp": site.inpatient_sites,
+        # exact : le site ; au plus : l'établissement (son total ne compte qu'une fois)
+        "ofsp_cle": f"{site.establishment} · {site.name}" if exact else site.establishment,
+    }
+
+
 def verify_hospitals(
     nodes: Iterable[Node],
     sites: list[HospitalSite],
@@ -109,6 +134,7 @@ def verify_hospitals(
                 ofsp_raison=f"Hôpital de la liste OFSP{year} ({how})",
                 ofsp_etablissement=s.establishment,
                 ofsp_type=f"{s.type_code} · {s.type_label}".strip(" ·"),
+                **capacity_attrs(s),
             )
             report.confirmed.append(n.name or n.id)
             out.append(replace(n, attrs=attrs))
@@ -119,6 +145,7 @@ def verify_hospitals(
             attrs.update(
                 ofsp_etablissement=s.establishment,
                 ofsp_type=f"{s.type_code} · {s.type_label}".strip(" ·"),
+                **capacity_attrs(s),
             )
         else:
             reason = f"Absent de la liste OFSP{year}"

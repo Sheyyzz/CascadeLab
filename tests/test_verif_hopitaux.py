@@ -26,10 +26,15 @@ def _xlsx(path: Path) -> Path:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "KZ2099_KZP99"
-    ws.append(["JAHR", "KT", "Inst", "Adr", "Ort", "Typ"])
-    ws.append([2099, "VD", "Hôpital Central", "Rue du Centre 21", "1011 Ville", "K111"])
-    ws.append([2099, "VD", "Clinique des Yeux", "Avenue de France 15", "1004 Ville", "K235"])
-    ws.append([2099, "VD", "Petit Hôpital", "#N/A", "1000 Ville", "K123"])
+    # lits par type d'activité et journées de soins (noms de l'édition 2023) ; 2099 n'est
+    # pas bissextile : 365 jours
+    ws.append(["JAHR", "KT", "Inst", "Adr", "Ort", "Typ", "PtageStatMST", "BettenStatA",
+               "BettenStatP"])  # fmt: skip
+    ws.append([2099, "VD", "Hôpital Central", "Rue du Centre 21", "1011 Ville", "K111",
+               365_000, 900, 300])  # fmt: skip
+    ws.append([2099, "VD", "Clinique des Yeux", "Avenue de France 15", "1004 Ville", "K235",
+               3650, "12", ""])  # fmt: skip
+    ws.append([2099, "VD", "Petit Hôpital", "#N/A", "1000 Ville", "K123", None, 20, None])
     ws = wb.create_sheet("Standorte_KZ2099_KZP99")
     ws.append(["JAHR", "KT", "Inst", "Adr", "Ort", "AnzStand", "KT_Standort", "Standort",
                "Adr_Standort", "Ort_Standort", "LA_Standort"])  # fmt: skip
@@ -37,6 +42,8 @@ def _xlsx(path: Path) -> Path:
                "H?pital Central", "Rue du Centre 21", "1011 Ville", "Amb, Stat"])  # fmt: skip
     ws.append([2099, "VD", "Hôpital Central", "Rue du Centre 21", "1011 Ville", 2, "VD",
                "Psychiatrie", "Chemin du Lac 3", "1200 Autre", "Amb, Stat"])  # fmt: skip
+    ws.append([2099, "VD", "Hôpital Central", "Rue du Centre 21", "1011 Ville", 2, "VD",
+               "Permanence", "Place de la Gare 1", "1011 Ville", "Amb"])  # fmt: skip
     ws.append([2099, "VD", "Clinique des Yeux", "Avenue de France 15", "1004 Ville", 1, "VD",
                "Clinique des Yeux", "Avenue de France 15", "1004 Ville", "Amb, Stat"])  # fmt: skip
     ws = wb.create_sheet("Typologie")
@@ -55,7 +62,7 @@ def sites(tmp_path):
 
 def test_lecture_des_sites(sites):
     by_name = {s.name: s for s in sites}
-    assert len(sites) == 4  # 3 sites + 1 établissement sans ligne de site
+    assert len(sites) == 5  # 4 sites + 1 établissement sans ligne de site
     central = by_name["H?pital Central"]
     assert (central.type_code, central.type_label, central.year) == (
         "K111",
@@ -64,6 +71,40 @@ def test_lecture_des_sites(sites):
     )
     assert by_name["Psychiatrie"].type_code == "K111"  # type de l'établissement
     assert by_name["Petit Hôpital"].address == ""  # « #N/A » = vide
+
+
+def test_lits_et_patients(sites):
+    by_name = {s.name: s for s in sites}
+    central = by_name["H?pital Central"]
+    assert central.beds == 1200 and central.patients == 1000  # 365 000 journées ÷ 365
+    # deux sites d'hospitalisation : au plus le total de l'établissement
+    assert central.inpatient_sites == 2 and central.patients_here() == (1000, False)
+    assert by_name["Psychiatrie"].patients_here() == (1000, False)
+    assert by_name["Permanence"].patients_here() == (0, True)  # ambulatoire seulement
+    yeux = by_name["Clinique des Yeux"]
+    assert yeux.beds == 12 and yeux.patients_here() == (10, True)  # seul site
+    petit = by_name["Petit Hôpital"]
+    assert petit.beds == 20 and petit.patients_here() is None  # journées non publiées
+
+
+def test_journees_annee_bissextile():
+    from cascadelab.pipeline.sources.ofsp import mean_patients
+
+    assert mean_patients({"JAHR": 2024, "PflegetageT": "366"}) == 1
+    assert mean_patients({"JAHR": 2023, "PtageStatMST": 365}) == 1
+    assert mean_patients({"JAHR": 2024, "PflegetageT": None}) is None
+
+
+def test_edition_sans_journees(tmp_path):
+    from cascadelab.pipeline.sources.ofsp import has_patient_days
+
+    assert has_patient_days(_xlsx(tmp_path))
+    wb = openpyxl.Workbook()
+    wb.active.title = "KZ2024_KZP24"
+    wb.active.append(["JAHR", "KT", "Inst", "Adr", "Ort", "Typ", "PflegetageT"])
+    wb.active.append([2024, "VD", "A", "Rue 1", "1000 Ville", "K111", None])
+    wb.save(tmp_path / "kz24.xlsx")
+    assert not has_patient_days(tmp_path / "kz24.xlsx")
 
 
 def test_typologie_ofs():
@@ -141,14 +182,19 @@ def test_verification_des_hopitaux(sites):
     assert out["osm:way/2"].kind == "hospital"
     assert "contour" in out["osm:way/2"].attrs["ofsp_raison"]
     assert out["osm:way/2"].attrs["ofsp_type"].startswith("K111")
+    central = out["osm:way/1"].attrs
+    assert (central["ofsp_patients"], central["ofsp_patients_exact"]) == (1000, False)
+    assert central["ofsp_lits"] == 1200 and central["ofsp_cle"] == "Hôpital Central"
 
     yeux = out["osm:node/3"]
     assert yeux.kind == "clinic" and yeux.attrs["ofsp_statut"] == "reclasse"
     assert "K235" in yeux.attrs["ofsp_raison"] and yeux.attrs["osm_kind"] == "hospital"
+    assert (yeux.attrs["ofsp_patients"], yeux.attrs["ofsp_patients_exact"]) == (10, True)
 
     osteo = out["osm:node/4"]
     assert osteo.kind == "clinic"
     assert osteo.attrs["ofsp_raison"].startswith("Absent de la liste OFSP 2099")
+    assert "ofsp_patients" not in osteo.attrs
 
     assert out["osm:node/5"] == nodes[4]  # les cliniques ne sont pas touchées
     assert report.year == 2099 and len(report.confirmed) == 2 and len(report.reclassified) == 2
@@ -186,3 +232,27 @@ def test_contours_osm():
     nodes = list(parse_elements(data, Layer.SANTE_SECOURS, {"hospital": ["amenity=hospital"]}))
     assert [n.name for n in nodes] == ["A", "B"]  # sortie `out geom` non dupliquée
     assert all(OUTLINE_KEY in n.attrs for n in nodes)
+
+
+def test_telechargement_edition_avec_journees(tmp_path, monkeypatch):
+    """L'édition la plus récente sans journées (2024) est sautée pour la précédente."""
+    from cascadelab.pipeline.sources.ofsp import OfspHospitals
+
+    sans = tmp_path / "sans"
+    sans.mkdir()
+    wb = openpyxl.Workbook()
+    wb.active.title = "KZ2024_KZP24"
+    wb.active.append(["JAHR", "KT", "Inst", "Adr", "Ort", "Typ", "PflegetageT"])
+    wb.active.append([2024, "VD", "A", "Rue 1", "1000 Ville", "K111", None])
+    wb.save(sans / "kz.xlsx")
+    fichiers = {"u2024": (sans / "kz.xlsx").read_bytes(), "u2099": _xlsx(tmp_path).read_bytes()}
+    ofsp = OfspHospitals()
+    monkeypatch.setattr(ofsp, "find_urls", lambda: [("j-2024", "u2024"), ("j-2099", "u2099")])
+    monkeypatch.setattr(ofsp, "_download", lambda url: fichiers[url])
+    shared = tmp_path / "commun"
+    ofsp.fetch(shared)
+    assert ofsp.load(shared)[0].year == 2099
+    # un ancien téléchargement sans journées est remplacé au prochain fetch
+    ofsp.path(shared).write_bytes(fichiers["u2024"])
+    ofsp.fetch(shared)
+    assert ofsp.load(shared)[0].year == 2099

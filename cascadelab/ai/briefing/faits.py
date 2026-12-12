@@ -273,6 +273,11 @@ def faits(zone: dict[str, Any]) -> list[dict[str, str]]:
         )
     else:
         f("N", "Personnes touchées : non calculées (population OFS absente de la zone).")
+    # patients hospitalisés : population à part des habitants (engine/patients.py)
+    if sim.get("patients"):
+        from cascadelab.engine.patients import patients_phrase
+
+        f("N", patients_phrase(sim["patients"]))
 
     # E · services de secours et de santé
     sante = [i for i in touches + initiaux if kind(i) in SANTE]

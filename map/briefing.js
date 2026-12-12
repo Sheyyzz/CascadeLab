@@ -141,6 +141,16 @@ function chiffres(sim, ctx) {
     box.append(d);
   }
   if (pa) box.children[1].title = `${ctx.fmt(Math.round(pa.min))} à ${ctx.fmt(Math.round(pa.max))} habitants (OFS STATPOP par hectare)`;
+  // patients hospitalisés, à part des habitants ; « ≤ » : établissements sur plusieurs sites
+  const pt = sim.patients;
+  if (pt) {
+    const plus = pt.etablissements_au_plus.length ? ` + ≤ ${ctx.fmt(Math.round(pt.au_plus))}` : "";
+    const d = el("div");
+    d.append(el("span", "briefing-chiffre", `${ctx.fmt(Math.round(pt.exact))}${plus}`), el("span", "micro muted point-neutre", "patients hosp."));
+    d.title = `Patients hospitalisés touchés (espérance, OFSP${pt.annee ? ` ${pt.annee}` : ""})` +
+      (plus ? ` ; au plus ${ctx.fmt(Math.round(pt.au_plus))} de plus dans ${pt.etablissements_au_plus.join(", ")} (total non publié par site)` : "");
+    box.append(d);
+  }
   return box;
 }
 

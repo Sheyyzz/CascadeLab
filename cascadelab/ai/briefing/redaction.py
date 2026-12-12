@@ -84,7 +84,8 @@ def resume_sans_llm(liste: list[dict[str, str]]) -> str:
     """Résumé de secours : les faits clés recopiés tels quels."""
     garde = []
     for rub in ("T", "E-lieu", "H", "N"):
-        garde += [x["texte"] for x in liste if x["rubrique"] == rub][: 2 if rub == "H" else 1]
+        n = 2 if rub in ("H", "N") else 1  # N : habitants, puis patients hospitalisés
+        garde += [x["texte"] for x in liste if x["rubrique"] == rub][:n]
     return " ".join(garde)
 
 

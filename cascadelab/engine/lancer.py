@@ -14,6 +14,7 @@ from typing import Any
 from cascadelab.core.config import load_impact_conf, load_repair_conf
 from cascadelab.core.geo import resolve_zone
 from cascadelab.engine.monte_carlo import MonteCarloModel
+from cascadelab.engine.patients import patients_affected
 from cascadelab.engine.personnes import people_affected
 from cascadelab.engine.reparation import load_repair_defaults
 from cascadelab.engine.runs import map_summary, save_run, write_map_summary
@@ -27,6 +28,7 @@ class Lancement:
     impact: Any
     people: dict[str, float]
     hectares: set[str]
+    patients: dict[str, Any] | None
     record: Any
     run_file: Path
 
@@ -108,12 +110,15 @@ def run_scenario(
         summary["exclus"] = {"couches": sorted(exclure), "sites": len(retires)}
     if hectares:
         summary["people_affected"] = people
+    patients = patients_affected(graph.nodes, impact.failure_probability)
+    if patients is not None:
+        summary["patients"] = patients
     write_map_summary(folder, summary)
     # briefing sans IA, tout de suite (le LLM le réécrit à la demande : cascadelab briefing)
     from cascadelab.ai.briefing import ecrire, rediger
 
     ecrire(folder, rediger(folder))
-    return Lancement(sc, impact, people, hectares, record, out)
+    return Lancement(sc, impact, people, hectares, patients, record, out)
 
 
 def exclus(nodes: Any, cles: list[str]) -> set[str]:

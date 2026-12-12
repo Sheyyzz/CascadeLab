@@ -522,6 +522,15 @@ function buildFiche(f, links) {
     add("Liste OFSP", avant + p.ofsp_raison);
     if (p.ofsp_etablissement) add("Établissement", p.ofsp_etablissement);
     if (p.ofsp_type) add("Type OFS", p.ofsp_type);
+    // lits et patients présents en moyenne (journées de soins ÷ jours de l'année) ;
+    // « au plus » : établissement qui hospitalise sur plusieurs sites, total non publié par site
+    if (p.ofsp_patients != null) {
+      const an = p.ofsp_annee ? ` ${p.ofsp_annee}` : "";
+      const auPlus = p.ofsp_patients_exact ? "" : "au plus ";
+      const tout = p.ofsp_patients_exact ? "" : ` (établissement entier, ${p.ofsp_sites_hosp} sites d'hospitalisation)`;
+      if (p.ofsp_lits != null) add(`Lits (OFSP${an})`, `${auPlus}${fmt(Math.round(p.ofsp_lits))}${tout}`);
+      add("Patients présents", `${auPlus}${fmt(Math.round(p.ofsp_patients))} en moyenne${tout}`);
+    }
   }
   if (p.operateur) add("Opérateur", p.operateur); // antennes (OFCOM)
   if (p.technologies) add("Technologies", String(p.technologies).replaceAll(",", ", "));
@@ -1387,6 +1396,16 @@ function renderCascade(features, inside, deps) {
     const d = el("div");
     d.append(value, label);
     stats.append(d);
+  }
+  // patients hospitalisés : comptés à part des habitants (cascadelab/engine/patients.py)
+  if (SIM.patients) {
+    const t = SIM.patients;
+    const plus = t.etablissements_au_plus.length
+      ? ` · au plus ${fmt(Math.round(t.au_plus))} de plus (${t.etablissements_au_plus.join(", ")} : plusieurs sites)`
+      : "";
+    const note = el("p", "micro muted", `Patients hospitalisés touchés : ${fmt(Math.round(t.exact))}${plus}`);
+    note.title = `Espérance, patients présents en moyenne (journées de soins ÷ jours de l'année, OFSP${t.annee ? ` ${t.annee}` : ""})`;
+    stats.after(note);
   }
   if (SIM.exclus) {
     const n = SIM.exclus.sites;
