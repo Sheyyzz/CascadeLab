@@ -74,12 +74,16 @@ rules:
   # les deux tombent (k = 2, θ = 1, Mühlhofer et al. règle III « redondant ») ;
   # C-MT art. 9.3.3 prévoit ces raccordements supplémentaires « en vue d'améliorer la
   # sécurité d'approvisionnement ». Variante de comparaison : n_links: 1.
+  # Sans seuil (choix du 12 déc. 2026) : les 2 postes > 36 kV les plus proches, quelle
+  # que soit leur distance, comme les règles sans seuil de Mühlhofer et al. 2023
+  # (Table C.3 : « the closest element of the respective source type, irrespective of
+  # its distance »). Le rayon de 3 km n'avait pas de source ; avec lui, un hôpital
+  # sans poste > 36 kV proche (Berne, Bümpliz) ne gardait qu'un poste par repli.
   - id: hopital-depend-poste-ht
     target: {layer: sante_secours, kind: [hospital]}
     source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}}
     link_condition: distance
-    max_distance_m: 3000
-    repli: true                # rien à moins de 3 km : le poste le plus proche
+    max_distance_m: null       # sans seuil : les 2 plus proches (Mühlhofer et al. 2023)
     n_links: 2
     min_sources: 1
     type: physique

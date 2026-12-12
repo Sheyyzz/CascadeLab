@@ -78,16 +78,18 @@ source forment sa cellule de Voronoï (restreinte au rayon D_max) [T11, O00].
 Les égalités de distance sont départagées par l'identifiant du site : ce n'est pas
 un choix de modélisation, seulement pour que les mêmes données donnent les mêmes liens.
 
-**Repli** [M23, annexe C]. Une règle avec `repli: true` (hôpitaux, cliniques,
-secours) traite à part la cible dont S(j) est vide : elle est reliée à la source la
+**Repli** [M23, annexe C]. Une règle avec `repli: true` (cliniques, secours) traite à part la cible dont S(j) est vide : elle est reliée à la source la
 plus proche, quelle que soit sa distance, comme les règles sans seuil de [M23]
 (Table C.3, « the closest element of the respective source type, irrespective of
 its distance »). Sans repli, une cible sans lien est vue par le moteur comme
 indépendante et ne tombe jamais, ce qui sous-estime la cascade (constaté à Montreux :
 la Clinique La Prairie, à ~3,2 km du poste le plus proche, n'avait aucun lien). Le
-repli ne joue que si rien n'est sous le seuil : un hôpital garde d'abord sa recherche
-N-1 vers les postes > 36 kV, et n'en reçoit qu'un seul (k = 1, θ = 1) par repli.
-Le poste choisi reste un poste de la règle (pour un hôpital, > 36 kV) et parmi les
+repli ne joue que si rien n'est sous le seuil, et ne donne qu'une source (k = 1, θ = 1).
+Les hôpitaux n'ont pas de repli : leur règle est sans seuil (choix du 12 déc. 2026),
+chacun est relié aux 2 postes > 36 kV les plus proches, quelle que soit la distance,
+ce qui garde le N-1 partout (à Berne, la Hirslanden Klinik Permanence, à Bümpliz,
+n'avait aucun poste > 36 kV à moins de 3 km et ne recevait qu'un poste par repli).
+Le poste choisi reste un poste de la règle et parmi les
 sites récupérés : la marge de recherche autour de la zone vaut D_max, un poste plus
 loin hors de la zone n'est pas connu. Pas de repli par la route (`distance_route`) :
 le Dijkstra s'arrête à D_max.
@@ -159,8 +161,10 @@ méthode publiée n'a pas été choisie. Un lien de repli est seulement étiquet
   souscrite soit supérieure ou égale à 1'000 kVA ». Un usager MT est alimenté par le
   réseau MT, lui-même alimenté par les postes de transformation depuis la haute tension.
   Hypothèse de travail : chaque hôpital dépasse 1'000 kVA (sa puissance n'est pas
-  publiée). Le jeu OFEN étant incomplet, un hôpital sans poste OFEN à moins de D_max
-  reste sans lien (signalé par `cascadelab liens`).
+  publiée). Pas de seuil de distance : les postes > 36 kV les plus proches, même
+  loin. Le jeu OFEN étant incomplet (à Berne, aucun poste d'Energie Wasser Bern), le
+  poste choisi peut être plus loin que le vrai poste ; les postes OSM avec `voltage`
+  > 36 kV comblent une partie du manque.
 - Hôpitaux : double raccordement N-1, `n_links: 2` et `min_sources: 1`
   (l'hôpital tombe seulement si ses deux postes tombent). C'est l'option « redondante »
   de [M23] (règle III), retenue aussi dans leur Table C.3 pour électricité → hôpitaux.
