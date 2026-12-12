@@ -2803,24 +2803,58 @@ async function main() {
       });
       // calque invisible : MapLibre ne calcule les groupes que pour une source utilisée
       map.addLayer({ id: "groupes", type: "circle", source: "groupes", paint: { "circle-opacity": 0, "circle-radius": 1 } });
-      map.on("render", updateGrouped);
+      // à la fin du mouvement et quand les tuiles de la source arrivent, pas à chaque image
+      map.on("moveend", updateGrouped);
+      map.on("sourcedata", (e) => {
+        if (e.sourceId === "groupes" && e.isSourceLoaded) updateGrouped();
+      });
     });
   }
 
   // Étiquettes sans chevauchement : on garde d'abord le site sélectionné, puis les plus
   // importants (hôpitaux, postes électriques…) ; les autres réapparaissent au survol.
+  // Toutes les lectures du DOM d'abord, puis toutes les écritures : alterner les deux
+  // forçait le navigateur à recalculer la page des milliers de fois après chaque zoom.
+  // Les collisions sont cherchées dans une grille de cases de 100 px, pas contre tout.
   function placeLabels() {
     const visible = markers.filter((m) => !m.root.classList.contains("hidden"));
-    const taken = visible.map((m) => m.pin.getBoundingClientRect());
+    const boxes = new Map(visible.map((m) => [m, { pin: m.pin.getBoundingClientRect(), label: m.label.getBoundingClientRect() }]));
+    const CASE = 100;
+    const grid = new Map();
+    const cases = (r, f) => {
+      for (let x = Math.floor((r.left - 2) / CASE); x <= Math.floor((r.right + 2) / CASE); x++)
+        for (let y = Math.floor((r.top - 2) / CASE); y <= Math.floor((r.bottom + 2) / CASE); y++) f(`${x},${y}`);
+    };
+    const take = (r) => cases(r, (k) => (grid.get(k) ?? grid.set(k, []).get(k)).push(r));
+    const busy = (r) => {
+      let hit = false;
+      cases(r, (k) => (hit ||= (grid.get(k) ?? []).some((t) => overlaps(r, t, 2))));
+      return hit;
+    };
+    for (const b of boxes.values()) take(b.pin);
     const order = [...visible].sort((a, b) => (b.pin === selected) - (a.pin === selected) || a.rank - b.rank);
+    const off = [];
     for (const m of order) {
-      const r = m.label.getBoundingClientRect();
-      const free = r.width > 0 && !taken.some((t) => overlaps(r, t, 2));
-      m.label.classList.toggle("off", !free && m.pin !== selected);
-      if (free || m.pin === selected) taken.push(r);
+      const r = boxes.get(m).label;
+      const free = r.width > 0 && !busy(r);
+      off.push([m, !free && m.pin !== selected]);
+      if (free || m.pin === selected) take(r);
     }
+    for (const [m, hide] of off) m.label.classList.toggle("off", hide);
   }
   map.on("zoomend", placeLabels);
+  // Variante D (Figma « Repères · variantes sans flou ») : pendant un déplacement ou un
+  // zoom, les halos perdent leur flou d'arrière-plan (voir .carte-bouge dans style.css) ;
+  // retour au flou 150 ms après la fin, pour ne pas basculer entre deux crans de molette.
+  let finMouvement = null;
+  map.on("movestart", () => {
+    clearTimeout(finMouvement);
+    map.getContainer().classList.add("carte-bouge");
+  });
+  map.on("moveend", () => {
+    clearTimeout(finMouvement);
+    finMouvement = setTimeout(() => map.getContainer().classList.remove("carte-bouge"), 150);
+  });
   map.once("idle", placeLabels);
 
   // Sites choisis comme pannes de départ : anneaux et décalage sur leurs repères
