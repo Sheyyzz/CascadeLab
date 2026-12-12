@@ -222,7 +222,7 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .carte-bouge .site .pin-label.ouverte {
   -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(240, 243, 245);
 }
-/* Vue d'ensemble (dézoomé, zoom < 13,5, étiquettes déjà masquées) : points simples, sans
+/* Vue d'ensemble (20 % plus large que le contour de la ville, étiquettes masquées) : points simples, sans
    halo ni icône ; état gardé par la couleur du point */
 .map-far .pin .halo, .map-far .pin .dot svg { display: none; }
 .map-far .pin .dot { inset: 9px; box-shadow: 0 0 0 1px rgba(66, 66, 66, 0.45), 0 1px 3px rgba(66, 66, 66, 0.25); }

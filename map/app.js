@@ -2419,8 +2419,21 @@ async function main() {
       }
     }
   });
-  // Étiquettes visibles dès la vue d'ensemble du quartier, masquées quand on dézoome plus loin
-  const farZoom = () => map.getContainer().classList.toggle("map-far", map.getZoom() < 13.5);
+  // Vue d'ensemble (étiquettes masquées, repères en points simples) : seulement quand on
+  // voit 20 % plus large que le contour de la ville (choix de la personne), soit un zoom
+  // inférieur de log2(1,2) à celui où le contour remplit l'écran. Sans contour : zoom 13,5.
+  let seuilLoin = 13.5;
+  const calculerSeuil = () => {
+    if (!outlineCoords.length) return;
+    const cam = map.cameraForBounds(boundsOf(outlineCoords), { padding: 0 });
+    if (cam?.zoom != null) seuilLoin = cam.zoom - Math.log2(1.2);
+  };
+  calculerSeuil();
+  map.on("resize", () => {
+    calculerSeuil();
+    farZoom();
+  });
+  const farZoom = () => map.getContainer().classList.toggle("map-far", map.getZoom() < seuilLoin);
   map.on("zoom", farZoom);
   map.once("idle", farZoom);
   $("zoom-in").addEventListener("click", () => map.zoomIn());
