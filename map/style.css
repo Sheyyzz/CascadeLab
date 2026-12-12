@@ -216,6 +216,16 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
    ≈ #E5EAEE) rendue en opaque, sinon ils pâlissent et clignotent en blanc à l'arrêt */
 .carte-bouge .pin.crise .halo, .carte-bouge .pin.panne .halo { background: rgb(224, 209, 183); }
 .carte-bouge .pin.reparation .halo { background: rgb(206, 220, 236); }
+/* Panneaux en verre (et bulle ouverte) : même principe pendant le mouvement, fond opaque
+   de la teinte qu'ils ont à l'arrêt (verre 58 % sur la carte floutée ≈ #E5EAEE). */
+.carte-bouge .glass,
+.carte-bouge .site .pin-label.ouverte {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(240, 243, 245);
+}
+/* Vue d'ensemble (dézoomé, zoom < 13,5, étiquettes déjà masquées) : points simples, sans
+   halo ni icône ; état gardé par la couleur du point */
+.map-far .pin .halo, .map-far .pin .dot svg { display: none; }
+.map-far .pin .dot { inset: 9px; box-shadow: 0 0 0 1px rgba(66, 66, 66, 0.45), 0 1px 3px rgba(66, 66, 66, 0.25); }
 .pin-label.off { visibility: hidden; }
 .site:hover .pin-label.off { visibility: visible; }
 .map-far .pin-label { display: none; }
@@ -515,7 +525,7 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .donnees-version .row > span:last-child { text-align: right; }
 /* la carte sans état de panne */
 .mode-donnees .pin.panne .halo { background: rgba(255, 255, 255, 0.5); }
-.mode-donnees .carte-bouge .pin.panne .halo { background: rgba(248, 250, 251, 0.88); }
+.mode-donnees.carte-bouge .pin.panne .halo { background: rgba(248, 250, 251, 0.88); }
 .mode-donnees .pin.panne .dot { background: var(--blanc); color: var(--graphite); }
 #cascade-origine { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
