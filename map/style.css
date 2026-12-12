@@ -54,11 +54,11 @@ a { color: inherit; }
 #map { position: absolute; inset: 0; z-index: 0; }
 
 /* Verre dépoli */
+/* Fond opaque de la teinte du verre à l'arrêt (58 % sur la carte floutée ≈ #E5EAEE), sans
+   flou d'arrière-plan : différence minime à l'œil, flou trop coûteux (choix de la personne) */
 .glass {
-  background: var(--verre);
+  background: rgb(240, 243, 245);
   border: 1px solid rgba(255, 255, 255, 0.7);
-  -webkit-backdrop-filter: var(--flou);
-  backdrop-filter: var(--flou);
   box-shadow: var(--ombre);
 }
 .pill { border-radius: var(--r-pilule); }
@@ -216,13 +216,11 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
    ≈ #E5EAEE) rendue en opaque, sinon ils pâlissent et clignotent en blanc à l'arrêt */
 .carte-bouge .pin.crise .halo, .carte-bouge .pin.panne .halo { background: rgb(224, 209, 183); }
 .carte-bouge .pin.reparation .halo { background: rgb(206, 220, 236); }
-/* Panneaux en verre (et bulle ouverte) : même principe pendant le mouvement, fond opaque
-   de la teinte qu'ils ont à l'arrêt (verre 58 % sur la carte floutée ≈ #E5EAEE). */
-.carte-bouge .glass,
+/* Bulle ouverte : même principe pendant le mouvement, fond opaque de la teinte des panneaux */
 .carte-bouge .site .pin-label.ouverte {
   -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(240, 243, 245);
 }
-/* Vue d'ensemble (dézoomé, zoom < 13,5, étiquettes déjà masquées) : points simples, sans
+/* Vue d'ensemble (20 % plus large que le contour de la ville, étiquettes masquées) : points simples, sans
    halo ni icône ; état gardé par la couleur du point */
 .map-far .pin .halo, .map-far .pin .dot svg { display: none; }
 .map-far .pin .dot { inset: 9px; box-shadow: 0 0 0 1px rgba(66, 66, 66, 0.45), 0 1px 3px rgba(66, 66, 66, 0.25); }
