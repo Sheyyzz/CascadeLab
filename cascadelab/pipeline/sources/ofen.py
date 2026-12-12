@@ -48,13 +48,14 @@ DEFAULTS: dict[str, Any] = {
     # stationDeCouplage (2). On garde les postes qui transforment la tension vers le
     # réseau aval ; les autres types sont ignorés et signalés dans le journal.
     "station_kinds": {"sousStation": "substation", "stationTransformatrice": "substation"},
-    # Propriétaires dont les postes alimentent le chemin de fer (16,7 Hz), réseau séparé
-    # du réseau public 50 Hz : ces postes n'alimentent ni quartier ni hôpital. Ils restent
-    # dans le graphe, marqués `reseau: traction`, exclus des règles des sites civils
-    # (gardés pour de futurs liens avec les gares). Le GeoPackage n'a pas de champ « réseau » pour les postes ; la même couche
-    # sur geo.admin (ch.bfe.elektrische-anlagen_ueber_36, déc. 2026) en a un
-    # (stromnetztyp) : ses 111 postes « Bahnstrom » sont tous à « SBB », et aucun poste
-    # « SBB » n'est en « Allgemeinstrom ». Voir docs/sources.md.
+    # Propriétaires dont les postes alimentent le chemin de fer (16,7 Hz), réseau
+    # séparé du réseau public 50 Hz : ils n'alimentent ni quartier ni hôpital. Ils
+    # restent dans le graphe, marqués `reseau: traction`, exclus des règles des sites
+    # civils (gardés pour de futurs liens avec les gares). Le GeoPackage n'a pas de
+    # champ « réseau » pour les postes ; la même couche sur geo.admin
+    # (ch.bfe.elektrische-anlagen_ueber_36, déc. 2026) en a un, stromnetztyp :
+    # ses 111 postes « Bahnstrom » sont tous à « SBB », et aucun poste « SBB » n'est
+    # en « Allgemeinstrom ». Voir docs/sources.md.
     "proprietaires_traction": ["SBB"],
 }
 
