@@ -843,6 +843,7 @@ select.champ {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
   background: rgba(255, 255, 255, 0.55); border-radius: var(--r-bouton); padding: 10px 12px;
 }
+.briefing-chiffres:has(> :nth-child(4)) { grid-template-columns: repeat(2, 1fr); }
 .briefing-chiffres div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .briefing-chiffre { font-size: 18px; font-weight: 500; white-space: nowrap; }
 .briefing-chiffres .micro { display: flex; align-items: center; gap: 5px; white-space: nowrap; }

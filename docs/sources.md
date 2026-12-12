@@ -180,11 +180,55 @@ d'abord « Bugnon 25 »).
 La raison est écrite dans le nœud (`ofsp_statut`, `ofsp_raison`, `ofsp_type`,
 `ofsp_etablissement`, `osm_kind`) et affichée dans la fiche de la carte.
 
-Contenu du fichier OFSP (données 2024) : 270 établissements, une feuille par
-établissement (adresse, type OFS) et une feuille par site géographique (nom,
-adresse, sans coordonnées). Le jeu le plus récent est trouvé par l'API
-d'opendata.swiss : aucune année n'est codée en dur. Il est téléchargé une fois dans
+Contenu du fichier OFSP : environ 270 établissements, une feuille par
+établissement (adresse, type OFS, lits, journées de soins) et une feuille par site
+géographique (nom, adresse, prestations, sans coordonnées). On prend le jeu **le
+plus récent qui publie les journées de soins**, trouvé par l'API d'opendata.swiss :
+aucune année n'est codée en dur. L'édition 2024 (publiée le 12 mai 2026) ne les
+publie pas : « à l'exception du chiffre-clé PflegetageT » (description des
+chiffres-clés 2024, p. 3, passage au relevé SpiGes de l'OFS). On prend donc
+l'édition 2023 (publiée le 5 mars 2025) pour tout : liste, lits et journées, pour
+que les chiffres viennent de la même année. Un ancien téléchargement sans journées
+est remplacé au prochain `cascadelab fetch`. Le fichier est gardé dans
 `data/raw/_commun/ofsp/`, les adresses géocodées dans `data/raw/_commun/adresses/`.
+
+### Lits et patients hospitalisés (liste OFSP)
+
+Chaque hôpital ou clinique reconnu dans la liste porte, dans sa fiche, les lits et
+le nombre moyen de patients présents de son établissement
+(`cascadelab/pipeline/sources/ofsp.py`) :
+
+- **lits** : somme de `BettenStatA/P/R/B` (soins aigus, psychiatrie, réadaptation,
+  maisons de naissance), « moyenne des lits à disposition pour l'exploitation » ;
+- **patients présents en moyenne** = journées de soins ÷ jours de l'année (366 en
+  2024, 365 sinon). C'est le calcul de l'OFSP lui-même pour les lits (« journées-lits
+  d'exploitation divisé par le nombre de jours dans l'année », description 2024,
+  `BettenStat`) et le taux d'occupation (journées ÷ journées-lits). Journées de
+  soins = `PtageStatMST` (2023) ou `PflegetageT` (2024) : traitement hospitalier,
+  sans jour de sortie, tous types d'activité, sans les traitements de longue durée.
+
+Une ligne du fichier est un **établissement** (une entité juridique), parfois
+réparti sur plusieurs sites (`AnzStand`). L'OFSP ne publie pas les lits ni les
+journées par site, seulement si chaque site hospitalise (`LA_Standort` : « Stat »)
+ou non (« Amb »). Aucune répartition entre sites (choix du 12 décembre 2026) :
+
+| Site reconnu | Chiffre affiché | Dans la simulation |
+|---|---|---|
+| seul site « Stat » de son établissement (ou établissement sans liste de sites) | tous les patients de l'établissement | exact |
+| site publié « Amb » seulement | 0 | exact |
+| un des sites « Stat » d'un établissement qui en a plusieurs (ex. CHUV : Bugnon 21, Yverdon, Prangins) | « au plus » le total de l'établissement | à part, « au plus » |
+
+Édition 2023 : 186 établissements sur un seul site, 90 sur plusieurs, dont 31 avec
+un seul site « Stat ». Le CHUV (1 300 lits, 420 895 journées, environ 1 153 patients
+par jour) hospitalise sur 3 sites : son chiffre est un majorant pour le Bugnon.
+
+Patients hospitalisés touchés (`cascadelab/engine/patients.py`), à part des
+habitants : E[N] = Σ p_s · n_s, comme pour les habitants. Un même site OFSP reconnu
+dans plusieurs bâtiments OSM compte une fois ; le total d'un établissement
+« au plus » compte une fois, avec la plus grande probabilité de panne de ses sites.
+Les règles de liens restent celles de Mühlhofer (poste → habitants, hôpital →
+habitants) : les patients ne sont pas des nœuds du graphe, seulement un chiffre porté
+par l'hôpital.
 
 Limites :
 
@@ -204,6 +248,11 @@ Limites :
   dans OSM reste une clinique.
 - Sans réseau, ou sans fichier OFSP, les hôpitaux ne sont pas vérifiés et
   `cascadelab fetch` le signale.
+- Lits et patients sont des moyennes annuelles de l'année du fichier (2023), pas
+  l'occupation du jour de la panne. Un site non reconnu dans la liste n'a pas de
+  chiffre.
+- Licence BY-ASK : citer « OFSP, Chiffres-clés des hôpitaux suisses 2023 ». Un usage
+  commercial demande l'autorisation de l'OFSP.
 
 ## Eau
 

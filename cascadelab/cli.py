@@ -385,6 +385,10 @@ def simulate(
             f"\nPersonnes touchées (espérance, OFS STATPOP) : {people['min']:,.0f} à "
             f"{people['max']:,.0f} (cases de 1 à 3 habitants publiées à 3)".replace(",", "'")
         )
+    if res.patients:
+        from cascadelab.engine.patients import patients_phrase
+
+        typer.echo(patients_phrase(res.patients))
     if impact.risk_paths:
         typer.echo(
             "\nChemins les plus risqués (risque cumulé, Kotzanikolaou 2013, Stergiopoulos 2016) :"

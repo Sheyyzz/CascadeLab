@@ -57,7 +57,7 @@ Correspondance avec le projet :
 | T · Type of incident | Type d'incident | panne, événement local (cause commune) ou cyberattaque du lab |
 | H · Hazards | Dangers (cascade) | sites touchés par type, délais, liens activés, remise en service |
 | A · Access | Accès | arrêts de transport touchés ; itinéraires non simulés |
-| N · Number of casualties | Personnes touchées | habitants touchés (OFS STATPOP), pas des victimes |
+| N · Number of casualties | Personnes touchées | habitants touchés (OFS STATPOP), pas des victimes ; puis patients hospitalisés touchés (OFSP), exacts ou « au plus » |
 | E · Emergency services | Services de secours et de santé | hôpitaux, cliniques, police, pompiers, ambulances touchés |
 
 ## 2. Résumé par le LLM

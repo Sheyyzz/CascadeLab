@@ -4,17 +4,28 @@ Ce n'est pas une source de sites (elle n'a pas de coordonnées) : c'est une list
 référence qui sert à **vérifier** les sites OSM tagués hôpital
 (`cascadelab/pipeline/clean/verif_hopitaux.py`).
 
+Elle donne aussi, par établissement, le nombre de lits et les journées de soins,
+d'où le nombre moyen de patients hospitalisés présents (`HospitalSite.patients`).
+
 Publication annuelle de l'OFSP sur opendata.swiss (un jeu par année,
-`kennzahlen-der-schweizer-spitaler-<année>`). Le jeu le plus récent est trouvé par
-l'API CKAN d'opendata.swiss : aucune année n'est codée en dur. Licence « BY-ASK »
+`kennzahlen-der-schweizer-spitaler-<année>`). On prend le jeu le plus récent **qui
+publie les journées de soins**, trouvé par l'API CKAN d'opendata.swiss : aucune année
+n'est codée en dur. L'édition 2024 ne les publie pas (passage au relevé SpiGes, voir
+la description de l'OFSP, p. 3) : on prend alors l'édition 2023, pour les lits, les
+journées et la liste des sites (une seule édition, pour que les chiffres concordent).
+Si aucune édition ne les publie, on garde la plus récente, sans patients. Licence « BY-ASK »
 (usage commercial sur autorisation) ; le fichier autorise la reproduction partielle
 avec mention de la source. Voir docs/sources.md.
 
 Feuilles lues dans le fichier XLSX (noms suffixés par l'année, reconnus par leurs
 colonnes) :
-- établissements : une ligne par établissement, colonne `Typ` = typologie des
-  hôpitaux de l'OFS (version 5.3, 2022) ;
-- sites (`Standorte_…`) : une ligne par site géographique, avec son adresse ;
+- établissements : une ligne par établissement (entité juridique, parfois sur
+  plusieurs sites), colonne `Typ` = typologie des hôpitaux de l'OFS (version 5.3,
+  2022), lits `BettenStatA/P/R/B` et journées de soins (`PflegetageT` en 2024,
+  `PtageStatMST` en 2023) ; un fichier peut avoir deux années : on lit la plus
+  récente ;
+- sites (`Standorte_…`) : une ligne par site géographique, avec son adresse et ses
+  prestations (`LA_Standort` : « Amb » ambulatoire, « Stat » hospitalisation) ;
 - `Typologie` : libellés des codes K111 … K235.
 
 Comme le jeu OFEN, le fichier est national : téléchargé une fois dans
@@ -23,6 +34,7 @@ Comme le jeu OFEN, le fichier est national : téléchargé une fois dans
 
 from __future__ import annotations
 
+import calendar
 import json
 import logging
 import urllib.parse
@@ -47,6 +59,11 @@ DEFAULTS: dict[str, Any] = {
 
 ESTABLISHMENT_COLS = {"Inst", "Adr", "Ort", "Typ"}
 SITE_COLS = {"Inst", "Standort", "Adr_Standort", "Ort_Standort"}
+# Journées de soins (traitement hospitalier, sans jour de sortie), tous types
+# d'activité : nom de la colonne selon l'édition
+PATIENT_DAYS_COLS = ("PflegetageT", "PtageStatMST")
+# Lits par type d'activité : soins aigus, psychiatrie, réadaptation, maisons de naissance
+BEDS_COLS = ("BettenStatA", "BettenStatP", "BettenStatR", "BettenStatB")
 
 
 @dataclass(frozen=True)
@@ -61,6 +78,30 @@ class HospitalSite:
     type_code: str  # typologie OFS, ex. « K111 »
     type_label: str
     year: int | None
+    # Chiffres de l'établissement entier (OFSP), None si non publiés
+    beds: float | None = None  # lits (moyenne des lits exploités sur l'année)
+    patients: float | None = None  # patients présents en moyenne : journées ÷ jours
+    # Sites où l'établissement hospitalise (« Stat »), et si ce site-ci en fait partie
+    # (None : prestations du site non publiées)
+    inpatient_sites: int = 0
+    inpatient: bool | None = None
+
+    def patients_here(self) -> tuple[float, bool] | None:
+        """Patients présents en moyenne sur ce site : (nombre, exact).
+
+        Aucune répartition entre sites (choix du 12 déc. 2026) :
+        - seul site d'hospitalisation de l'établissement → tous ses patients, exact ;
+        - site publié sans hospitalisation (« Amb ») → 0, exact ;
+        - sinon (un des sites d'hospitalisation, ou prestations non publiées) →
+          au plus les patients de l'établissement entier.
+        """
+        if self.patients is None:
+            return None
+        if self.inpatient is True and self.inpatient_sites == 1:
+            return self.patients, True
+        if self.inpatient is False:
+            return 0.0, True
+        return self.patients, False
 
 
 def is_general_hospital(type_code: str) -> bool:
@@ -79,8 +120,8 @@ def _title_fr(resource: dict[str, Any]) -> str:
     return (t.get("fr") or "") if isinstance(t, dict) else str(t)
 
 
-def latest_dataset(packages: list[dict[str, Any]], prefix: str) -> dict[str, Any]:
-    """Jeu le plus récent : année la plus grande à la fin du nom du jeu.
+def datasets_newest_first(packages: list[dict[str, Any]], prefix: str) -> list[dict[str, Any]]:
+    """Jeux « <prefix><année> », du plus récent au plus ancien.
 
     Les premiers jeux couvrent deux années (« …-20082009 ») : on lit les 4 derniers
     chiffres, sinon « 20082009 » passerait devant « 2024 ».
@@ -92,7 +133,12 @@ def latest_dataset(packages: list[dict[str, Any]], prefix: str) -> dict[str, Any
             years[int(suffix[-4:])] = p
     if not years:
         raise ValueError(f"Aucun jeu « {prefix}<année> » trouvé sur opendata.swiss")
-    return years[max(years)]
+    return [years[y] for y in sorted(years, reverse=True)]
+
+
+def latest_dataset(packages: list[dict[str, Any]], prefix: str) -> dict[str, Any]:
+    """Jeu le plus récent : année la plus grande à la fin du nom du jeu."""
+    return datasets_newest_first(packages, prefix)[0]
 
 
 def data_resource_url(package: dict[str, Any], title_fr: str) -> str:
@@ -111,29 +157,53 @@ class OfspHospitals:
     def path(self, shared_dir: Path) -> Path:
         return shared_dir / self.name / self.settings["file"]
 
-    def find_url(self) -> str:
+    def find_urls(self) -> list[tuple[str, str]]:
+        """(nom du jeu, URL du fichier de données), du plus récent au plus ancien."""
         s = self.settings
         query = urllib.parse.urlencode(
             {"fq": f"organization:{s['organization']}", "q": s["dataset_prefix"], "rows": 100}
         )
         data = _get_json(f"{s['ckan_api']}?{query}", s["user_agent"], s["timeout_s"])
-        package = latest_dataset(data["result"]["results"], s["dataset_prefix"])
-        log.info("OFSP : jeu le plus récent = %s", package["name"])
-        return data_resource_url(package, s["resource_title_fr"])
+        out = []
+        for package in datasets_newest_first(data["result"]["results"], s["dataset_prefix"]):
+            try:
+                out.append((package["name"], data_resource_url(package, s["resource_title_fr"])))
+            except ValueError:
+                continue
+        return out
 
-    def fetch(self, shared_dir: Path) -> Path:
-        dest = self.path(shared_dir)
-        if dest.exists() and not self.settings["refresh"]:
-            log.info("OFSP : fichier déjà présent (%s), pas de téléchargement", dest)
-            return dest
-        url = self.find_url()
-        dest.parent.mkdir(parents=True, exist_ok=True)
+    def _download(self, url: str) -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": self.settings["user_agent"]})
         with urllib.request.urlopen(req, timeout=self.settings["timeout_s"]) as resp:
             data = resp.read()
         if data[:4] != b"PK\x03\x04":
             raise ValueError("Réponse inattendue de l'OFSP (pas un fichier XLSX)")
-        dest.write_bytes(data)
+        return data
+
+    def fetch(self, shared_dir: Path) -> Path:
+        """Télécharge le jeu le plus récent qui publie les journées de soins.
+
+        Un fichier déjà présent est gardé s'il les publie (sinon, ancien
+        téléchargement de l'édition 2024 : on cherche une édition qui les publie).
+        """
+        dest = self.path(shared_dir)
+        if dest.exists() and not self.settings["refresh"] and has_patient_days(dest):
+            log.info("OFSP : fichier déjà présent (%s), pas de téléchargement", dest)
+            return dest
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        newest: bytes | None = None
+        for name, url in self.find_urls():
+            data = self._download(url)
+            newest = newest or data
+            dest.write_bytes(data)
+            if has_patient_days(dest):
+                log.info("OFSP : jeu le plus récent avec les journées de soins = %s", name)
+                return dest
+            log.info("OFSP : %s ne publie pas les journées de soins, édition précédente", name)
+        if newest is None:
+            raise ValueError("Aucun fichier de données OFSP trouvé sur opendata.swiss")
+        log.warning("OFSP : aucune édition ne publie les journées de soins (patients non comptés)")
+        dest.write_bytes(newest)
         return dest
 
     def load(self, shared_dir: Path) -> list[HospitalSite]:
@@ -153,8 +223,22 @@ def _clean(v: Any) -> str:
     return " ".join(str(v).split())
 
 
-def read_sites(path: Path) -> list[HospitalSite]:
-    """Sites de la liste OFSP, avec le type OFS de leur établissement."""
+def _num(v: Any) -> float | None:
+    """Nombre d'une cellule (« 870 », 870.0) ; vide ou texte = None."""
+    if isinstance(v, int | float):
+        return float(v)
+    try:
+        return float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _year(rows: list[dict[str, Any]]) -> int:
+    return next((int(y) for r in rows if isinstance(y := r.get("JAHR"), int | float)), 0)
+
+
+def _sheets(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
+    """(établissements de l'année la plus récente du fichier, sites, libellés des types)."""
     import openpyxl
 
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
@@ -167,7 +251,9 @@ def read_sites(path: Path) -> list[HospitalSite]:
         if SITE_COLS <= cols:
             sites = rows
         elif ESTABLISHMENT_COLS <= cols:
-            establishments = rows
+            # l'édition 2023 a deux feuilles (2022 et 2023) : on garde la plus récente
+            if _year(rows) >= _year(establishments):
+                establishments = rows
         elif ws.title.lower().startswith("typolog"):
             for row in ws.iter_rows(values_only=True):
                 if row and isinstance(row[0], str) and row[0].startswith("K") and len(row) > 2:
@@ -175,6 +261,43 @@ def read_sites(path: Path) -> list[HospitalSite]:
     wb.close()
     if not establishments:
         raise ValueError(f"{path} : feuille des établissements introuvable")
+    return establishments, sites, labels
+
+
+def patient_days(e: dict[str, Any]) -> float | None:
+    return next((d for c in PATIENT_DAYS_COLS if (d := _num(e.get(c))) is not None), None)
+
+
+def has_patient_days(path: Path) -> bool:
+    """Le fichier publie-t-il les journées de soins (au moins un établissement) ?"""
+    try:
+        establishments, _, _ = _sheets(path)
+    except (ValueError, OSError, KeyError):
+        return False
+    return any(patient_days(e) is not None for e in establishments)
+
+
+def mean_patients(e: dict[str, Any]) -> float | None:
+    """Patients présents en moyenne = journées de soins ÷ jours de l'année.
+
+    Même calcul que l'OFSP pour les lits (journées-lits ÷ 365, 366 les années
+    bissextiles : description des chiffres-clés 2024, BettenStat). Journées sans
+    jour de sortie ni traitements de longue durée (définition de l'OFSP).
+    """
+    days, year = patient_days(e), e.get("JAHR")
+    if days is None or not isinstance(year, int | float):
+        return None
+    return days / (366 if calendar.isleap(int(year)) else 365)
+
+
+def beds(e: dict[str, Any]) -> float | None:
+    vals = [v for c in BEDS_COLS if (v := _num(e.get(c))) is not None]
+    return sum(vals) if vals else None
+
+
+def read_sites(path: Path) -> list[HospitalSite]:
+    """Sites de la liste OFSP, avec le type OFS et les chiffres de leur établissement."""
+    establishments, sites, labels = _sheets(path)
 
     def key(r: dict[str, Any]) -> tuple[str, str, str]:
         return _clean(r.get("Inst")), _clean(r.get("Adr")), _clean(r.get("Ort"))
@@ -183,7 +306,23 @@ def read_sites(path: Path) -> list[HospitalSite]:
     out: list[HospitalSite] = []
     listed: set[tuple[str, str, str]] = set()
 
-    def site(e: dict[str, Any], name: Any, adr: Any, ort: Any, canton: Any) -> HospitalSite:
+    def inpatient(s: dict[str, Any]) -> bool | None:
+        la = _clean(s.get("LA_Standort"))
+        return ("Stat" in la) if la else None
+
+    n_inpatient: dict[tuple[str, str, str], int] = {}
+    for s in sites:
+        n_inpatient[key(s)] = n_inpatient.get(key(s), 0) + (inpatient(s) is True)
+
+    def site(
+        e: dict[str, Any],
+        name: Any,
+        adr: Any,
+        ort: Any,
+        canton: Any,
+        hosp: bool | None,
+        n_hosp: int,
+    ) -> HospitalSite:
         code = _clean(e.get("Typ"))
         year = e.get("JAHR")
         return HospitalSite(
@@ -195,6 +334,10 @@ def read_sites(path: Path) -> list[HospitalSite]:
             type_code=code,
             type_label=labels.get(code, ""),
             year=int(year) if isinstance(year, int | float) else None,
+            beds=beds(e),
+            patients=mean_patients(e),
+            inpatient_sites=n_hosp,
+            inpatient=hosp,
         )
 
     for s in sites:
@@ -210,10 +353,13 @@ def read_sites(path: Path) -> list[HospitalSite]:
                 s.get("Adr_Standort"),
                 s.get("Ort_Standort"),
                 s.get("KT_Standort"),
+                inpatient(s),
+                n_inpatient[key(s)],
             )
         )
-    # Un établissement sans ligne de site : son adresse est celle de son unique site
+    # Un établissement sans ligne de site : son adresse est celle de son unique site,
+    # qui accueille donc tous ses patients
     for k, e in by_key.items():
         if k not in listed:
-            out.append(site(e, e.get("Inst"), e.get("Adr"), e.get("Ort"), e.get("KT")))
+            out.append(site(e, e.get("Inst"), e.get("Adr"), e.get("Ort"), e.get("KT"), True, 1))
     return out
