@@ -288,8 +288,19 @@ def test_repli_refuse_par_la_route_ou_sans_seuil():
 
 def test_regles_sante_et_secours_du_projet_ont_un_repli():
     ids = {r["id"] for r in load_dependency_rules() if r.get("repli")}
-    assert {"hopital-depend-poste-ht", "clinique-depend-poste-proche"} <= ids
-    assert "secours-depend-poste-proche" in ids
+    assert {"clinique-depend-poste-proche", "secours-depend-poste-proche"} <= ids
+
+
+def test_hopital_relie_aux_deux_postes_ht_les_plus_proches_sans_seuil():
+    """Ex. Berne, Bümpliz : aucun poste > 36 kV sous 3 km, le N-1 est gardé."""
+    rule = next(r for r in load_dependency_rules() if r["id"] == "hopital-depend-poste-ht")
+    assert rule["max_distance_m"] is None and rule["n_links"] == 2 and not rule.get("repli")
+    p1 = Node("ofen/1", Layer.ENERGIE, "substation", 6.70, LAT, attrs={"tension": "> 36 kV"})
+    p2 = Node("ofen/2", Layer.ENERGIE, "substation", 6.80, LAT, attrs={"tension": "> 36 kV"})
+    p3 = Node("ofen/3", Layer.ENERGIE, "substation", 6.90, LAT, attrs={"tension": "> 36 kV"})
+    links, _ = apply_rule(rule, [p1, p2, p3, hopital("h", 6.60)])  # ~7,6 et ~15 km
+    assert [lk.dependency.source for lk in links] == ["ofen/1", "ofen/2"]
+    assert all(not lk.repli and lk.dependency.min_sources == 1 for lk in links)
 
 
 def test_poste_osm_haute_tension_hors_regle_poste_quartier():
