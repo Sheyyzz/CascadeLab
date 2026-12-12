@@ -106,11 +106,28 @@ Lecture dans le pipeline (`cascadelab/pipeline/sources/ofen.py`) :
   précision de l'ordre du mètre). Testé sur l'exemple de contrôle du document.
 - Le jeu est national : téléchargé une fois dans `data/raw/_commun/ofen/`, puis
   découpé autour de la zone. Rien n'est propre à Lausanne.
-- **Même poste dans OFEN et OSM** : les noms diffèrent, donc un nœud OSM est
-  reconnu comme le même poste quand sa position tombe dans le contour officiel du
-  poste (test du point dans le polygone, Shimrat 1962). On garde le nœud OFEN.
-  Sans contour publié, les deux nœuds restent : `cascadelab fetch` affiche combien
-  de postes OFEN sont dans ce cas. Aucun seuil de distance n'est inventé pour combler ce manque.
+- **Même poste dans OFEN et OSM** : les noms diffèrent, donc on compare les
+  géométries (test du point dans le polygone, Shimrat 1962), dans les deux sens :
+  le nœud OSM tombe dans le contour officiel du poste (`station_surface`), ou le
+  point officiel (`station_point`) tombe dans le contour OSM du poste (surface
+  `power=substation`, demandée à Overpass avec `out geom`). On garde le nœud OFEN.
+  Sans contour d'aucun côté, les deux nœuds restent : `cascadelab fetch` affiche
+  combien de postes sont rapprochés et par quel contour. Aucun seuil de distance n'est
+  inventé pour combler ce manque.
+- **Poste OSM au bout d'une ligne OFEN** : certains postes manquent dans
+  `station_point` alors que leurs lignes y sont. Exemple vérifié le 12 déc. 2026 sur
+  geo.admin (`ch.bfe.elektrische-anlagen_ueber_36`) : l'UW Herti (Zoug) n'a aucun
+  poste OFEN à moins de 1,5 km, mais les câbles 110 kV « L0163/L0164 Altgass – Herti
+  A/B » (Axpo) y aboutissent. Un poste OSM dont le contour contient l'extrémité d'une
+  ligne `ligne_electrique` reçoit donc `tension: "> 36 kV"`, `tension_origine:
+  ligne_ofen` et la tension de la ligne dans `tension_ofen` (fiche : « 110 kV (ligne
+  OFEN raccordée) »). Règle publiée : « Line endpoints that fall within a substation
+  footprint are assigned to that substation » (Britto et al. 2026, *Building Power
+  Grid Models from Open Data*, [arXiv:2605.04289](https://arxiv.org/abs/2605.04289),
+  § 3.3.9). Les auteurs élargissent les contours de ≈ 66 m ; on garde le contour tel
+  quel. Lignes des CFF (`SBB`) ignorées. Limite : la forme de la valeur `tension` des
+  lignes dans le GeoPackage n'a pas été vérifiée depuis le cloud (geo.admin écrit
+  « S110kV ») ; une valeur illisible laisse « > 36 kV » sans tension exacte.
 - Les postes OSM non rapprochés restent dans le graphe (source `osm`) : ce sont
   surtout des postes de quartier, sous 36 kV, que le jeu OFEN ne couvre pas.
 

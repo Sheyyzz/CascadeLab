@@ -509,7 +509,12 @@ function buildFiche(f, links) {
     if (p.voltage) parts.push(`${formatVoltage(p.voltage)} (OSM)`);
     // un poste OSM marqué > 36 kV (tags voltage ou substation=transmission) n'est pas
     // dans le jeu OFEN : sa tension OSM suffit
-    if (p.tension && p.source === "osm") {
+    if (p.tension_origine === "ligne_ofen") {
+      // poste OSM dont le contour contient l'extrémité d'une ligne OFEN > 36 kV
+      // (cascadelab/pipeline/clean/conflate.py)
+      const v = p.tension_ofen ? formatVoltage(p.tension_ofen) : p.tension;
+      parts.push(`${v} (ligne OFEN raccordée)`);
+    } else if (p.tension && p.source === "osm") {
       if (!p.voltage) parts.push(`${p.tension} (OSM, substation=transmission)`);
     } else if (p.tension) parts.push(`${p.tension} (OFEN)`);
     add("Tension", parts.join(" · ") || "non publiée dans les données");

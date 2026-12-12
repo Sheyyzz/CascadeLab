@@ -26,8 +26,9 @@ eau:
   water_reservoir: ["man_made=reservoir_covered", "man_made=water_tower"]
 
 # Types de sites dont on demande aussi le contour (surface OSM) : il sert à reconnaître
-# le site dans une liste officielle (hôpitaux : liste OFSP, voir docs/sources.md).
-outline_kinds: [hospital]
+# le site dans une liste officielle (hôpitaux : liste OFSP ; postes : postes et lignes
+# de l'OFEN, voir cascadelab/pipeline/clean/conflate.py et docs/sources.md).
+outline_kinds: [hospital, substation]
 
 # Tags OSM conservés dans les attributs des nœuds (le reste est ignoré)
 keep_tags:

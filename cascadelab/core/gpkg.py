@@ -2,8 +2,8 @@
 
 Un GeoPackage est une base SQLite (norme OGC 12-128r18). Chaque géométrie est
 stockée en binaire : un en-tête GeoPackage suivi d'une géométrie WKB
-(norme OGC 06-103r4, Simple Features). On lit ici les points et les polygones,
-qui suffisent pour les postes électriques.
+(norme OGC 06-103r4, Simple Features). On lit ici les points, les lignes et les
+polygones : postes électriques et lignes > 36 kV.
 
 - OGC GeoPackage Encoding Standard 1.3, § 2.1.3 « Geometry encoding » :
   https://www.geopackage.org/spec131/#gpb_format
@@ -76,11 +76,13 @@ def _read(r: _Reader) -> tuple[str, Any]:
     base, dims = _type_and_dims(r.uint())
     if base == 1:
         return "Point", r.point(dims)
+    if base == 2:
+        return "LineString", [r.point(dims) for _ in range(r.uint())]
     if base == 3:
         return "Polygon", [[r.point(dims) for _ in range(r.uint())] for _ in range(r.uint())]
-    if base in (4, 6):  # MultiPoint, MultiPolygon
+    if base in (4, 5, 6):  # MultiPoint, MultiLineString, MultiPolygon
         parts = [_read(r)[1] for _ in range(r.uint())]
-        return ("MultiPoint" if base == 4 else "MultiPolygon"), parts
+        return {4: "MultiPoint", 5: "MultiLineString", 6: "MultiPolygon"}[base], parts
     raise ValueError(f"Type de géométrie WKB non pris en charge : {base}")
 
 
