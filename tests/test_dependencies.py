@@ -322,3 +322,22 @@ def test_poste_osm_haute_tension_hors_regle_poste_quartier():
         ("osm:way/329659200", "osm/q")
     ]
     assert report.targets == 1
+
+
+def test_poste_de_traction_n_alimente_aucun_site_civil():
+    """Un poste CFF (16,7 Hz) n'est source d'aucune règle : hôpital, quartier, habitants."""
+    rules = load_dependency_rules()
+    cff = Node(
+        "ofen/cff",
+        Layer.ENERGIE,
+        "substation",
+        6.601,
+        LAT,
+        attrs={"tension": "> 36 kV", "reseau": "traction"},
+    )
+    ht = Node("ofen/1", Layer.ENERGIE, "substation", 6.70, LAT, attrs={"tension": "> 36 kV"})
+    quartier = poste("osm/q", 6.602)
+    ha = Node("ha/1", Layer.POPULATION, "hectare", 6.6015, LAT, attrs={"personnes": 10})
+    links, _ = estimate_dependencies([cff, ht, quartier, hopital("h", 6.60), ha], rules)
+    assert links and all(lk.dependency.source != "ofen/cff" for lk in links)
+    assert all(lk.dependency.target != "ofen/cff" for lk in links)

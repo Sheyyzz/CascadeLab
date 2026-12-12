@@ -38,6 +38,11 @@
 # the case study at hand. » Leurs valeurs (Floride) sont dans leur Table C.3.
 
 rules:
+  # Postes de traction (chemin de fer, 16,7 Hz ou courant continu) : marqués
+  # `reseau: traction` par les sources OFEN et OSM. Ce réseau est séparé du réseau
+  # public 50 Hz : ils n'alimentent aucun site civil, d'où `attrs_not: {reseau:
+  # traction}` dans toutes les règles dont la source est un poste. Ils restent dans
+  # le graphe, sans lien tant qu'aucune règle publiée ne relie gares et traction.
   # Postes de quartier ← postes > 36 kV. Le réseau moyenne tension est « alimenté
   # par les postes de transformation depuis la haute tension » (SiL, conditions de
   # raccordement MT, voir la règle des hôpitaux et docs/liens-automatiques.md). Les
@@ -53,8 +58,8 @@ rules:
   # substation=transmission) reçoit aussi tension "> 36 kV" (sources/osm.py) : il
   # n'est pas un poste de quartier mais une source, même hors du jeu OFEN.
   - id: poste-quartier-depend-poste-ht
-    target: {layer: energie, kind: [substation], attrs_not: {tension: "> 36 kV"}}
-    source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}}
+    target: {layer: energie, kind: [substation], attrs_not: {tension: "> 36 kV", reseau: traction}}
+    source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}, attrs_not: {reseau: traction}}
     link_condition: distance
     max_distance_m: null       # source unique, sans seuil (Mühlhofer et al. 2023)
     n_links: 1
@@ -81,7 +86,7 @@ rules:
   # sans poste > 36 kV proche (Berne, Bümpliz) ne gardait qu'un poste par repli.
   - id: hopital-depend-poste-ht
     target: {layer: sante_secours, kind: [hospital]}
-    source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}}
+    source: {layer: energie, kind: [substation], attrs: {tension: "> 36 kV"}, attrs_not: {reseau: traction}}
     link_condition: distance
     max_distance_m: null       # sans seuil : les 2 plus proches (Mühlhofer et al. 2023)
     n_links: 2
@@ -97,7 +102,7 @@ rules:
   # ne justifie un double raccordement. Variante de comparaison : n_links: 2 (N-1).
   - id: clinique-depend-poste-proche
     target: {layer: sante_secours, kind: [clinic]}
-    source: {layer: energie, kind: [substation]}
+    source: {layer: energie, kind: [substation], attrs_not: {reseau: traction}}
     link_condition: distance
     max_distance_m: 3000
     repli: true                # rien à moins de 3 km : le poste le plus proche
@@ -111,7 +116,7 @@ rules:
 
   - id: secours-depend-poste-proche
     target: {layer: sante_secours, kind: [fire_station, police, ambulance_station]}
-    source: {layer: energie, kind: [substation]}
+    source: {layer: energie, kind: [substation], attrs_not: {reseau: traction}}
     link_condition: distance
     max_distance_m: 3000
     repli: true                # rien à moins de 3 km : le poste le plus proche
@@ -136,7 +141,7 @@ rules:
   # réservoir dépend directement de l'électricité.
   - id: pompage-depend-poste-proche
     target: {layer: eau, kind: [water_pumping, water_treatment]}
-    source: {layer: energie, kind: [substation]}
+    source: {layer: energie, kind: [substation], attrs_not: {reseau: traction}}
     link_condition: distance
     max_distance_m: null       # aucun seuil publié pour l'eau
     n_links: 1
@@ -156,7 +161,7 @@ rules:
   # sources comptées une à une, θ = 1, comme pour les cliniques.
   - id: antenne-depend-poste-proche
     target: {layer: telecoms, kind: [antenna]}
-    source: {layer: energie, kind: [substation]}
+    source: {layer: energie, kind: [substation], attrs_not: {reseau: traction}}
     link_condition: distance
     max_distance_m: null       # Mühlhofer et al. 2023, Table C.3, dép. 1 : pas de seuil
     n_links: 1
@@ -243,7 +248,7 @@ rules:
   # faible : les postes de quartier (dernier niveau) ne sont pas publics.
   - id: population-depend-poste-proche
     target: {layer: population, kind: [hectare]}
-    source: {layer: energie, kind: [substation]}
+    source: {layer: energie, kind: [substation], attrs_not: {reseau: traction}}
     link_condition: distance
     max_distance_m: null       # pas de seuil : la source la plus proche
     n_links: 1

@@ -75,9 +75,10 @@ def make_gpkg(path: Path) -> Path:
                 blob = _gp(_wkb_point(x, y))
             else:
                 blob = _gp(_wkb_square(x, y, 40)) if has_surface else None
+            owner = "SBB" if sid == "B" else "SI test"
             con.execute(
-                f"insert into {table} values (?, ?, ?, ?, ?, 'SI test', 'precise', ?)",
-                (i, blob, i, sid, name, kind),
+                f"insert into {table} values (?, ?, ?, ?, ?, ?, 'precise', ?)",
+                (i, blob, i, sid, name, owner, kind),
             )
     con.commit()
     con.close()
@@ -184,3 +185,10 @@ def test_dedoublonnage_ne_melange_pas_les_sources():
     ofen = Node("ofen/X", Layer.ENERGIE, "substation", LON0, LAT0, None, "ofen")
     osm = Node("osm/node/9", Layer.ENERGIE, "substation", LON0, LAT0 + 0.0003, "Poste", "osm")
     assert len(deduplicate([ofen, osm])) == 2
+
+
+def test_postes_cff_marques_traction(req):
+    """Postes « SBB » de l'OFEN : courant de traction 16,7 Hz, gardés mais marqués."""
+    nodes = {n.name: n for n in OfenSource().parse(req)}
+    assert nodes["UW Sans contour"].attrs["reseau"] == "traction"
+    assert "reseau" not in nodes["UW Bugnon"].attrs

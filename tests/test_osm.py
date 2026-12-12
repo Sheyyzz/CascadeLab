@@ -21,6 +21,7 @@ from cascadelab.pipeline.sources.osm import (
     haute_tension,
     load_tag_config,
     parse_elements,
+    traction,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "osm"
@@ -274,3 +275,32 @@ def test_parse_marque_les_postes_osm_haute_tension():
     nodes = {n.id: n for n in parse_elements(data, Layer.ENERGIE, kinds, ["voltage"])}
     assert nodes["osm:way/1"].attrs["tension"] == "> 36 kV"
     assert "tension" not in nodes["osm:node/2"].attrs
+
+
+def test_poste_de_traction_par_ses_tags():
+    """Chemin de fer (16,7 Hz CFF, continu des trams) : hors réseau public 50 Hz."""
+    assert traction({"substation": "traction"})
+    assert traction({"frequency": "16.7"})
+    assert traction({"frequency": "0"})  # courant continu
+    assert not traction({"frequency": "50"})
+    assert not traction({"frequency": "50;16.7"})  # poste mixte : garde le 50 Hz
+    assert not traction({"voltage": "132000"})
+    assert not traction({"operator": "SBB"})  # l'exploitant ne compte pas
+    assert not traction({})
+
+
+def test_parse_garde_les_postes_de_traction_marques():
+    data = {
+        "elements": [
+            {
+                "type": "node",
+                "id": 1,
+                "lat": 46.9,
+                "lon": 7.4,
+                "tags": {"power": "substation", "frequency": "16.7", "voltage": "132000"},
+            }
+        ]
+    }
+    kinds = {"substation": ["power=substation"]}
+    (node,) = parse_elements(data, Layer.ENERGIE, kinds, [])
+    assert node.attrs["reseau"] == "traction"

@@ -85,6 +85,14 @@ Limites :
 - Types de postes (`type_de_station`, décembre 2026) : `sousStation` 606,
   `stationTransformatrice` 273, `stationAeroSouterraine` 7, `centraleElectrique` 5,
   `stationDeCouplage` 2. Seuls les deux premiers deviennent des postes (`substation`).
+- Postes de traction : le GeoPackage n'a pas de champ « réseau » pour les postes. La
+  même couche sur geo.admin (`ch.bfe.elektrische-anlagen_ueber_36`, API `find`,
+  décembre 2026) en a un, `stromnetztyp` : ses 111 postes « Bahnstrom » (courant de
+  traction 16,7 Hz) ont tous le propriétaire `SBB`, et aucun poste `SBB` n'est en
+  « Allgemeinstrom » (réseau public 50 Hz). Les postes dont le `proprietaire` est
+  `SBB` reçoivent donc `reseau: traction` : gardés dans le graphe (futurs liens avec
+  les gares), exclus des règles des sites civils. Côté OSM : `substation=traction`, ou
+  `frequency` renseigné sans 50.
 - 192 des 606 sous-stations ont une position `imprecise`.
 - Les 18 sous-stations des SI Lausanne n'ont pas de nom (`designation` vide).
 - Le contour du poste (`station_surface`) manque pour une partie des postes.
