@@ -2321,7 +2321,9 @@ async function main() {
         type: "heatmap",
         source: "population",
         filter: ["in", ["get", "id"], ["literal", []]],
-        layout: { visibility: hiddenKeys.has("population") ? "none" : "visible" },
+        // masqué tant qu'il est vide : une carte de chaleur coûte une passe de rendu
+        // sur tout l'écran même sans aucun point
+        layout: { visibility: "none" },
         paint: paint(ramp("171, 229, 167"), 0.8),
       });
       // hectares mis en avant (chronologie, fiche d'un poste)
@@ -2330,6 +2332,7 @@ async function main() {
         type: "heatmap",
         source: "population",
         filter: ["in", ["get", "id"], ["literal", []]],
+        layout: { visibility: "none" },
         paint: paint(GRAPHITE, 0.2),
       });
     }
@@ -2443,9 +2446,10 @@ async function main() {
   const majChaleur = () => {
     if (!map.getLayer("population")) return;
     const cachee = hiddenKeys.has("population") || (is3d && buildingsOn && !!SIM);
-    for (const id of ["population", "population-retour"])
-      map.setLayoutProperty(id, "visibility", cachee ? "none" : "visible");
+    map.setLayoutProperty("population", "visibility", cachee ? "none" : "visible");
+    map.setLayoutProperty("population-retour", "visibility", cachee || !nRevenus ? "none" : "visible");
   };
+  let nRevenus = 0; // hectares de population-retour (visite guidée)
   $("vue-2d").addEventListener("click", () => set3d(false));
   $("vue-3d").addEventListener("click", () => set3d(true));
   $("boussole").addEventListener("click", () => map.easeTo({ bearing: 0 }));
@@ -2461,8 +2465,9 @@ async function main() {
   // Mises en avant : hectares de population (jusqu'au prochain clic sur la carte) et lien
   let cells = [];
   const setCellFilter = (ids) => {
-    if (map.getLayer("population-surligne"))
-      map.setFilter("population-surligne", ["in", ["get", "id"], ["literal", ids]]);
+    if (!map.getLayer("population-surligne")) return;
+    map.setFilter("population-surligne", ["in", ["get", "id"], ["literal", ids]]);
+    map.setLayoutProperty("population-surligne", "visibility", ids.length ? "visible" : "none");
   };
   const setLinkHighlight = (lid) => {
     if (map.getLayer("lien-surligne")) map.setFilter("lien-surligne", ["in", ["get", "lid"], ["literal", lid ? [lid] : []]]);
@@ -2626,8 +2631,11 @@ async function main() {
     // population : la nappe ambre suit VISITE_BAS (via afterTime), la verte montre les
     // hectares déjà revenus pendant la visite
     const revenus = VISITE_BAS ? [...cumul].filter(([id, x]) => x === "retour" && hectareOf.has(id)).map(([id]) => id) : [];
-    if (map.getLayer("population-retour"))
+    if (map.getLayer("population-retour")) {
       map.setFilter("population-retour", ["in", ["get", "id"], ["literal", revenus]]);
+      nRevenus = revenus.length;
+      majChaleur();
+    }
   };
   function select(f) {
     selected?.classList.remove("selected");
@@ -2724,8 +2732,47 @@ async function main() {
     const m = { f, key: siteKey(f), rank: labelRank(f.properties.kind), root, pin, label };
     markers.push(m);
     markerOf.set(f.properties.id, m);
-    new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(f.geometry.coordinates).addTo(map);
+    m.marker = new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat(f.geometry.coordinates);
+    m.surCarte = false;
   }
+  // Seuls les repères affichés et proches de l'écran sont attachés à la carte : MapLibre
+  // replace chaque repère attaché à chaque image, même caché (display: none). Marge d'un
+  // demi-écran autour de la vue ; mise à jour pendant le mouvement (toutes les 200 ms)
+  // et à la fin. Le site sélectionné reste toujours attaché.
+  function syncMarkers() {
+    const { clientWidth: w, clientHeight: h } = map.getContainer();
+    const mx = w / 2, my = h / 2;
+    let ajoutes = 0;
+    for (const m of markers) {
+      let garder = !m.root.classList.contains("hidden");
+      if (garder && m.pin !== selected) {
+        const p = map.project(m.f.geometry.coordinates);
+        garder = p.x > -mx && p.x < w + mx && p.y > -my && p.y < h + my;
+      }
+      if (garder === m.surCarte) continue;
+      m.surCarte = garder;
+      if (garder) {
+        // étiquette cachée jusqu'au prochain placement sans chevauchement (fin du mouvement)
+        if (m.pin !== selected) m.label.classList.add("off");
+        m.marker.addTo(map);
+        ajoutes++;
+      } else m.marker.remove();
+    }
+    return ajoutes;
+  }
+  let syncAttente = null;
+  map.on("move", () => {
+    syncAttente ??= setTimeout(() => {
+      syncAttente = null;
+      syncMarkers();
+    }, 200);
+  });
+  map.on("moveend", () => {
+    clearTimeout(syncAttente);
+    syncAttente = null;
+    if (syncMarkers()) placeLabels();
+  });
+  syncMarkers();
 
   // Antennes : source GeoJSON regroupée par MapLibre ; un repère HTML par groupe ou par
   // antenne seule, recalculé quand la carte bouge (exemple « HTML clusters » de MapLibre).
@@ -2817,7 +2864,7 @@ async function main() {
   // forçait le navigateur à recalculer la page des milliers de fois après chaque zoom.
   // Les collisions sont cherchées dans une grille de cases de 100 px, pas contre tout.
   function placeLabels() {
-    const visible = markers.filter((m) => !m.root.classList.contains("hidden"));
+    const visible = markers.filter((m) => m.surCarte && !m.root.classList.contains("hidden"));
     const boxes = new Map(visible.map((m) => [m, { pin: m.pin.getBoundingClientRect(), label: m.label.getBoundingClientRect() }]));
     const CASE = 100;
     const grid = new Map();
@@ -2844,16 +2891,17 @@ async function main() {
   }
   map.on("zoomend", placeLabels);
   // Variante D (Figma « Repères · variantes sans flou ») : pendant un déplacement ou un
-  // zoom, les halos perdent leur flou d'arrière-plan (voir .carte-bouge dans style.css) ;
+  // zoom, les halos et les panneaux perdent leur flou d'arrière-plan (voir .carte-bouge
+  // dans style.css) ;
   // retour au flou 150 ms après la fin, pour ne pas basculer entre deux crans de molette.
   let finMouvement = null;
   map.on("movestart", () => {
     clearTimeout(finMouvement);
-    map.getContainer().classList.add("carte-bouge");
+    document.body.classList.add("carte-bouge");
   });
   map.on("moveend", () => {
     clearTimeout(finMouvement);
-    finMouvement = setTimeout(() => map.getContainer().classList.remove("carte-bouge"), 150);
+    finMouvement = setTimeout(() => document.body.classList.remove("carte-bouge"), 150);
   });
   map.once("idle", placeLabels);
 
@@ -3093,6 +3141,7 @@ async function main() {
       map.getSource("groupes").setData(groupedData());
     }
     if (!on && markers.some((m) => m.pin === selected && keys.includes(m.key))) closeSel();
+    syncMarkers();
     placeLabels();
   };
 }
