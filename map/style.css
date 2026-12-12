@@ -212,12 +212,10 @@ body:not(.gauche-ouverte) .col-left, body:not(.droite-ouverte) .col-right { disp
 .carte-bouge .pin .halo {
   -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(248, 250, 251, 0.88);
 }
-.carte-bouge .pin.crise .halo, .carte-bouge .pin.panne .halo {
-  background: linear-gradient(rgba(215, 162, 82, 0.35), rgba(215, 162, 82, 0.35)), rgba(248, 250, 251, 0.85);
-}
-.carte-bouge .pin.reparation .halo {
-  background: linear-gradient(rgba(162, 194, 231, 0.35), rgba(162, 194, 231, 0.35)), rgba(248, 250, 251, 0.85);
-}
+/* halos colorés : teinte à l'arrêt (35 % de couleur sur la carte floutée, gris clair
+   ≈ #E5EAEE) rendue en opaque, sinon ils pâlissent et clignotent en blanc à l'arrêt */
+.carte-bouge .pin.crise .halo, .carte-bouge .pin.panne .halo { background: rgb(224, 209, 183); }
+.carte-bouge .pin.reparation .halo { background: rgb(206, 220, 236); }
 .pin-label.off { visibility: hidden; }
 .site:hover .pin-label.off { visibility: visible; }
 .map-far .pin-label { display: none; }
