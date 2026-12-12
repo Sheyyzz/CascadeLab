@@ -134,3 +134,12 @@ def test_overpass_html_puis_serveur_de_secours(monkeypatch):
     assert osm._post_any(["https://a", "https://b"], "q", "ua", 1, 0) == b'{"elements": []}'
     with pytest.raises(ValueError, match="autre chose que du JSON"):
         osm._post_any(["https://a"], "q", "ua", 1, 0)
+
+
+def test_dossier_de_donnees_sans_accent():
+    from cascadelab.core.config import load_city
+    from cascadelab.pipeline.run import city_slug
+
+    # « Genève » affiché, données dans data/processed/geneve/ (la carte cherche ce nom)
+    conf = load_city("geneve")
+    assert conf["name"] == "Genève" and city_slug(conf) == "geneve"

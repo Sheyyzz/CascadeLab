@@ -44,7 +44,11 @@ def load_city(name: str | None = None) -> dict[str, Any]:
         raise FileNotFoundError(
             f"Ville inconnue : {name!r}. Villes disponibles : {', '.join(available_cities())}"
         )
-    return _deep_merge(_read_yaml(CONFIG_DIR / "defaults.yaml"), _read_yaml(path))
+    conf = _deep_merge(_read_yaml(CONFIG_DIR / "defaults.yaml"), _read_yaml(path))
+    # dossier des données = nom du fichier (« geneve »), pas le nom affiché (« Genève ») :
+    # la carte et la ligne de commande désignent la ville par ce nom sans accent
+    conf.setdefault("slug", name)
+    return conf
 
 
 def load_dependency_rules() -> list[dict[str, Any]]:
