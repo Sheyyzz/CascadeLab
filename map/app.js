@@ -513,6 +513,8 @@ function buildFiche(f, links) {
       if (!p.voltage) parts.push(`${p.tension} (OSM, substation=transmission)`);
     } else if (p.tension) parts.push(`${p.tension} (OFEN)`);
     add("Tension", parts.join(" · ") || "non publiée dans les données");
+    // poste du chemin de fer (16,7 Hz ou continu) : n'alimente aucun site civil
+    if (p.reseau === "traction") add("Réseau", "traction ferroviaire, hors réseau public 50 Hz");
   } else if (p.voltage) add("Tension", formatVoltage(p.voltage));
   // Vérification avec la liste officielle de l'OFSP (cascadelab/pipeline/clean/verif_hopitaux.py)
   if (p.ofsp_statut) {

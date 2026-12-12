@@ -220,6 +220,7 @@ OUTLINE_KEY = "_outline"  # attribut interne, retiré avant l'écriture des fich
 # voir ofen.py) : un poste OSM au-dessus est classé comme les postes OFEN.
 SEUIL_HT_V = 36_000
 TENSION_HT = "> 36 kV"
+RESEAU_TRACTION = "traction"  # poste du chemin de fer, hors réseau public 50 Hz
 
 
 def haute_tension(tags: dict[str, Any]) -> bool:
@@ -240,6 +241,28 @@ def haute_tension(tags: dict[str, Any]) -> bool:
         except ValueError:
             continue  # valeur non numérique (« medium », vide…) : ignorée
     return any(v > SEUIL_HT_V for v in volts)
+
+
+def traction(tags: dict[str, Any]) -> bool:
+    """Le poste OSM alimente-t-il un chemin de fer plutôt que le réseau public 50 Hz ?
+
+    - `substation=traction` : poste qui alimente un chemin de fer (wiki OSM,
+      Key:substation ; wiki inaccessible depuis le cloud, non cité mot à mot).
+    - `frequency` renseigné sans 50 Hz : en Suisse 16,7 Hz (réseau CFF), 0 pour le
+      courant continu des trams. Ce réseau est séparé du réseau public : un tel poste
+      n'alimente ni quartier ni hôpital. Il reste dans le graphe, marqué
+      `reseau: traction`, et les règles des sites civils l'excluent.
+    Pas de déduction par le nom ni par l'exploitant.
+    """
+    if tags.get("substation") == "traction":
+        return True
+    freqs = []
+    for v in str(tags.get("frequency") or "").split(";"):
+        try:
+            freqs.append(float(v.strip()))
+        except ValueError:
+            continue
+    return bool(freqs) and 50.0 not in freqs
 
 
 def parse_elements(
@@ -265,6 +288,8 @@ def parse_elements(
         lon, lat = coords
         attrs: dict[str, object] = {k: v for k, v in tags.items() if k in keep}
         attrs["osm_type"] = el["type"]
+        if kind == "substation" and traction(tags):
+            attrs["reseau"] = RESEAU_TRACTION  # exclu des règles des sites civils
         if kind == "substation" and haute_tension(tags):
             attrs["tension"] = TENSION_HT  # même catégorie que les postes OFEN
         shape = shapes.get(f"{el['type']}/{el['id']}")
