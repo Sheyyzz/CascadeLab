@@ -144,14 +144,16 @@ méthode publiée n'a pas été choisie. Un lien de repli est seulement étiquet
     qui transforme porte ses deux tensions, ex. « 132000;16000 »). Seuil = périmètre
     du jeu OFEN (« tension nominale supérieure à 36 kV ») ;
   - ou `substation=transmission` : poste du réseau de transport, en Suisse le réseau
-    220/380 kV de Swissgrid (niveau de réseau 1).
+    220/380 kV de Swissgrid (niveau de réseau 1) ;
+  - ou l'extrémité d'une ligne > 36 kV du jeu OFEN tombe dans son contour OSM
+    (`cascadelab/pipeline/clean/conflate.py`, voir docs/sources.md).
 
   Aucune déduction par le nom (« Unterwerk », « Umspannwerk »…) : un poste sans ces
   tags reste un poste de quartier. Effets : ce poste sort des cibles de
   `poste-quartier-depend-poste-ht` et devient une source, pour les postes de quartier
   comme pour les hôpitaux (même catégorie > 36 kV que l'OFEN). Limite : si un poste
   est à la fois dans l'OFEN et dans OSM sans être fusionné (point OFEN hors du contour
-  OSM), il compte deux fois ; pour un hôpital, la règle N-1 peut alors choisir ces deux
+  OSM, ou poste OSM sans contour), il compte deux fois ; pour un hôpital, la règle N-1 peut alors choisir ces deux
   copies et surestimer la redondance. La fiche de la carte affiche alors la tension OSM
   (« 132 kV (OSM) »), pas « (OFEN) ».
 - Hôpitaux : reliés seulement aux postes > 36 kV du jeu OFEN (sélecteur

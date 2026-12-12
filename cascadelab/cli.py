@@ -101,9 +101,12 @@ def fetch(
     c = report.conflation
     if c.merged or c.without_surface:
         typer.echo(
-            f"Postes OSM rapprochés d'un poste OFEN : {c.merged} · "
+            f"Postes OSM rapprochés d'un poste OFEN : {c.merged} "
+            f"(dont {c.by_osm_outline} par le contour OSM) · "
             f"postes OFEN sans contour publié : {c.without_surface}"
         )
+    if c.by_line_end:
+        typer.echo(f"Postes OSM > 36 kV par une ligne OFEN raccordée : {c.by_line_end}")
     h = report.hospitals
     if h is not None:
         year = f" {h.year}" if h.year else ""

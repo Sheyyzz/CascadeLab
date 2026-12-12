@@ -9,6 +9,10 @@ On en lit les postes (table `station_point`) : ce sont des sites **observés**
 Le contour du poste (table `station_surface`), quand il existe, sert à reconnaître
 le même poste dans OSM (voir `cascadelab/pipeline/clean/conflate.py`).
 
+Les lignes (table `ligne_electrique`) ne deviennent pas des sites : seules leurs
+extrémités sont lues, avec leur tension. Un poste OSM dont le contour contient
+l'extrémité d'une ligne > 36 kV est raccordé à cette ligne (`conflate.py`).
+
 Le jeu couvre toute la Suisse : il est téléchargé une fois dans le dossier commun
 (`data/raw/_commun/ofen/`) puis découpé autour de la zone de chaque ville, comme
 la source OSM. Limite connue : le jeu est incomplet, certains exploitants n'ont
@@ -19,6 +23,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import shutil
 import sqlite3
 import urllib.request
@@ -32,6 +37,9 @@ from cascadelab.core.gpkg import Polygon, iter_features, srs_id
 from cascadelab.core.model import Layer, Node
 from cascadelab.pipeline.sources.base import SourceRequest, register
 
+# Extrémité d'une ligne OFEN : nœud interne, consommé puis retiré par `conflate.py`
+LINE_END_KIND = "_extremite_ligne_ofen"
+
 log = logging.getLogger(__name__)
 
 DEFAULTS: dict[str, Any] = {
@@ -42,6 +50,8 @@ DEFAULTS: dict[str, Any] = {
     "refresh": False,  # True : retélécharger même si le fichier est déjà là (MAJ mensuelle)
     "points_table": "station_point",
     "surfaces_table": "station_surface",
+    "lines_table": "ligne_electrique",
+    "line_voltage_field": "tension",
     # type_de_station (modèle de l'OFEN) -> type de site du modèle commun.
     # Valeurs du jeu (déc. 2026) : sousStation (606), stationTransformatrice (273),
     # stationAeroSouterraine (7, passage ligne aérienne -> câble), centraleElectrique (5),
@@ -89,6 +99,30 @@ def _point(geom: tuple[str, Any] | None) -> tuple[float, float] | None:
     if kind == "MultiPoint" and coords:
         return coords[0]
     return None
+
+
+def _ends(geom: tuple[str, Any] | None) -> list[tuple[float, float]]:
+    """Extrémités de chaque morceau d'une ligne (LineString ou MultiLineString)."""
+    if geom is None:
+        return []
+    kind, coords = geom
+    parts = [coords] if kind == "LineString" else coords if kind == "MultiLineString" else []
+    return [p for part in parts if part for p in (part[0], part[-1])]
+
+
+def _volts(value: object) -> str | None:
+    """Tension d'une ligne en volts (« 110000 »), lue dans « S110kV », « 110 kV » ou « 110000 ».
+
+    La forme exacte de la valeur dans le GeoPackage n'a pas pu être vérifiée depuis le
+    cloud (la couche geo.admin écrit « S110kV ») : on lit le nombre suivi de « kV »,
+    sinon un nombre seul en volts. Valeur illisible : None (la ligne reste > 36 kV).
+    """
+    text = str(value or "")
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*kV", text, re.IGNORECASE)
+    if m:
+        return str(round(float(m.group(1).replace(",", ".")) * 1000))
+    m = re.fullmatch(r"\s*(\d+)\s*", text)
+    return m.group(1) if m and int(m.group(1)) > 36_000 else None
 
 
 def _save_download(data: bytes, dest: Path, name: str) -> None:
@@ -195,3 +229,35 @@ class OfenSource:
             )
         for t, n in ignored.items():
             log.info("OFEN : %d poste(s) de type %r ignoré(s) (absent de station_kinds)", n, t)
+        yield from self._line_ends(path, search)
+
+    def _line_ends(self, path: Path, search: Any) -> Iterator[Node]:
+        """Extrémités des lignes > 36 kV dans la zone, avec leur tension (nœuds internes)."""
+        s = self.settings
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            srs = srs_id(con, s["lines_table"])
+        except ValueError:
+            log.info("OFEN : table %r absente, extrémités de lignes non lues", s["lines_table"])
+            return
+        finally:
+            con.close()
+        for i, (rec, geom) in enumerate(iter_features(path, s["lines_table"])):
+            if str(rec.get("proprietaire")) in s["proprietaires_traction"]:
+                continue  # ligne de traction 16,7 Hz : ne dit rien du réseau public
+            volts = _volts(rec.get(s["line_voltage_field"]))
+            for j, xy in enumerate(_ends(geom)):
+                lon, lat = _to_wgs84(srs, *xy)
+                if not search.contains(lon, lat):
+                    continue
+                attrs: dict[str, object] = {"ligne": rec.get("id"), "voltage": volts}
+                yield Node(
+                    id=f"ofen-ligne/{i}/{j}",
+                    layer=Layer.ENERGIE,
+                    kind=LINE_END_KIND,
+                    lon=lon,
+                    lat=lat,
+                    name=None,
+                    source=self.name,
+                    attrs={k: v for k, v in attrs.items() if v is not None},
+                )
